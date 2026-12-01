@@ -87,6 +87,39 @@ one-time repair pass (name-match once, write `torvik_pid` only, touch
 nothing else) run before trusting pid-only matching for that player going
 forward — not attempted here, by request.
 
+**The pid-only policy extends past the two pipeline files — any script that
+merges or deletes a `players`/`w_players` row must identify that row by
+`torvik_pid`, never by name, full stop (2026-11-24).** Auditing every
+script that still touched `match_utils`/name+team matching after the
+pid-only switch above turned up `merge_duplicate_players.py`: it paired up
+a `source=portal` row and a `source=program` row purely by normalised
+`(name, team)` and then *permanently deleted* one of them. Unlike the
+read/match-only cases elsewhere, this one actually destroys data on a
+name collision — the same failure class as the Trent Perry merge, but
+irreversible. Removed entirely, by request — there's no pid-based version
+of this specific merge that could exist, since neither a portal row
+(`import_portal.py`) nor a program row (`scraper_to_supabase.py`) is ever
+given a `torvik_pid` in the first place, so "match these two by pid" isn't
+an option for that particular pairing.
+
+**`merge_transfer_duplicates.py` is the one merge script that's actually
+safe, and is the template for any future one.** It groups `players`/
+`w_players` purely by `torvik_pid` and only ever merges rows *within* a
+group that already shares one — never across different pids, never by
+name. (Its docstring explains the canonical-row-selection and
+player_stats-repointing logic in detail; not duplicated here.) When
+rebuilding duplicate-cleanup tooling, extend this one or copy its
+grouping logic — don't resurrect a name+team pairing step.
+
+**Still name-matching, by necessity or lower stakes, not touched by this
+pass:** `import_portal.py`/`mark_portal_players.py` (portal-announcement
+text has no `torvik_pid` to key off at all — an unavoidable limitation,
+not an oversight) and the cosmetic-field-only scripts
+(`torvik_update_players.py`, `espn_id_lookup.py`, `link_finder.py` — worst
+case is a wrong height/hometown/headshot, not a merged or deleted
+identity). None of these *merge or delete* a row, which is the specific
+line this policy draws.
+
 ---
 
 ## State that's local vs. shared
