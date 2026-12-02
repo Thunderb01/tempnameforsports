@@ -111,14 +111,37 @@ player_stats-repointing logic in detail; not duplicated here.) When
 rebuilding duplicate-cleanup tooling, extend this one or copy its
 grouping logic — don't resurrect a name+team pairing step.
 
-**Still name-matching, by necessity or lower stakes, not touched by this
-pass:** `import_portal.py`/`mark_portal_players.py` (portal-announcement
-text has no `torvik_pid` to key off at all — an unavoidable limitation,
-not an oversight) and the cosmetic-field-only scripts
-(`torvik_update_players.py`, `espn_id_lookup.py`, `link_finder.py` — worst
-case is a wrong height/hometown/headshot, not a merged or deleted
-identity). None of these *merge or delete* a row, which is the specific
-line this policy draws.
+**Still name-matching, by necessity, not touched by the pass above:**
+`import_portal.py`/`mark_portal_players.py` (portal-announcement text has
+no `torvik_pid` to key off at all — an unavoidable limitation, not an
+oversight) and the cosmetic-field-only scripts (`torvik_update_players.py`,
+`espn_id_lookup.py`, `link_finder.py` — worst case is a wrong height/
+hometown/headshot, not a merged or deleted identity). Correction to the
+"lower stakes" characterization this entry originally had for
+`import_portal.py`: it's the one real exception — see below, it doesn't
+merge/delete a row, but it does *overwrite* one (`player_status`,
+`transfer_status`, `transfer_to_team`, `on_board`), which is exactly as
+bad as a merge when the match is wrong.
+
+**`match_player()`'s own "last_name" fallback step confirmed, in
+production, that it merged two different real people — siblings on the
+same roster (2026-12-02).** `import_portal.py` is the only remaining
+caller of `match_player()` (everything else above either stopped calling
+it or never did). That function had a 5th matching step: "last token of
+the normalised name matches exactly, same team, only if unique" — meant
+to handle a suffix like "Jr." that the exact/fuzzy steps already strip,
+but it only ever compared the LAST token, never the first name at all. So
+when a portal entry came in for one brother (e.g. "Elijah Johnson") and
+only the OTHER brother ("... Johnson", same team, same real surname, a
+genuinely different person) already had a `players` row, this step saw
+exactly one "Johnson" on that team and called it a match — silently
+writing Elijah's transfer status/destination onto his brother's row.
+Removed the step entirely, not narrowed — unlike step 3 (fuzzy, which
+compares the FULL name, so two different first names score low and don't
+collide), there's no safe version of "match by surname alone." Verified:
+`python match_utils.py`'s self-test now includes exactly this case
+(two different people, same surname + team) and confirms it returns no
+match, where it previously would have.
 
 ---
 
