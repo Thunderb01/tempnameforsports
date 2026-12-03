@@ -907,7 +907,28 @@ def compute_shot_difficulty(df, reference_mask=None):
         print(f"  Shot Difficulty modifier clamp hits: {n_low_clamp} at {SHOT_DIFFICULTY_CLAMP[0]}, {n_high_clamp} at {SHOT_DIFFICULTY_CLAMP[1]} "
               f"(spec section 6: a large number here means the range needs widening)")
 
-    return percentrank_by_pos(df, "_shot_difficulty_raw", reference_mask=reference_mask).apply(clamp), modifier
+    # ── Part 2: volume (Player Archetype Definitions v1, section 4) ────────
+    # Unassisted makes PER GAME, weighted by bucket (threes 1.0, rim 0.8,
+    # mid 0.6 -- the same SHOT_BUCKET_WEIGHT table as the rate). The rate
+    # alone treats 3 self-created shots a game the same as 12 with the same
+    # mix; the volume term rewards players who create a lot, not only a high
+    # share. Missing assisted share = 0 (fully unassisted), same rule as the
+    # rate. GP of 0/missing -> NaN volume -> blank Shot Difficulty.
+    _gp = df["GP"].replace(0, float("nan")) if "GP" in df.columns else pd.Series(float("nan"), index=df.index)
+    volume = pd.Series(0.0, index=df.index)
+    for bucket, data in buckets.items():
+        volume += (data["makes"] * (1 - asm[bucket]) / _gp) * SHOT_BUCKET_WEIGHT[bucket]
+    df["_shot_difficulty_volume"] = volume
+
+    # Combined = raw rate x raw volume; neither part is percentiled on its
+    # own (spec section 4). The PUBLISHED shot_difficulty is the within-
+    # position percentile of this product. _shot_difficulty_modifier above
+    # stays rate-only on purpose: Adjusted SEI is a shot-DIET adjustment to
+    # efficiency, and folding volume into it would double-count the volume
+    # SEI already rewards (BTP Metrics Spec section 6).
+    df["_shot_difficulty_combined"] = df["_shot_difficulty_raw"] * df["_shot_difficulty_volume"]
+
+    return percentrank_by_pos(df, "_shot_difficulty_combined", reference_mask=reference_mask).apply(clamp), modifier
 
 
 def compute_adjusted_sei(df, reference_mask=None):
