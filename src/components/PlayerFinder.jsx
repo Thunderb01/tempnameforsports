@@ -67,7 +67,7 @@ function metricVec(stats) {
   return METRICS.map(m => stats?.[m.key] ?? 0);
 }
 
-export function PlayerFinder({ board, returningPlayers, retentionById, onClose, initialMode = "need", initialReplaceId = "", onRosterAdd }) {
+export function PlayerFinder({ board, returningPlayers, retentionById, onClose, initialMode = "need", initialReplaceId = "", onRosterAdd, sport = "mens" }) {
   useEffect(() => {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
@@ -377,7 +377,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
         </div>
       </div>
 
-      {modal && <PlayerModal player={modal} onClose={() => setModal(null)} />}
+      {modal && <PlayerModal player={modal} sport={sport} onClose={() => setModal(null)} />}
     </>
   );
 }

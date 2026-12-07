@@ -1853,6 +1853,7 @@ export function WomensAppPage() {
       {finderOpen && (
         <PlayerFinder
           board={board}
+          sport="womens"
           returningPlayers={board.returningPlayers}
           retentionById={board.state.retentionById}
           onClose={() => { setFinderOpen(false); setReplacingPlayer(null); }}

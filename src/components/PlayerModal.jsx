@@ -68,6 +68,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens" }) {
 
   const playersTable = sport === "womens" ? "w_players"        : "players";
   const defsTable    = sport === "womens" ? "w_archetype_defs" : "archetype_defs";
+  const statsTable   = sport === "womens" ? "w_player_stats"   : "player_stats";
 
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
@@ -79,7 +80,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens" }) {
     if (!player?.id) return;
     setLoadingStats(true);
     supabase
-      .from("player_stats")
+      .from(statsTable)
       .select("*")
       .eq("player_id", player.id)
       .order("calendar_year", { ascending: false })
@@ -95,7 +96,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens" }) {
         }
         setLoadingStats(false);
       });
-  }, [player?.id]);
+  }, [player?.id, statsTable]);
 
   // Resolved archetype list + their colors (falls back to the single archetype).
   useEffect(() => {
