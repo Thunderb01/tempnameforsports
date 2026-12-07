@@ -50,6 +50,99 @@ rewriting the upsert as select-then-insert-or-update.
    bypassing the helper later.
 4. Update this table.
 
+**`torvik_metrics.py`/`torvik_metrics_w.py` now match players by
+`torvik_pid` ONLY — no name/team fallback, by explicit decision
+(2026-11-13).** Two different real people can share a name:
+`match_player()`'s old "exact name, any team, only if unique by name"
+fallback step had no `torvik_pid` context at all, and merged Trent Perry
+(UCLA, Torvik pid 126582, Jr) and Trent Perry (Kansas, pid 145270, Fr) —
+two different real freshman/transfer-portal prospects, confirmed directly
+in `data/torvik_2027.csv` — into one `players` row. A narrower guard
+(reject a name-match only when it conflicts with a different *known*
+pid) was tried first and worked, but the call was made to go further and
+remove name-matching from this path entirely: `pid_lookup` (torvik_pid →
+player_id) is now the only way a CSV row resolves to an existing player.
+`build_lookup`/`match_player` (`match_utils.py`) are both still imported
+and used elsewhere (`import_portal.py`) — only these two files' own match
+site changed; `match_utils.py` itself wasn't touched, since its other
+caller has no pid to give it anyway.
+
+**Known, accepted consequence: any existing `players`/`w_players` row with
+no `torvik_pid` on file is no longer findable at all, and the next
+pipeline run creates a brand-new duplicate for that player instead of
+updating their real row.** Neither `scraper_to_supabase.py` nor
+`import_portal.py` ever sets `torvik_pid` on creation, so this isn't
+theoretical — it's every player who was ever added through either of
+those paths and hasn't since been through a *successful* Torvik-CSV
+match (which used to backfill `torvik_pid` onto their row regardless of
+whether the match came from `pid_lookup` or the name fallback; that
+backfill path is gone along with the fallback that fed it). Confirmed by
+test: seeding a legacy no-pid row for a genuinely unique name and running
+the real CSV created a second, duplicate row instead of updating the
+first. No backfill pass was run before this shipped — current on-board
+players are likely covered already from recent pipeline runs (the
+backfill-while-name-matching era), but anyone who isn't will duplicate on
+their next match. If that turns out to matter in practice, the fix is a
+one-time repair pass (name-match once, write `torvik_pid` only, touch
+nothing else) run before trusting pid-only matching for that player going
+forward — not attempted here, by request.
+
+**The pid-only policy extends past the two pipeline files — any script that
+merges or deletes a `players`/`w_players` row must identify that row by
+`torvik_pid`, never by name, full stop (2026-11-24).** Auditing every
+script that still touched `match_utils`/name+team matching after the
+pid-only switch above turned up `merge_duplicate_players.py`: it paired up
+a `source=portal` row and a `source=program` row purely by normalised
+`(name, team)` and then *permanently deleted* one of them. Unlike the
+read/match-only cases elsewhere, this one actually destroys data on a
+name collision — the same failure class as the Trent Perry merge, but
+irreversible. Removed entirely, by request — there's no pid-based version
+of this specific merge that could exist, since neither a portal row
+(`import_portal.py`) nor a program row (`scraper_to_supabase.py`) is ever
+given a `torvik_pid` in the first place, so "match these two by pid" isn't
+an option for that particular pairing.
+
+**`merge_transfer_duplicates.py` is the one merge script that's actually
+safe, and is the template for any future one.** It groups `players`/
+`w_players` purely by `torvik_pid` and only ever merges rows *within* a
+group that already shares one — never across different pids, never by
+name. (Its docstring explains the canonical-row-selection and
+player_stats-repointing logic in detail; not duplicated here.) When
+rebuilding duplicate-cleanup tooling, extend this one or copy its
+grouping logic — don't resurrect a name+team pairing step.
+
+**Still name-matching, by necessity, not touched by the pass above:**
+`import_portal.py`/`mark_portal_players.py` (portal-announcement text has
+no `torvik_pid` to key off at all — an unavoidable limitation, not an
+oversight) and the cosmetic-field-only scripts (`torvik_update_players.py`,
+`espn_id_lookup.py`, `link_finder.py` — worst case is a wrong height/
+hometown/headshot, not a merged or deleted identity). Correction to the
+"lower stakes" characterization this entry originally had for
+`import_portal.py`: it's the one real exception — see below, it doesn't
+merge/delete a row, but it does *overwrite* one (`player_status`,
+`transfer_status`, `transfer_to_team`, `on_board`), which is exactly as
+bad as a merge when the match is wrong.
+
+**`match_player()`'s own "last_name" fallback step confirmed, in
+production, that it merged two different real people — siblings on the
+same roster (2026-12-02).** `import_portal.py` is the only remaining
+caller of `match_player()` (everything else above either stopped calling
+it or never did). That function had a 5th matching step: "last token of
+the normalised name matches exactly, same team, only if unique" — meant
+to handle a suffix like "Jr." that the exact/fuzzy steps already strip,
+but it only ever compared the LAST token, never the first name at all. So
+when a portal entry came in for one brother (e.g. "Elijah Johnson") and
+only the OTHER brother ("... Johnson", same team, same real surname, a
+genuinely different person) already had a `players` row, this step saw
+exactly one "Johnson" on that team and called it a match — silently
+writing Elijah's transfer status/destination onto his brother's row.
+Removed the step entirely, not narrowed — unlike step 3 (fuzzy, which
+compares the FULL name, so two different first names score low and don't
+collide), there's no safe version of "match by surname alone." Verified:
+`python match_utils.py`'s self-test now includes exactly this case
+(two different people, same surname + team) and confirms it returns no
+match, where it previously would have.
+
 ---
 
 ## State that's local vs. shared
@@ -672,6 +765,27 @@ cause, same fix). All of these now guard every `sb_*` access and fall back to
 the Torvik-only equivalent, matching the pattern `compute_dds()` already used
 correctly. Any new formula reading an `sb_*` column must guard it the same
 way — the Supabase merge is best-effort, never guaranteed to populate it.
+
+**This created a new duplicate-row bug on the roster builder's "View Roster"
+tab, confirmed in production 2026-11-13.** Once `torvik_metrics.py`/
+`torvik_metrics_w.py` auto-create a freshman's real `players`/`w_players`
+row (the fix above), that player shows up in `board.returningPlayers` with
+real stats — but `team_freshmen`/`w_team_freshmen` (the admin-curated
+pre-season placeholder table) never gets cleaned up once the real pipeline
+catches up to a given freshman, so `AppPage.jsx`'s `rosterPlayers` memo
+rendered the *same player twice*: once correctly under "Returning" (or
+whatever retention status) with real PPG/RPG/APG/NIL, and again as a
+blank, read-only "Official FR" row (`—` stats, `$0` NIL) from the stale
+`team_freshmen` entry. Fixed by excluding any `teamFreshmen` entry whose
+name already appears in `board.returningPlayers` before building
+`officialFresh` — matched by name alone (lowercased, trimmed), not name+team,
+since both lists are already scoped to the one team being viewed. Same fix
+in both `src/pages/AppPage.jsx` and `src/pages/womens/AppPage.jsx` (this is
+a genuinely forked page per the fork-model table above, so the dedup logic
+had to be ported, not shared). `team_freshmen`/`w_team_freshmen` rows
+themselves are left untouched — an admin still owns clearing those out
+manually if they want the placeholder gone entirely; this just stops it
+from rendering a second time once a real row exists.
 
 ---
 

@@ -351,11 +351,21 @@ def match_player(
       1. exact         — norm_name + norm_team both match
       2. name_only     — norm_name matches exactly, team differs (only if unique)
       3. fuzzy_same_team — fuzzy name match within same normalised team (score ≥ threshold)
-      4. last_name     — last token of name matches exactly, same team (only if unique)
-      5. fuzzy_cross   — fuzzy name match across ALL teams (score ≥ threshold+5, only if
+      4. fuzzy_cross   — fuzzy name match across ALL teams (score ≥ threshold+5, only if
                          allow_cross_team=True and unique result)
 
     Returns MatchResult(player_id, method, score).
+
+    Removed 2026-12-02: a 5th step, "last_name" (last token of name matches
+    exactly, same team, only if unique), confirmed in production to merge
+    two different real people -- siblings on the same roster sharing a
+    surname (e.g. two different "... Johnson"s at the same school). It
+    compared only the LAST token, ignoring the first name entirely, so
+    whichever brother's row existed first silently absorbed the other's
+    portal/transfer data the moment only one "Johnson" was in the lookup
+    for that team. Unlike step 3 (fuzzy, compares the FULL name, so two
+    different first names score low), there's no safe version of "match by
+    surname alone" -- removed outright, not narrowed.
     """
     n = norm_name(name)
     t = norm_team(team)
@@ -379,14 +389,7 @@ def match_player(
     if best_score >= threshold:
         return MatchResult(best_id, f"fuzzy({round(best_score)})", best_score)
 
-    # 4. Last-name match within same team (handles "John Smith Jr." → "John Smith")
-    last = n.split()[-1] if n else ""
-    if last:
-        last_hits = [(k, v) for k, v in same_team.items() if k[0].split()[-1] == last]
-        if len(last_hits) == 1:
-            return MatchResult(last_hits[0][1], "last_name", 90.0)
-
-    # 5. Fuzzy across ALL teams (opt-in, high threshold, must be unique)
+    # 4. Fuzzy across ALL teams (opt-in, high threshold, must be unique)
     if allow_cross_team:
         all_best: list[tuple[float, Any]] = []
         for (ln, _), lid in lookup.items():
@@ -473,7 +476,11 @@ if __name__ == "__main__":
         ("José Alvarado",        "Georgia Tech",  2),
         ("Scottie Barnes III",   "Florida St.",   3),
         ("Mike OConnell",        "Iowa",          4),
-        ("Cam Johnson",          "Duke",          5),  # nickname, not fuzzy luck
+        ("Cam Johnson",          "Duke",          5),     # nickname, not fuzzy luck
+        ("Elijah Johnson",       "Duke",          None),  # different real person, same
+                                                           # surname + team as id=5 --
+                                                           # must NOT match (the removed
+                                                           # last_name step used to)
     ]
     print("\nmatch_player tests:")
     for name, team, expected_id in tests_match:
