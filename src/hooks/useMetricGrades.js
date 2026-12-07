@@ -18,12 +18,16 @@
 // Position buckets for a past season come from the players / w_players
 // table (not the view), so players since off the board still count.
 //
+// Every population is cut to qualified peers (Min_per >= 20, the pipeline's
+// own reference pool) via qualifiedPeers(). Minutes come from player_stats /
+// w_player_stats.torvik_min_pct; the views don't expose it.
+//
 // Shared component code driven by `sport`, the same pattern PlayerModal uses
 // for its own players / w_players switch.
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { buildGradeIndex, GRADED_METRICS } from "@/lib/metricGrades";
+import { buildGradeIndex, qualifiedPeers, GRADED_METRICS } from "@/lib/metricGrades";
 import { legacyBucketFor } from "@/lib/positions";
 
 const TABLES = {
@@ -63,7 +67,7 @@ function loadViewRows(sport) {
   return cached(`${sport}:view`, () =>
     fetchAll(() => supabase
       .from(t.view)
-      .select(["id", "positions", "primary_position", ...GRADED_METRICS, ...OVERALL_COLS].join(","))
+      .select(["id", "positions", "primary_position", "calendar_year", ...GRADED_METRICS, ...OVERALL_COLS].join(","))
       .order("id")));
 }
 
@@ -78,15 +82,40 @@ function loadPositions(sport) {
   });
 }
 
+// Minutes share for each view row's own season. The views don't expose
+// torvik_min_pct, so read it from player_stats for the season(s) the view
+// rows carry (normally just the current one), keyed `${player_id}:${year}`.
+function loadViewMinutes(sport, rows) {
+  const t = TABLES[sport];
+  return cached(`${sport}:viewMinutes`, async () => {
+    const years = [...new Set(rows.map(r => r.calendar_year).filter(y => y != null))];
+    if (!years.length) return new Map();
+    const stats = await fetchAll(() => supabase
+      .from(t.stats)
+      .select("player_id,calendar_year,torvik_min_pct")
+      .in("calendar_year", years)
+      .order("player_id")
+      .order("calendar_year"));
+    return new Map(stats.map(s => [`${s.player_id}:${s.calendar_year}`, s.torvik_min_pct]));
+  });
+}
+
 export function loadGradeIndex(sport, season) {
   const t = TABLES[sport] ? sport : "mens"; // sport key, not the table map
   if (season === "current" || season === "overall") {
     return cached(`${t}:index:${season}`, async () => {
       const rows = await loadViewRows(t);
       if (!rows) return null;
+      const minutes = await loadViewMinutes(t, rows);
+      // Minutes lookup failed: grade against the whole board rather than not at all.
+      const peers = minutes
+        ? qualifiedPeers(rows, r => minutes.get(`${r.id}:${r.calendar_year}`))
+        : rows;
+      // "overall" peers are qualified on their current season: a career blend
+      // has no minutes of its own, and that is the season it weights most.
       return season === "overall"
-        ? buildGradeIndex(rows, { valuesOf: r => Object.fromEntries(GRADED_METRICS.map(k => [k, r[`${k}_overall`]])) })
-        : buildGradeIndex(rows);
+        ? buildGradeIndex(peers, { valuesOf: r => Object.fromEntries(GRADED_METRICS.map(k => [k, r[`${k}_overall`]])) })
+        : buildGradeIndex(peers);
     });
   }
   const year = Number(season);
@@ -95,14 +124,14 @@ export function loadGradeIndex(sport, season) {
     const [stats, positions] = await Promise.all([
       fetchAll(() => supabase
         .from(TABLES[t].stats)
-        .select(["player_id", ...GRADED_METRICS].join(","))
+        .select(["player_id", "torvik_min_pct", ...GRADED_METRICS].join(","))
         .eq("calendar_year", year)
         .order("player_id")),
       loadPositions(t),
     ]);
     if (!positions) return null;
     return buildGradeIndex(
-      stats.filter(s => positions.has(s.player_id)),
+      qualifiedPeers(stats.filter(s => positions.has(s.player_id)), s => s.torvik_min_pct),
       { bucketOf: s => legacyBucketFor(positions.get(s.player_id)) },
     );
   });

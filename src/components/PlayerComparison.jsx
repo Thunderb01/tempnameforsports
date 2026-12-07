@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
-import { money, nilRange, letterGrade, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
+import { graderFor } from "@/lib/metricGrades";
+import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
+import { money, nilRange, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
 import { positionLabel } from "@/lib/positions";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
@@ -208,7 +209,8 @@ function MetricSidebar({ players, slotIds, gradeIndex }) {
                 const val = row.get(p);
                 // Percentile within position group across the whole board, not
                 // the raw score (capped near 90 by minutes shrinkage).
-                const grade = gradeIndex ? graderFor(gradeIndex, p)(row.key, val) : letterGrade(val);
+                // undefined = population still loading.
+                const grade = gradeIndex === undefined ? "…" : graderFor(gradeIndex, p)(row.key, val);
                 return (
                   <div key={p.id} style={{ color, fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                     {val != null ? `${Math.round(val)} ${grade}` : <span style={{ opacity: .25 }}>—</span>}
@@ -250,9 +252,10 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
     });
   }, [initialIds.join(",")]);
 
-  // Letter-grade peer populations: every board player's current-season
-  // metrics, split by position group (see src/lib/metricGrades.js).
-  const gradeIndex = useMemo(() => buildGradeIndex(allPlayers, { valuesOf: p => p.stats }), [allPlayers]);
+  // Letter-grade peer populations: qualified (Min_per >= 20) board players'
+  // current-season metrics, split by position group. Same loader as the
+  // player card, so both views grade identically (src/hooks/useMetricGrades.js).
+  const gradeIndex = useMetricGradeIndex(sport, "current");
 
   const playerById = useMemo(() => {
     const m = {};

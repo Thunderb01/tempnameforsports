@@ -305,8 +305,20 @@ fixed on the display side instead:
   once per page load: a past season ranks against that season's
   `player_stats`/`w_player_stats` rows, "Overall" ranks against other
   `*_overall` blends on the view, and inline-only stats (`calendar_year`
-  null) rank against the current view. `PlayerComparison` builds its index
-  straight from `allPlayers`.
+  null) rank against the current view. `PlayerComparison` uses the same
+  loader (`"current"`), so a player grades identically in both places.
+- **Peers are qualified players only (`Min_per >= 20`, `QUALIFIED_MIN_PCT`)**,
+  via `qualifiedPeers()` — the same reference pool the pipeline's
+  `qualified_mask` uses. Every player is still *graded*; the cutoff only
+  decides who they're graded *against*. Without it, the hundreds of
+  low-minutes players shrunk to ~50 formed a pile mid-pool, inflating a
+  rotation player slightly above 50 (outranks the pile) and sinking one
+  slightly below toward D/F. Minutes come from `player_stats.torvik_min_pct`
+  (the views don't expose it): for a past season it's that row's own value;
+  for current/"Overall" it's the player's current-season row. A missing
+  value excludes the row, unless *no* row in the population has minutes
+  (a season loaded before the column existed), in which case the pool is
+  left whole rather than emptied.
 - **`letterGrade()` itself is unchanged and still correct for inputs that are
   already uniform percentiles**: AppPage/womens AppPage team grades (from rank)
   and the roster-aggregated `SkillProfile` (no `gradeFor` prop) keep using it

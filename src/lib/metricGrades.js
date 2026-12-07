@@ -28,6 +28,28 @@ export const GRADED_METRICS = ["sei", "ath", "ris", "dds", "cdi"];
 // being the best of three.
 export const MIN_PEER_POOL = 25;
 
+// Who counts as a peer: the same Min_per >= 20 cutoff the pipeline uses for
+// its reference population (torvik_metrics.py's qualified_mask). Every player
+// is still GRADED; this only decides who they are graded AGAINST. Without it,
+// low-minutes players (shrunk to ~50) pile up mid-pool, so a rotation player
+// a bit above 50 outranks that pile and one a bit below drops toward D/F.
+export const QUALIFIED_MIN_PCT = 20;
+
+/**
+ * Keep only rows whose minutes share clears QUALIFIED_MIN_PCT.
+ * A row with no minutes data is excluded, like the pipeline's NaN >= 20 test,
+ * unless NO row in the population has minutes data (e.g. a season loaded
+ * before torvik_min_pct was stored), in which case the pool is left whole
+ * rather than emptied.
+ *
+ * @param minPctOf (row) => minutes % (0–100) or null
+ */
+export function qualifiedPeers(rows, minPctOf) {
+  const list = (rows || []).filter(Boolean);
+  if (!list.some(r => isNum(minPctOf(r)))) return list;
+  return list.filter(r => isNum(minPctOf(r)) && Number(minPctOf(r)) >= QUALIFIED_MIN_PCT);
+}
+
 function isNum(v) {
   return v != null && v !== "" && Number.isFinite(Number(v));
 }
