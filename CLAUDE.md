@@ -285,6 +285,38 @@ misalign (pandas aligns boolean Series by label, not position) the moment
 similar boolean Series produce nonsensical results after a `merge()`,
 check this first.
 
+### Metric letter grades are percentile-within-position, not raw-score cutoffs
+
+Added 2026-12-07. A direct consequence of the shrinkage above:
+`weight = mp / (mp + 0.25*max_mp)` is at most 0.8 (the season's minutes
+leader), so a displayed metric can never exceed `50 + 0.8*50 = 90`. The old
+`letterGrade(val)` scale (A+ ≥ 95, A ≥ 90) made A+ impossible and A nearly
+so. Changing the shrinkage would revalue every metric, so the grades were
+fixed on the display side instead:
+
+- `src/lib/metricGrades.js` (pure, tested by `scripts/test-metric-grades.mjs`
+  in `npm run build`) ranks a displayed score within its **Guard/Wing/
+  Forward/Big peer group** (`legacyBucketFor()`) using a mid-rank percentile,
+  then grades that percentile on the **same** `letterGrade()` scale (A+ = top
+  5%, …, F below the 20th). A pool smaller than `MIN_PEER_POOL` (25) falls
+  back to grading the raw score.
+- **The number shown is still the raw metric**, and so is the bar length.
+  Only the letter (and its color) is percentile-based, so a 78 can show A+.
+- `src/hooks/useMetricGrades.js` loads populations for `PlayerModal`, cached
+  once per page load: a past season ranks against that season's
+  `player_stats`/`w_player_stats` rows, "Overall" ranks against other
+  `*_overall` blends on the view, and inline-only stats (`calendar_year`
+  null) rank against the current view. `PlayerComparison` builds its index
+  straight from `allPlayers`.
+- **`letterGrade()` itself is unchanged and still correct for inputs that are
+  already uniform percentiles**: AppPage/womens AppPage team grades (from rank)
+  and the roster-aggregated `SkillProfile` (no `gradeFor` prop) keep using it
+  directly. Any new UI that letter-grades a BTP metric for a *player* should
+  go through `metricGrade()`/`graderFor()`, not `letterGrade(val)`.
+- Not changed: raw-value cell *colors* in `PlayerFinder` (`gradeColorFromVal`)
+  and Time Machine's legacy `historical_stats` table (pre-2026, computed
+  before shrinkage existed, so already true percentiles).
+
 ### Overall (multi-season) rating — a proven track record carries weight
 
 By request (2026-11-13): a returning player's displayed rating blends their

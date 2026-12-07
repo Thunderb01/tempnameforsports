@@ -6,6 +6,8 @@ import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { useNilVisible } from "@/hooks/useNilVisible";
+import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
+import { graderFor } from "@/lib/metricGrades";
 
 function fmt(val, key) {
   if (val === null || val === undefined || val === "" || (typeof val === "number" && isNaN(val)) || val === "NaN") return "—";
@@ -69,6 +71,19 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   // player the pipeline hasn't recomputed since the *_overall columns were
   // added, so this can be absent even when per-season `stats` exist.
   const hasOverallProfile = PENTAGON_METRICS.some(m => player.overall?.[m.key] != null);
+
+  // Letter grades rank the shown season's scores within the player's position
+  // group (src/lib/metricGrades.js), not the raw score. The raw score is capped
+  // near 90 by the minutes shrinkage, which put A+ out of reach. A past season
+  // is graded against that season's own peers, "Overall" against other career
+  // blends, and inline-only stats (calendar_year null) against the current board.
+  const gradeSeason = profileIdx === "overall"
+    ? "overall"
+    : stats?.[profileIdx] ? (stats[profileIdx].calendar_year ?? "current") : null;
+  const gradeIndex = useMetricGradeIndex(sport, gradeSeason);
+  // undefined = still loading: show a placeholder instead of flashing the old
+  // raw-score grade and then swapping it out.
+  const gradeFor = gradeIndex === undefined ? () => "…" : graderFor(gradeIndex, player);
 
   const playersTable = sport === "womens" ? "w_players"        : "players";
   const defsTable    = sport === "womens" ? "w_archetype_defs" : "archetype_defs";
@@ -309,8 +324,8 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
             </div>
             <div style={{ fontSize: 11, opacity: .4, marginBottom: 10 }}>
               {profileIdx === "overall"
-                ? "Career blend — this season weighted most heavily, with up to 3 prior seasons factored in. Grades reflect percentile rank within position group."
-                : "Grades reflect percentile rank within position group (guards, wings, or bigs)."}
+                ? "Career blend — this season weighted most heavily, with up to 3 prior seasons factored in. Grades reflect percentile rank among other career blends in the same position group (guards, wings, forwards, or bigs)."
+                : "Grades reflect percentile rank within position group (guards, wings, forwards, or bigs) for that season; the number is the raw score."}
             </div>
             {profileIdx === "overall" ? (
               !hasOverallProfile ? (
@@ -318,7 +333,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                   No career rating yet — needs a pipeline run since this feature shipped.
                 </div>
               ) : (
-                <SkillProfile stats={player.overall} />
+                <SkillProfile stats={player.overall} gradeFor={gradeFor} />
               )
             ) : loadingStats ? (
               <div style={{ opacity: .4, fontSize: 13 }}>Loading…</div>
@@ -329,7 +344,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 Insufficient playing time to generate a skill profile.
               </div>
             ) : (
-              <SkillProfile stats={stats[profileIdx]} />
+              <SkillProfile stats={stats[profileIdx]} gradeFor={gradeFor} />
             )}
           </div>
 

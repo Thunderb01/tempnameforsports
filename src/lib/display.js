@@ -2,7 +2,7 @@
 // Shared display/formatting utilities used across pages and components.
 // Import what you need: import { money, projectedTier, ... } from "@/lib/display";
 
-import { HM_PLAYER_CEILING, scaleLegacyDollars } from "@/lib/nilBudget";
+import { HM_PLAYER_CEILING, scaleLegacyDollars } from "./nilBudget.js"; // relative, not @/: plain-node tests import this file
 
 // ── Currency ──────────────────────────────────────────────────────────────────
 export function money(n) {
@@ -143,7 +143,7 @@ export function letterGrade(val) {
 
 /** Color for a letter grade string (e.g. "A+", "B-", "F", "—"). */
 export function gradeColor(grade) {
-  if (!grade || grade === "—") return "rgba(255,255,255,.4)";
+  if (!grade || grade === "—" || grade === "…") return "rgba(255,255,255,.4)"; // "…" = still loading
   if (grade.startsWith("A")) return "#4ade80";
   if (grade.startsWith("B")) return "#5b9cf6";
   if (grade.startsWith("C")) return "#f5a623";
