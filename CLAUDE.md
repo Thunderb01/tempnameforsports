@@ -664,6 +664,56 @@ variant, not implemented as default behavior.
 
 ---
 
+### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live
+
+A rule-based replacement for the old admin-editable `archetype_defs` min/max
+ranges. **Not live until (1) the old archetypes are cleared
+(`supabase/clear_mens_archetypes.sql`) and (2) the PBP assisted-share data
+is in Supabase for the season** — until then run `assign_archetypes.py`
+without `--write` to see what it would assign.
+
+- `archetypes.py` — pure engine, no Supabase/pandas: star counts → ordered
+  first-match-wins rules per group (Guard / Wing / Big; **Forward uses the
+  Big rules**) → Elite modifier. Missing input = unknown, never 0: a rule
+  reading it is "not met" (the Excel prototype coerced blanks to 0 — same
+  convention as `playerTags.js`). Every cutoff is a param; keys are
+  generated from the rule tables (`guard.lead_creator.usg_gt`, …) so
+  `DEFAULT_PARAMS` is the single source of defaults and the
+  `archetype_params`/`w_archetype_params` tables only hold *overrides*
+  (unknown keys raise). Don't hard-code a cutoff anywhere else.
+- `assign_archetypes.py` — runner. `INPUT_SOURCES` is the one place that
+  says where each spec input lives; change it there when a location is
+  confirmed. Composites + usg/ast_to/3P% come from the season's
+  `player_stats` row; 3PA/G, BLK/40, rim share and at-rim FG% are derived
+  from the Torvik CSV (via `read_trank_csv`, joined on `torvik_pid`). Bucket
+  comes from the CSV role → `normalise_pos`, else `players.positions` →
+  `_bucket_from_positions` — **with no "Wing" default**: the spec gives an
+  unknown position no archetype. Results go on `player_stats` per season
+  (`archetype`, `archetype_base`, `archetype_elite`, … from
+  `supabase/archetypes_v2.sql`); `--sync-board` also copies to
+  `players.archetype` and **refuses while `archetype_defs` has rows**, since
+  Admin → Archetypes → Recompute would overwrite it from the old defs.
+  Coach-fit grouping (spec section 10) must group on `archetype_base`, not
+  the Elite-prefixed `archetype`.
+- **Shot Difficulty is now rate × volume** (spec section 4): the existing
+  rate times bucket-weighted unassisted makes per game, ranked within
+  position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
+  rate-only. Changing this shifts every stored `shot_difficulty` on the
+  next pipeline run.
+- **Open: dunks are probably double-counted in the rim bucket.** Checked
+  2026-12-02 against `data/trank_data_2026.csv`: rim + mid attempts == 2PA
+  for 98.6% of players with 5+ dunk attempts, and dunks ≤ rim for 100% — the
+  CSV's `rimmade`/`rimmade+rimmiss` already include dunks. The PBP JSON's rim
+  counts match the CSV's (median ratio 1.04), and adding PBP dunks overshoots
+  by ~22%. That contradicts the "dunk/rim counts don't overlap" note in the
+  Shot Difficulty section above. `assign_archetypes.derive_csv_stats` uses rim
+  as-is; `_shot_bucket_attempts` and `import_pbp_shot_assists.py` still add
+  dunks on top — awaiting confirmation before changing production metrics.
+- Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
+  worked example). Python-only, so it is not part of `npm run build`.
+
+---
+
 ## Men's vs women's basketball — the fork model
 
 The app supports two sports. **They do not share a code path.** Each sport
