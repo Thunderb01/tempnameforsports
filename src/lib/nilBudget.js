@@ -56,6 +56,25 @@ export function valueCeilingFor({ sport = "men", season = null } = {}) {
   return HM_PLAYER_CEILING;
 }
 
+/**
+ * The ceiling to rate ONE live player's value against. A row the pipeline
+ * hasn't re-valued since the budget-tier revamp has no nil_cap_share, so its
+ * nil_valuation / open_market_high are still on the legacy $3M scale. Rating
+ * those against the $6M HM ceiling squashed every OVR (the board's best
+ * player dropped from ~97 to 86, confirmed 2026-12-09: PR #56 merged after
+ * the last pipeline run, so every live row was still legacy). Pick the scale
+ * per row instead, so OVR and tier labels stay put until the pipeline
+ * actually writes revamp-scale values, then switch over automatically.
+ *
+ * Archive rows (source "archive") never carry nil_cap_share; their scale is
+ * decided by season in valueCeilingFor(), so `ceiling` is trusted as-is.
+ */
+export function ceilingForPlayer(player, ceiling = HM_PLAYER_CEILING) {
+  if (!player || player.source === "archive" || ceiling === LEGACY_PLAYER_CEILING) return ceiling;
+  const share = player.nilCapShare ?? player.nil_cap_share;
+  return share == null ? LEGACY_PLAYER_CEILING : ceiling;
+}
+
 /** Multiply a legacy-calibrated dollar threshold onto the given ceiling's scale. */
 export function scaleLegacyDollars(amount, ceiling = HM_PLAYER_CEILING) {
   return amount * (ceiling / LEGACY_PLAYER_CEILING);

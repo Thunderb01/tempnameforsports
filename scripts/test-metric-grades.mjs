@@ -2,6 +2,7 @@
 // Run: node scripts/test-metric-grades.mjs (also part of `npm run build`).
 import {
   buildGradeIndex, percentileOf, metricGrade, graderFor, MIN_PEER_POOL, GRADED_METRICS,
+  percentileGradeSeason, FIRST_SHRUNK_SEASON,
 } from "../src/lib/metricGrades.js";
 import { letterGrade } from "../src/lib/display.js";
 
@@ -74,6 +75,15 @@ check("non-numeric values skipped when indexing",
   buildGradeIndex([{ positions: ["PG"], sei: null, ath: "", ris: "NaN", dds: 5 }]).Guard, { dds: [5] });
 check("valuesOf reads nested stats",
   buildGradeIndex([{ positions: ["PG"], stats: { cdi: 7 } }], { valuesOf: p => p.stats }).Guard, { cdi: [7] });
+
+console.log("\n── percentileGradeSeason (which views get percentile grades) ──");
+check("Time Machine: never", percentileGradeSeason({ archiveSeason: 2026, row: { calendar_year: 2027 } }), null);
+check("Time Machine overall: never", percentileGradeSeason({ archiveSeason: 2026, overall: true }), null);
+check("live current season", percentileGradeSeason({ row: { calendar_year: FIRST_SHRUNK_SEASON } }), FIRST_SHRUNK_SEASON);
+check("live pre-shrinkage season: raw", percentileGradeSeason({ row: { calendar_year: 2026 } }), null);
+check("live inline stats", percentileGradeSeason({ row: { calendar_year: null } }), "current");
+check("live overall", percentileGradeSeason({ overall: true }), "overall");
+check("no row", percentileGradeSeason({}), null);
 
 console.log(failures ? `\n${failures} FAILED` : "\nAll metric-grade tests passed.");
 process.exit(failures ? 1 : 0);

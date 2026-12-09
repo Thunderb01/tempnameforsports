@@ -409,6 +409,13 @@ fixed on the display side instead:
 - Not changed: raw-value cell *colors* in `PlayerFinder` (`gradeColorFromVal`)
   and Time Machine's legacy `historical_stats` table (pre-2026, computed
   before shrinkage existed, so already true percentiles).
+- **Scope is the live board only (narrowed 2026-12-09, by request).**
+  `percentileGradeSeason()` decides: the Time Machine (`PlayerModal`'s
+  `season` prop set) and any season before `FIRST_SHRUNK_SEASON` (2027) keep
+  the original raw `letterGrade()`. The first version also percentile-graded
+  those, and a pre-shrinkage 70 (a real 70th percentile) showed as an "A"
+  once ranked against a compressed pool. A raw 70 must never read as an A
+  outside the live board's shrunk seasons.
 
 ### Overall (multi-season) rating — a proven track record carries weight
 
@@ -685,7 +692,15 @@ The pipeline probes for the column and skips it if the migration hasn't run.
 were calibrated to the legacy $3M cap; they now take a `ceiling` and rescale
 (`valueCeilingFor({ sport, season })`). Women's (`torvik_metrics_w.py` is
 still on the old formula) and men's archived seasons < 2027 stay on the legacy
-scale. Roster-score `market` terms (`useRosterBoard`'s `MARKET_SCORE_SCALE`,
+scale. **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
+with no `nil_cap_share` hasn't been re-valued since the revamp, so it's still
+legacy-scale and is rated against $3M. This PR merged 2026-12-08, after the
+last pipeline run, so every live row was legacy while the UI divided by $6M,
+and the board's top OVR fell from ~97 to 86. Fixed 2026-12-09; OVR switches to
+the $6M scale per row once the pipeline writes `nil_cap_share`. Open gap:
+PortalRankings `grade()` and the roster-score `market` normalization still
+assume revamp-scale values (their rows don't carry `nil_cap_share`), so they
+read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRosterBoard`'s `MARKET_SCORE_SCALE`,
 `AppPage`'s `btpPlayerScoreDisplay`) normalize back to the legacy scale so
 market's weight against the BTP metrics didn't double. Team-needs/fit
 adjustment is deliberately not built yet.

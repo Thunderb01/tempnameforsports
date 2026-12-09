@@ -2,8 +2,9 @@
 import {
   MAX_PLAYER_SHARE, NIL_TIERS, nilTierForConference, teamBudgetForConference,
   playerCeilingForConference, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING,
-  valueCeilingFor, scaleLegacyDollars, valueForTeamBudget,
+  valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
 } from "../src/lib/nilBudget.js";
+import { overallFor, projectedTier } from "../src/lib/display.js";
 
 let failures = 0;
 function check(name, actual, expected) {
@@ -52,6 +53,20 @@ check("no share -> null", valueForTeamBudget({}, 20_000_000), null);
 check("null share -> null", valueForTeamBudget({ nilCapShare: null }, 20_000_000), null);
 check("zero share -> null", valueForTeamBudget({ nilCapShare: 0 }, 20_000_000), null);
 check("no budget -> null", valueForTeamBudget({ nilCapShare: 0.1 }, 0), null);
+
+// Per-row scale (2026-12-09 regression: OVR on the live board maxed at 86
+// because legacy-scale values were rated against the $6M HM ceiling).
+check("no share -> legacy ceiling", ceilingForPlayer({ nilCapShare: null }), LEGACY_PLAYER_CEILING);
+check("raw row, no share -> legacy ceiling", ceilingForPlayer({ nil_valuation: 1 }), LEGACY_PLAYER_CEILING);
+check("share present -> HM ceiling", ceilingForPlayer({ nilCapShare: 0.2 }), HM_PLAYER_CEILING);
+check("archive row trusts season ceiling", ceilingForPlayer({ source: "archive" }, HM_PLAYER_CEILING), HM_PLAYER_CEILING);
+check("legacy ceiling passes through", ceilingForPlayer({ nilCapShare: 0.2 }, LEGACY_PLAYER_CEILING), LEGACY_PLAYER_CEILING);
+const legacyTop = { marketHigh: 2_670_000, nilCapShare: null };
+check("legacy-scale top player keeps pre-revamp OVR (97, not 86)", overallFor(legacyTop), 97);
+check("legacy $3M -> 99", overallFor({ marketHigh: 3_000_000, nilCapShare: null }), 99);
+check("revamp-scale $6M -> 99", overallFor({ marketHigh: 6_000_000, nilCapShare: 0.3 }), 99);
+check("revamp-scale $3M -> 88", overallFor({ marketHigh: 3_000_000, nilCapShare: 0.15 }), 88);
+check("legacy tier unchanged", projectedTier(2_100_000, ceilingForPlayer({ nilCapShare: null })), "HM All-American / Pre-Draft");
 
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall nilBudget tests passed");

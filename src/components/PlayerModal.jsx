@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { money, nilRange, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor } from "@/lib/nilBudget";
+import { valueCeilingFor, ceilingForPlayer } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
-import { graderFor } from "@/lib/metricGrades";
+import { graderFor, percentileGradeSeason } from "@/lib/metricGrades";
 
 function fmt(val, key) {
   if (val === null || val === undefined || val === "" || (typeof val === "number" && isNaN(val)) || val === "NaN") return "—";
@@ -72,18 +72,23 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   // added, so this can be absent even when per-season `stats` exist.
   const hasOverallProfile = PENTAGON_METRICS.some(m => player.overall?.[m.key] != null);
 
-  // Letter grades rank the shown season's scores within the player's position
-  // group (src/lib/metricGrades.js), not the raw score. The raw score is capped
-  // near 90 by the minutes shrinkage, which put A+ out of reach. A past season
-  // is graded against that season's own peers, "Overall" against other career
-  // blends, and inline-only stats (calendar_year null) against the current board.
-  const gradeSeason = profileIdx === "overall"
-    ? "overall"
-    : stats?.[profileIdx] ? (stats[profileIdx].calendar_year ?? "current") : null;
+  // Percentile-within-position letter grades (src/lib/metricGrades.js) apply
+  // ONLY to the live board's shrunk seasons: the current season, inline-only
+  // stats (calendar_year null), and the Overall blend. The Time Machine
+  // (`season` set) and any season before shrinkage existed keep the original
+  // raw-score grades: those numbers are already true percentiles, so
+  // re-ranking them against a compressed population turned a 70 into an "A".
+  const gradeSeason = percentileGradeSeason({
+    archiveSeason: season,
+    overall: profileIdx === "overall",
+    row: profileIdx === "overall" ? null : stats?.[profileIdx],
+  });
   const gradeIndex = useMetricGradeIndex(sport, gradeSeason);
-  // undefined = still loading: show a placeholder instead of flashing the old
-  // raw-score grade and then swapping it out.
-  const gradeFor = gradeIndex === undefined ? () => "…" : graderFor(gradeIndex, player);
+  // null season → no grader → SkillProfile falls back to letterGrade(raw).
+  // undefined index = still loading: show a placeholder instead of flashing
+  // the raw-score grade and then swapping it out.
+  const gradeFor = gradeSeason == null ? undefined
+    : gradeIndex === undefined ? () => "…" : graderFor(gradeIndex, player);
 
   const playersTable = sport === "womens" ? "w_players"        : "players";
   const defsTable    = sport === "womens" ? "w_archetype_defs" : "archetype_defs";
@@ -187,7 +192,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
               </div>
             )}
             {player.nilValuation > 0 && (() => {
-              const label = projectedTier(player.nilValuation, valueCeiling);
+              const label = projectedTier(player.nilValuation, ceilingForPlayer(player, valueCeiling));
               const color = tierColor(label);
               return (
                 <div style={{ marginTop: 6, display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, background: `${color}22`, color, border: `1px solid ${color}55` }}>
@@ -324,8 +329,10 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
             </div>
             <div style={{ fontSize: 11, opacity: .4, marginBottom: 10 }}>
               {profileIdx === "overall"
-                ? "Career blend — this season weighted most heavily, with up to 3 prior seasons factored in. Grades reflect percentile rank among other career blends in the same position group (guards, wings, forwards, or bigs)."
-                : "Grades reflect percentile rank within position group (guards, wings, forwards, or bigs) for that season; the number is the raw score."}
+                ? "Career blend — this season weighted most heavily, with up to 3 prior seasons factored in. " + (gradeFor ? "Grades reflect percentile rank among other career blends in the same position group (guards, wings, forwards, or bigs)." : "Grades reflect percentile rank within position group.")
+                : gradeFor
+                  ? "Grades reflect percentile rank within position group (guards, wings, forwards, or bigs) for that season; the number is the raw score."
+                  : "Grades reflect percentile rank within position group (guards, wings, or bigs)."}
             </div>
             {profileIdx === "overall" ? (
               !hasOverallProfile ? (
