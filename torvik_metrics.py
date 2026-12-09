@@ -2001,17 +2001,29 @@ def main():
         already_matched       = set()
         _history_by_player    = {}
 
-    # players.nil_cap_share only exists once supabase/add_nil_cap_share.sql
-    # has run. Probe once instead of letting every row's update fail on an
-    # unknown column.
+    # nil_cap_share must be writable on players AND readable on vw_players
+    # before this run writes budget-tier (expanded, up to $6M) valuations.
+    # The frontend (ceilingForPlayer in src/lib/nilBudget.js) tells a
+    # revalued row from a legacy $3M-scale one by nil_cap_share alone: a
+    # doubled nil_valuation with no visible share gets rated against $3M,
+    # pinning every high-major player above $3M at OVR 99. This used to warn
+    # and write the dollars anyway; now it stops before any player row is
+    # touched. --skip-nil writes no valuations, so it doesn't need the column.
     _has_nil_cap_share_col = False
-    if not args.dry_run and not args.historical:
-        try:
-            db.table("players").select("nil_cap_share").limit(1).execute()
-            _has_nil_cap_share_col = True
-        except Exception:
-            print("  ⚠ players.nil_cap_share missing -- run supabase/add_nil_cap_share.sql; "
-                  "skipping that column this run (nil_valuation still written).")
+    if not args.dry_run and not args.historical and not args.skip_nil:
+        for _table, _fix in (
+            ("players",    "run supabase/add_nil_cap_share.sql"),
+            ("vw_players", "do the MANUAL STEP in supabase/add_nil_cap_share.sql "
+                           "(append p.nil_cap_share to vw_players, then notify pgrst, 'reload schema')"),
+        ):
+            try:
+                db.table(_table).select("nil_cap_share").limit(1).execute()
+            except Exception as e:
+                sys.exit(f"\n✗ {_table}.nil_cap_share is not available ({e}).\n"
+                         f"  Budget-tier NIL values can't be written until it is: {_fix}.\n"
+                         f"  Nothing was written to players this run. "
+                         f"(Use --skip-nil to refresh everything except NIL.)")
+        _has_nil_cap_share_col = True
 
     # ── Process each row ──────────────────────────────────────────────────────
     matched        = 0
