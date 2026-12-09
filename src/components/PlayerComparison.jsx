@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
 import { money, nilRange, letterGrade, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor } from "@/lib/nilBudget";
+import { valueCeilingFor, ceilingForPlayer } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
@@ -434,7 +434,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                   <td style={labelStyle}>Tier</td>
                   {players.map((p, i) => {
                     if (!p) return <td key={i} style={{ textAlign: "center", opacity: .2 }}>—</td>;
-                    const lbl = projectedTier(p.nilValuation, valueCeilingFor({ sport }));
+                    const lbl = projectedTier(p.nilValuation, ceilingForPlayer(p, valueCeilingFor({ sport })));
                     const clr = tierColor(lbl);
                     return (
                       <td key={i} style={{ padding: "6px 8px", textAlign: "center" }}>

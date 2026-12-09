@@ -98,6 +98,28 @@ export function metricGrade(index, bucket, key, val) {
   return { label: letterGrade(pct), pct };
 }
 
+// First season whose stored metrics went through shrink_toward_average()
+// (added 2026-11-13, during the 2026-27 season = calendar_year 2027). Earlier
+// seasons' metrics are plain percentiles, which letterGrade() already grades
+// correctly; re-ranking them would inflate grades.
+export const FIRST_SHRUNK_SEASON = 2027;
+
+/**
+ * Which population (if any) PlayerModal should percentile-grade against.
+ * Returns "overall" | "current" | <calendar_year>, or null to keep the
+ * original raw-score grade. Percentile grading is limited to the live board:
+ * any `archiveSeason` (Time Machine) returns null, as does any row from a
+ * season before FIRST_SHRUNK_SEASON.
+ */
+export function percentileGradeSeason({ archiveSeason = null, overall = false, row = null } = {}) {
+  if (archiveSeason != null) return null;
+  if (overall) return "overall";
+  if (!row) return null;
+  const year = row.calendar_year;
+  if (year == null) return "current";
+  return Number(year) >= FIRST_SHRUNK_SEASON ? Number(year) : null;
+}
+
 /** Convenience: a (key, val) => label grader bound to one player's bucket. */
 export function graderFor(index, player) {
   const bucket = player ? legacyBucketFor(player) : undefined;

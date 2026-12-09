@@ -10,7 +10,7 @@ import { supabase }        from "@/lib/supabase";
 import { getTeamConference } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, heightToInches, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
+import { valueCeilingFor, scaleLegacyDollars, ceilingForPlayer } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { MultiSelectFilter, RangeFilter, FilterChips, FilterField, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
@@ -783,7 +783,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           </div>
                         )}
                         {p.nilValuation > 0 && (() => {
-                          const label = projectedTier(p.nilValuation, valueCeiling);
+                          const label = projectedTier(p.nilValuation, ceilingForPlayer(p, valueCeiling));
                           const color = tierColor(label);
                           return (
                             <div style={{ marginTop: 6, display: "inline-block", padding: "2px 8px", borderRadius: 20, fontSize: 11, fontWeight: 600, background: `${color}22`, color, border: `1px solid ${color}55` }}>
