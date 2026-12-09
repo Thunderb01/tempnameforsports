@@ -697,10 +697,35 @@ with no `nil_cap_share` hasn't been re-valued since the revamp, so it's still
 legacy-scale and is rated against $3M. This PR merged 2026-12-08, after the
 last pipeline run, so every live row was legacy while the UI divided by $6M,
 and the board's top OVR fell from ~97 to 86. Fixed 2026-12-09; OVR switches to
-the $6M scale per row once the pipeline writes `nil_cap_share`. Open gap:
-PortalRankings `grade()` and the roster-score `market` normalization still
-assume revamp-scale values (their rows don't carry `nil_cap_share`), so they
-read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRosterBoard`'s `MARKET_SCORE_SCALE`,
+the $6M scale per row once the pipeline writes `nil_cap_share`. PortalRankings
+`grade()` and the roster-score `market` normalization assume revamp-scale
+values unconditionally (their rows don't carry `nil_cap_share`), so they read
+half-scale until that run.
+
+**The intended end state is valuations expanded with the cap: the next
+pipeline run, not a frontend change.** `compute_nil_valuation` already writes
+tier-scaled dollars. Measured 2026-12-09 with a `--dry-run` of the
+pre- vs post-revamp code against `data/trank_data_2027.csv` (no Supabase
+extras, so the dollars are approximate; the ratios hold):
+
+| Tier | Ceiling old → new | Median value | OVR (vs $6M) |
+|---|---|---|---|
+| HM  | $3.0M → $6.0M  | ×2.00 | unchanged (92 → 92 top, 91 → 91 #10) |
+| HMM | $2.4M → $3.6M  | ×1.50 | ~4 lower (top 88 → 84) |
+| MM  | $1.8M → $2.4M  | ×1.43 | ~4 lower (top 84 → 80) |
+| LM  | $1.8M → $1.35M | ×0.75 | lower (#10 81 → 73) |
+
+So high-major OVR lands back where it was, while lower tiers' OVR drops,
+since every tier is rated against the $6M HM ceiling.
+
+**Guard (2026-12-09): `torvik_metrics.py` refuses to write NIL unless
+`nil_cap_share` is on both `players` and `vw_players`.** Without it, doubled
+dollars would be written with no visible share, `ceilingForPlayer()` would
+rate them against $3M, and every high-major player above $3M would pin at
+OVR 99. It used to warn and write anyway; now it `sys.exit`s before any player
+row is touched (`--skip-nil` bypasses it, since that writes no NIL).
+Order for the first revamped run: `supabase/add_nil_cap_share.sql` → its
+manual `vw_players` step → `notify pgrst, 'reload schema'` → pipeline. Roster-score `market` terms (`useRosterBoard`'s `MARKET_SCORE_SCALE`,
 `AppPage`'s `btpPlayerScoreDisplay`) normalize back to the legacy scale so
 market's weight against the BTP metrics didn't double. Team-needs/fit
 adjustment is deliberately not built yet.
