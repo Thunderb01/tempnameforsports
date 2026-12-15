@@ -731,6 +731,22 @@ NIL performance score (`player_stats.nil_perf_score`). LM's base ceiling
   never compress. Any new rating-like consumer of NIL dollars must go through
   `ratingDollars`, or it will silently drop mid-tier players by ~5–7 OVR.
 
+**OVR is rated on a high-major-equivalent value, not the tier's dollar
+ceiling (option B, 2026-12-15).** Rating OVR on `nil_rating_value` capped
+every tier below HM (MM could never pass ~87; Jake Hall, 27 PPG at New
+Mexico, sat at 81). Now `compute_nil_valuation` also returns `ovr_value` =
+what the same W and boosts are worth on the HM curve (HM ceiling and V) ×
+the tier's `ovr_level_factor` (HM 1.0 / HMM 0.85 / MM 0.70 / LM 0.55 in
+`nil_budget_tiers.json`), stored as `players.nil_ovr_value`
+(`supabase/add_nil_ovr_value.sql`, manual view step; pipeline probes
+table + view and skips it until both exist). `overallFor` reads it through
+`ovrScaleFor(p)` (falls back to `ratingScaleFor`). HM rows' OVR value equals
+their rating value, so HM OVRs are unchanged. **Only OVR uses it** —
+dollars, projected-tier labels and team-score market terms stay on
+price/rating. The level factor exists because W ranks everyone nationally:
+without it a Low Major star (W .85) would rate 97, level with the best HM
+player.
+
 ---
 
 ### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live

@@ -1269,7 +1269,8 @@ def compute_nil_valuation(df, reference_mask=None):
     Cap share   = Final NIL / tier team budget   (0 .. max_player_share)
 
     Returns (final, market_low, market_high, projected_tier, W, cap_share,
-    rating_value). Projected tier is computed from rating_value.
+    rating_value, ovr_value). Projected tier is computed from rating_value;
+    ovr_value (HM-equivalent rating × ovr_level_factor) feeds only OVR.
     """
     # ── Stat weights — position-specific ─────────────────────────────────────
     GUARD_WEIGHTS = {
@@ -1612,6 +1613,20 @@ def compute_nil_valuation(df, reference_mask=None):
     # compression (players.nil_rating_value).
     rating_value = (base_nil * boosts).clip(lower=0, upper=conf_ceiling)
 
+    # ── OVR value: high-major-equivalent rating × level discount (option B) ──
+    # OVR used to be rated on rating_value, i.e. capped by the player's own
+    # tier ceiling (a Mid Major star could never pass ~87). Instead: what the
+    # same W and boosts would be worth on the HM curve (HM ceiling and V),
+    # times the tier's ovr_level_factor (data/nil_budget_tiers.json). HM's
+    # factor is 1.0, so for HM rows this equals rating_value exactly and their
+    # OVR doesn't move. Dollars are untouched; this only feeds the OVR badge
+    # (players.nil_ovr_value, read by overallFor in src/lib/display.js).
+    _hm         = _tiers["HM"]
+    _hm_ceiling = _hm["team_budget"] * max_share
+    _hm_blend   = (1 - (1 - _hm["competition_factor"]**4) * (1 - W)**2) ** 1.5
+    _hm_value   = ((_hm_ceiling * W**3 * _hm_blend).clip(upper=_hm_ceiling) * boosts).clip(lower=0, upper=_hm_ceiling)
+    ovr_value   = _hm_value * nil_tier.map(lambda t: _tiers[t]["ovr_level_factor"])
+
     # ── Premium ramp: compress the middle, keep the top (option B2) ──────────
     # The budget-tier revamp scaled every player in a tier by the same factor
     # (x2 at HM), but only the top of the market actually moved; values
@@ -1673,7 +1688,7 @@ def compute_nil_valuation(df, reference_mask=None):
     # and must not drop just because the middle of the market was compressed.
     projected_tier = rating_value.apply(assign_tier)
 
-    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share, rating_value
+    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share, rating_value, ovr_value
 
 
 
@@ -1955,7 +1970,7 @@ def main():
     # still rank against qualified_mask so they can't be corrupted by a
     # low-minutes player's presence, but aren't individually re-shrunk —
     # their combined weight is small next to the five that already are.
-    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"], df["_nil_rating_value"] = compute_nil_valuation(df, reference_mask=qualified_mask)
+    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"], df["_nil_rating_value"], df["_nil_ovr_value"] = compute_nil_valuation(df, reference_mask=qualified_mask)
 
     # ── Specialist tags ───────────────────────────────────────────────────────
     _total_fga   = (df["twoPA"].fillna(0) + df["TPA"].fillna(0)).replace(0, float("nan"))
@@ -2081,6 +2096,19 @@ def main():
               f"(median value/rating {_ratio.median():.2f}); {(_ratio > 1.001).sum()} raised (base curve above "
               f"budget-tier curve, e.g. Low Major).")
 
+    # players.nil_ovr_value (supabase/add_nil_ovr_value.sql, manual view step)
+    # feeds the OVR badge. Probe table and view like nil_rating_value above;
+    # without it the site keeps rating OVR on nil_rating_value, as before.
+    _has_ovr_col = False
+    if not args.dry_run and not args.historical:
+        try:
+            db.table("players").select("nil_ovr_value").limit(1).execute()
+            db.table("vw_players").select("nil_ovr_value").limit(1).execute()
+            _has_ovr_col = True
+        except Exception:
+            print("  ⚠ players.nil_ovr_value (or its vw_players column) missing -- run "
+                  "supabase/add_nil_ovr_value.sql; OVR stays on nil_rating_value this run.")
+
     # ── Process each row ──────────────────────────────────────────────────────
     matched        = 0
     created        = 0
@@ -2172,6 +2200,7 @@ def main():
         nil_high      = safe(df.at[idx, "_nil_high"])
         nil_cap_share = safe(df.at[idx, "_nil_cap_share"]) if "_nil_cap_share" in df.columns else None
         nil_rating_value = safe(df.at[idx, "_nil_rating_value"]) if "_nil_rating_value" in df.columns else None
+        nil_ovr_value    = safe(df.at[idx, "_nil_ovr_value"])    if "_nil_ovr_value"    in df.columns else None
         tier          = str(df.at[idx, "_projected_tier"]) if "_projected_tier" in df.columns else None
         nil_perf_score = safe(df.at[idx, "_nil_perf_score"]) if "_nil_perf_score" in df.columns else None
         # is_3pt_specialist = bool(df.at[idx, "_specialist_3pt"]) if "_specialist_3pt" in df.columns else False
@@ -2304,6 +2333,8 @@ def main():
             # supabase/add_nil_rating_value.sql has run (_compress_nil implies it).
             if nil_rating_value is not None and not args.skip_nil and _compress_nil:
                 player_patch["nil_rating_value"] = nil_rating_value
+            if nil_ovr_value is not None and not args.skip_nil and _has_ovr_col:
+                player_patch["nil_ovr_value"] = nil_ovr_value
             hometown = str(row.get("type", "")).strip()
             if hometown and hometown not in ("nan", ""):
                 player_patch["hometown"] = hometown

@@ -127,6 +127,7 @@ function toModalPlayer(p) {
     marketHigh:   p.open_market_high ?? 0,
     nilValuation: p.nil_valuation    ?? 0,
     nilRatingValue: p.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
+    nilOvrValue:    p.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
   };
 }
 
@@ -248,8 +249,14 @@ export function PortalRankingsPage({ sport = "men" }) {
       // An explicit select of a column the view doesn't have yet fails the
       // whole query, so fall back to the base columns until the migration's
       // view step has run (ratingHigh() then just uses the price, as before).
-      let { data: players, error } = await fetchCommits(isWomens ? COLS : `${COLS}, nil_rating_value`);
-      if (error && !isWomens) ({ data: players, error } = await fetchCommits(COLS));
+      // Same for nil_ovr_value (supabase/add_nil_ovr_value.sql): try the
+      // richest column list first and drop the newest column on each failure.
+      const tries = isWomens ? [COLS] : [`${COLS}, nil_rating_value, nil_ovr_value`, `${COLS}, nil_rating_value`, COLS];
+      let players, error;
+      for (const cols of tries) {
+        ({ data: players, error } = await fetchCommits(cols));
+        if (!error) break;
+      }
 
       if (error) { console.error(error); setLoading(false); return; }
       if (!players?.length) { setRows([]); setLoading(false); return; }

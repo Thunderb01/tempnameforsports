@@ -163,6 +163,8 @@ def build_archive_rows(season, view_rows, tags_by_id):
         # fail the whole upsert.
         if "nil_rating_value" in r:
             row["nil_rating_value"] = r["nil_rating_value"]
+        if "nil_ovr_value" in r:  # supabase/add_nil_ovr_value.sql
+            row["nil_ovr_value"] = r["nil_ovr_value"]
         out.append(row)
     return out
 

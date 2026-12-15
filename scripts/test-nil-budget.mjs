@@ -3,7 +3,7 @@ import {
   MAX_PLAYER_SHARE, NIL_TIERS, nilTierForConference, teamBudgetForConference,
   playerCeilingForConference, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING,
   valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
-  ratingScaleFor, ratingDollars,
+  ratingScaleFor, ratingDollars, ovrScaleFor,
 } from "../src/lib/nilBudget.js";
 import { overallFor, projectedTier, projectedTierFor } from "../src/lib/display.js";
 
@@ -91,6 +91,20 @@ check("tier label today", projectedTierFor(winterToday), "HM Starter / MM All-Co
 check("projectedTierFor legacy row", projectedTierFor({ nilValuation: 2_100_000, nilCapShare: null }), "HM All-American / Pre-Draft");
 check("projectedTierFor null", projectedTierFor(null), null);
 check("top player (no compression) unchanged", overallFor({ marketHigh: 6_000_000, nilValuation: 5_100_000, nilRatingValue: 5_100_000, nilCapShare: 0.3 }), 99);
+
+// OVR by high-major-equivalent value (option B, 2026-12-15).
+console.log("── OVR scale (option B) ──");
+check("ovr scale: no ovr value -> rating scale", ovrScaleFor({ nilValuation: 1_000_000, nilRatingValue: 2_000_000 }), 2);
+check("ovr scale: nothing -> 1", ovrScaleFor({ nilValuation: 1_000_000 }), 1);
+check("ovr scale: ovr / price", ovrScaleFor({ nilValuation: 1_000_000, nilRatingValue: 1_500_000, nilOvrValue: 2_500_000 }), 2.5);
+check("ovr scale: snake_case", ovrScaleFor({ nil_valuation: 500_000, nil_ovr_value: 1_000_000 }), 2);
+// Jake Hall (HMM, live 2027): price $1.038M, high $1.220M, rating $1.468M -> 81 today.
+const jake = { nilValuation: 1_038_333, marketHigh: 1_220_041, nilCapShare: 0.0865, nilRatingValue: 1_467_596 };
+check("Jake Hall today 81", overallFor(jake), 81);
+check("Jake Hall with OVR value 86", overallFor({ ...jake, nilOvrValue: 2_216_000 }), 86);
+// HM: ovr value == rating value, so OVR identical.
+check("HM OVR unchanged", overallFor({ ...winterRamp, nilOvrValue: winterRamp.nilRatingValue }), overallFor(winterRamp));
+check("tier label ignores OVR value", projectedTierFor({ ...jake, nilOvrValue: 5_000_000 }), projectedTierFor(jake));
 
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall nilBudget tests passed");

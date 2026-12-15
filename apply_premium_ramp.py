@@ -23,8 +23,9 @@ nil_cap_share set, i.e. already valued on the budget-tier scale):
                value, except for players clipped at the tier ceiling (whose
                W is far above the ramp, so the price is the rating anyway)
 Writes: players.nil_valuation, open_market_low/high, nil_cap_share scaled
-by price/current, players.nil_rating_value = rating, and the season's
-player_stats.nil_valuation. Projected tier is untouched (rating-based).
+by price/current, players.nil_rating_value = rating, players.nil_ovr_value
+(HM-equivalent rating x ovr_level_factor, once supabase/add_nil_ovr_value.sql
+has run), and the season's player_stats.nil_valuation. Projected tier is untouched (rating-based).
 nil_valuation_overall is left for the next pipeline run (not displayed).
 
 Idempotent: a second run computes the same price and writes nothing new.
@@ -68,6 +69,14 @@ def curve(w, v):
 def tier_for_budget(budget):
     best = min(TIERS, key=lambda t: abs(TIERS[t]["team_budget"] - budget))
     return best if abs(TIERS[best]["team_budget"] - budget) <= 0.01 * budget else None
+
+
+def ovr_value(w, boosts, tier):
+    """HM-equivalent rating x the tier's ovr_level_factor (compute_nil_valuation's ovr_value)."""
+    hm = TIERS["HM"]
+    hm_ceiling = hm["team_budget"] * MAX_SHARE
+    hm_value = min(max(min(hm_ceiling * curve(w, hm["competition_factor"]), hm_ceiling) * boosts, 0.0), hm_ceiling)
+    return hm_value * TIERS[tier]["ovr_level_factor"]
 
 
 def ramp_price(w, rating, tier):
@@ -124,14 +133,23 @@ def main():
     db = Rest()
     # Refuse if the migration isn't complete: without the view column the
     # site would rate on compressed prices and drop mid-tier OVRs.
-    for table in ("players", "vw_players"):
+    def has_col(col):
         try:
-            db.get_all(table, "nil_rating_value", {"limit": 1})
-        except requests.HTTPError as e:
-            sys.exit(f"{table}.nil_rating_value missing ({e}); run supabase/add_nil_rating_value.sql first.")
+            for table in ("players", "vw_players"):
+                db.get_all(table, col, {"limit": 1})
+            return True
+        except requests.HTTPError:
+            return False
+    if not has_col("nil_rating_value"):
+        sys.exit("players/vw_players.nil_rating_value missing; run supabase/add_nil_rating_value.sql first.")
+    # OVR value (option B) only once supabase/add_nil_ovr_value.sql has run.
+    write_ovr = has_col("nil_ovr_value")
+    if not write_ovr:
+        print("⚠ nil_ovr_value missing on players or vw_players -- run supabase/add_nil_ovr_value.sql; "
+              "skipping OVR values this run.")
 
     players = db.get_all("players", "id,name,current_team,nil_valuation,open_market_low,open_market_high,"
-                                    "nil_cap_share,nil_rating_value",
+                                    "nil_cap_share,nil_rating_value" + (",nil_ovr_value" if write_ovr else ""),
                          {"nil_valuation": "gt.0", "nil_cap_share": "not.is.null"})
     stats = db.get_all("player_stats", "id,player_id,nil_perf_score",
                        {"calendar_year": f"eq.{args.year}", "nil_perf_score": "not.is.null"})
@@ -156,10 +174,12 @@ def main():
         if not clipped and not 0.9 <= boosts <= 1.5:
             odd.append((p["name"], p["current_team"], tier, round(w, 4), round(boosts, 3)))
         scale = price / price_now
+        ovr = ovr_value(w, boosts, tier)
         updates.append({
             "id": p["id"], "stats_id": st["id"], "name": p["name"], "team": p["current_team"],
             "tier": tier, "w": w, "rating": rating, "old": price_now, "new": price, "scale": scale,
             "had_rating": p["nil_rating_value"] is not None,
+            "ovr": ovr, "ovr_changed": write_ovr and abs(ovr - float(p.get("nil_ovr_value") or 0)) > 0.5,
             "patch": {
                 "nil_valuation": price,
                 "open_market_low": float(p["open_market_low"] or 0) * scale,
@@ -183,9 +203,9 @@ def main():
 
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["name", "team", "tier", "nil_perf_score", "old_price", "new_price", "rating_value"])
+        w.writerow(["name", "team", "tier", "nil_perf_score", "old_price", "new_price", "rating_value", "ovr_value"])
         for u in sorted(updates, key=lambda u: -u["rating"]):
-            w.writerow([u["name"], u["team"], u["tier"], round(u["w"], 4), round(u["old"]), round(u["new"]), round(u["rating"])])
+            w.writerow([u["name"], u["team"], u["tier"], round(u["w"], 4), round(u["old"]), round(u["new"]), round(u["rating"]), round(u["ovr"])])
     print(f"→ preview written to {args.out}")
 
     if not args.write:
@@ -194,7 +214,10 @@ def main():
 
     # Price moved, or the rating value was never written (top players whose
     # price doesn't change still need it stored).
-    todo = [u for u in updates if abs(u["new"] - u["old"]) > 0.5 or not u["had_rating"]]
+    todo = [u for u in updates if abs(u["new"] - u["old"]) > 0.5 or not u["had_rating"] or u["ovr_changed"]]
+    if write_ovr:
+        for u in todo:
+            u["patch"]["nil_ovr_value"] = u["ovr"]
     print(f"writing {len(todo)} players …")
 
     def write_one(u):

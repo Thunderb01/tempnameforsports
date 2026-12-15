@@ -93,6 +93,21 @@ export function ratingScaleFor(player) {
   return rating / price;
 }
 
+/**
+ * OVR scale for one player (option B, 2026-12-15): OVR is rated on
+ * players.nil_ovr_value -- the player's high-major-equivalent value times
+ * their tier's ovr_level_factor (data/nil_budget_tiers.json) -- not on their
+ * own tier's dollar ceiling. Returns nil_ovr_value / nil_valuation so it
+ * applies to market high the same way ratingScaleFor does. Rows without an
+ * OVR value fall back to ratingScaleFor (the previous OVR basis).
+ */
+export function ovrScaleFor(player) {
+  const ovr   = Number(player?.nilOvrValue ?? player?.nil_ovr_value);
+  const price = Number(player?.nilValuation ?? player?.nil_valuation);
+  if (!(ovr > 0) || !(price > 0)) return ratingScaleFor(player);
+  return ovr / price;
+}
+
 /** A dollar amount off this player's row, put back on the rating scale (see ratingScaleFor). */
 export function ratingDollars(player, amount) {
   return (Number(amount) || 0) * ratingScaleFor(player);
