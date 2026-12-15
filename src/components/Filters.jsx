@@ -85,7 +85,8 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
           {(() => {
             const q = query.trim().toLowerCase();
             const shown = q
-              ? options.filter(opt => String(typeof opt === "object" ? opt.label : opt).toLowerCase().includes(q))
+              ? options.filter(opt => (typeof opt === "object" ? [opt.label, opt.value] : [opt])
+                  .some(t => String(t).toLowerCase().includes(q)))
               : options;
             if (shown.length === 0) {
               return <div style={{ padding: 12, fontSize: 12, opacity: .4 }}>{q ? "No matches" : "No options"}</div>;

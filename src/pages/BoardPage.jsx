@@ -19,6 +19,15 @@ import { NLSearch } from "@/components/NLSearch";
 import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
 
+// Display-only: the team CSV mixes "Murray State" and "Jackson St.", so the
+// Team filter shows every school in the short "St." form for consistency.
+// "NC State" is the school's actual name, so it's left alone. The filter
+// value stays the canonical name from getCanonicalTeamName().
+function shortTeamLabel(team) {
+  if (/^N\.?C\.? State$/i.test(team)) return team;
+  return team.replace(/\bState\b/g, "St.");
+}
+
 // label → getter(player)
 const COLS = [
   { label: "Player",    get: p => p.name },
@@ -405,7 +414,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       // keep already-selected teams visible so they can still be unticked
       .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
       .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
-      .map(([team, conf]) => ({ value: team, label: team, group: conf }));
+      .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
   }, [players, confFilter, teamFilter]);
 
   // Reset to page 0 whenever filters or sort change
@@ -536,7 +545,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...posFilter.map(p => ({ label: `Pos: ${p}`,  onClear: () => setPosFilter(posFilter.filter(x => x !== p)) })),
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
     ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
-    ...teamFilter.map(t => ({ label: `Team: ${t}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
+    ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
     ...METRIC_FIELDS.filter(f => rangeActive(f.key)).map(f => {
       const { min, max } = advcFilters[f.key];
       const range = min !== "" && max !== "" ? `${min}–${max}` : min !== "" ? `≥ ${min}` : `≤ ${max}`;
