@@ -159,6 +159,7 @@ def main():
         updates.append({
             "id": p["id"], "stats_id": st["id"], "name": p["name"], "team": p["current_team"],
             "tier": tier, "w": w, "rating": rating, "old": price_now, "new": price, "scale": scale,
+            "had_rating": p["nil_rating_value"] is not None,
             "patch": {
                 "nil_valuation": price,
                 "open_market_low": float(p["open_market_low"] or 0) * scale,
@@ -191,7 +192,9 @@ def main():
         print("(preview only -- rerun with --write to apply)")
         return
 
-    todo = [u for u in updates if abs(u["new"] - u["old"]) > 0.5 or not u["patch"]["nil_rating_value"]]
+    # Price moved, or the rating value was never written (top players whose
+    # price doesn't change still need it stored).
+    todo = [u for u in updates if abs(u["new"] - u["old"]) > 0.5 or not u["had_rating"]]
     print(f"writing {len(todo)} players …")
 
     def write_one(u):
