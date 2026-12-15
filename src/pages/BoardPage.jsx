@@ -115,8 +115,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [searchInput,  setSearchInput] = useState("");
   const [search,       setSearch]      = useState("");
 
-  const [hometownInput, setHometownInput] = useState("");
-  const [hometown,      setHometown]      = useState("");
   const [teamFilter,    setTeamFilter]    = useState([]);
 
   // Debounce text inputs so the filter doesn't rerun on every keystroke
@@ -124,10 +122,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     const t = setTimeout(() => setSearch(searchInput), 200);
     return () => clearTimeout(t);
   }, [searchInput]);
-  useEffect(() => {
-    const t = setTimeout(() => setHometown(hometownInput), 200);
-    return () => clearTimeout(t);
-  }, [hometownInput]);
+
   const [posFilter,    setPosFilter]   = useState([]);
   const [yearFilter,   setYearFilter]  = useState([]);
   const [heightMin,    setHeightMin]   = useState(null);
@@ -395,26 +390,30 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   }
 
   // Team options: every team on the current board, canonicalized so
-  // "Murray State" / "Murray St." collapse to one entry. Narrowed to the
-  // selected conference(s) when a conference filter is active.
+  // "Murray State" / "Murray St." collapse to one entry, grouped under their
+  // conference. Narrowed to the selected conference(s) when a conference
+  // filter is active.
   const teamOptions = useMemo(() => {
-    const set = new Set();
+    const byTeam = new Map();
     players.forEach(p => {
       if (!p.team) return;
-      if (confFilter.length && !confFilter.includes(getTeamConference(p.team) || p.conf)) return;
-      set.add(getCanonicalTeamName(p.team));
+      const team = getCanonicalTeamName(p.team);
+      if (!byTeam.has(team)) byTeam.set(team, getTeamConference(p.team) || p.conf || "Other");
     });
-    teamFilter.forEach(t => set.add(t)); // keep selected teams visible/clearable
-    return [...set].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    const cmp = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
+    return [...byTeam]
+      // keep already-selected teams visible so they can still be unticked
+      .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
+      .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
+      .map(([team, conf]) => ({ value: team, label: team, group: conf }));
   }, [players, confFilter, teamFilter]);
 
   // Reset to page 0 whenever filters or sort change
-  useEffect(() => setPage(0), [search, hometown, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, archetypeFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter]);
+  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, archetypeFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter]);
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const ht = hometown.trim().toLowerCase();
     const teamSet = teamFilter.length ? new Set(teamFilter) : null;
     const stateTerms = stateFilter !== "all"
       ? STATE_OPTIONS.find(o => o.label === stateFilter)?.terms ?? []
@@ -422,7 +421,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
     return players.filter(p => {
       if (q && !(p.name || "").toLowerCase().includes(q)) return false;
-      if (ht && !(p.hometown || "").toLowerCase().includes(ht)) return false;
       if (teamSet && !teamSet.has(getCanonicalTeamName(p.team))) return false;
       if (posFilter.length  && !posFilter.includes(legacyBucketFor(p))) return false;
       if (yearFilter.length && !yearFilter.includes(normalizeYear(p.year))) return false;
@@ -455,7 +453,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, hometown, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, archetypeFilter, archetypesById, isWomens, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter, availableIds, allPortalIds, portalInfo]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, archetypeFilter, archetypesById, isWomens, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter, availableIds, allPortalIds, portalInfo]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
@@ -549,10 +547,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...(stateFilter !== "all" ? [{ label: `Loc: ${stateFilter}`, onClear: () => setStateFilter("all") }] : []),
     ...(!isWomens && archetypeFilter ? [{ label: `Archetype: ${archetypeFilter}`, onClear: () => setArchetypeFilter("") }] : []),
   ];
-  // name/hometown/transferring-to/portal checkboxes don't have their own chip,
+  // name/transferring-to/portal checkboxes don't have their own chip,
   // but should still count toward "N active" so the collapsed summary is honest.
   const activeFilterCount = filterChips.length
-    + (searchInput.trim() ? 1 : 0) + (hometownInput.trim() ? 1 : 0) + (toTeamFilter.trim() ? 1 : 0)
+    + (searchInput.trim() ? 1 : 0) + (toTeamFilter.trim() ? 1 : 0)
     + (portalOnly ? 1 : 0) + (includeUnevaluated ? 1 : 0);
 
   // Min/max number pair for one ADVC_FIELDS entry — shared by the metric row
@@ -648,7 +646,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
               {activeFilterCount > 0 && (
                 <button className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px", flexShrink: 0 }}
                   onClick={() => {
-                    setSearchInput(""); setHometownInput(""); setToTeamFilter("");
+                    setSearchInput(""); setToTeamFilter("");
                     setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
                     setHeightMin(null); setHeightMax(null); setStateFilter("all");
                     setArchetypeFilter(""); setPortalOnly(false); setIncludeUnevaluated(false);
@@ -689,11 +687,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   placeholder={["5'6", "7'5"]} width={64}
                 />
               </FilterField>
-              <FilterField label="Hometown">
-                <input className="input" type="search" placeholder="City or state…" style={{ width: "100%" }}
-                  value={hometownInput} onChange={e => setHometownInput(e.target.value)} />
-              </FilterField>
-              <FilterField label="Home state / country">
+              <FilterField label="Home state">
                 <select className="input" style={{ width: "100%" }} value={stateFilter} onChange={e => setStateFilter(e.target.value)}>
                   <option value="all">All locations</option>
                   {STATE_OPTIONS.map(o => <option key={o.label} value={o.label}>{o.label}</option>)}
