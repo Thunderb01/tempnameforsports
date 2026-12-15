@@ -7,11 +7,12 @@
     "w_start": 0.72,
     "w_end": 0.88
   },
+  "_ovr_comment": "ovr_level_factor (per tier): OVR is rated on the player's HIGH-MAJOR-equivalent value (same W and boosts, HM ceiling and V) times this discount, not on their own tier's dollar ceiling, so a mid-major star isn't capped by money. HM is 1.0, so HM OVRs equal the dollar-based ones. Stored as players.nil_ovr_value (2026-12-15, option B).",
   "tiers": {
-    "HM":  { "label": "High Major",      "team_budget": 20000000, "competition_factor": 1.0, "base_player_ceiling":  3000000, "base_competition_factor": 1.0 },
-    "HMM": { "label": "High Mid Major",  "team_budget": 12000000, "competition_factor": 0.8, "base_player_ceiling":  2400000, "base_competition_factor": 0.8 },
-    "MM":  { "label": "Mid Major",       "team_budget":  8000000, "competition_factor": 0.7, "base_player_ceiling":  1800000, "base_competition_factor": 0.6 },
-    "LM":  { "label": "Low Major",       "team_budget":  4500000, "competition_factor": 0.6, "base_player_ceiling":  1800000, "base_competition_factor": 0.6 }
+    "HM":  { "label": "High Major",      "team_budget": 20000000, "competition_factor": 1.0, "base_player_ceiling":  3000000, "base_competition_factor": 1.0, "ovr_level_factor": 1.0 },
+    "HMM": { "label": "High Mid Major",  "team_budget": 12000000, "competition_factor": 0.8, "base_player_ceiling":  2400000, "base_competition_factor": 0.8, "ovr_level_factor": 0.85 },
+    "MM":  { "label": "Mid Major",       "team_budget":  8000000, "competition_factor": 0.7, "base_player_ceiling":  1800000, "base_competition_factor": 0.6, "ovr_level_factor": 0.70 },
+    "LM":  { "label": "Low Major",       "team_budget":  4500000, "competition_factor": 0.6, "base_player_ceiling":  1800000, "base_competition_factor": 0.6, "ovr_level_factor": 0.55 }
   },
   "conferences": {
     "ACC": "HM", "B10": "HM", "B12": "HM", "SEC": "HM", "BE": "HM",
