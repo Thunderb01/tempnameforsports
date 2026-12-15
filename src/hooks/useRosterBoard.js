@@ -7,7 +7,7 @@ import {
 } from "@/lib/positions";
 import { getCanonicalTeamName, getTeamConference } from "@/lib/teamLookup";
 import { PLAYER_STATUS_TO_RETENTION, LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
-import { MAX_PLAYER_SHARE, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING, valueForTeamBudget, teamBudgetForConference } from "@/lib/nilBudget";
+import { MAX_PLAYER_SHARE, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING, valueForTeamBudget, teamBudgetForConference, ratingDollars } from "@/lib/nilBudget";
 
 // Roster-builder localStorage state shape (settings/roster/statusById/
 // retentionById/nilById/removedIncomings/intlPlayers) is identical across
@@ -256,6 +256,7 @@ export function createRosterBoardHook(cfg) {
         // Share of a team NIL budget (see src/lib/nilBudget.js). null for rows
         // the budget-tier pipeline hasn't valued yet, and always for women's.
         nilCapShare:       row.nil_cap_share     ?? null,
+        nilRatingValue:    row.nil_rating_value  ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
         archetype:         row.archetype         ?? null,
         player_status:      row.player_status      ?? null,
         transfer_status:    row.transfer_status    ?? null,
@@ -365,6 +366,7 @@ export function createRosterBoardHook(cfg) {
             marketHigh:        row.open_market_high  ?? 0,
             nilValuation:      row.nil_valuation     ?? 0,
             nilCapShare:       row.nil_cap_share     ?? null,
+            nilRatingValue:    row.nil_rating_value  ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
             archetype: row.archetype ?? null,
             stats: {
               ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,
@@ -420,6 +422,7 @@ export function createRosterBoardHook(cfg) {
             marketHigh:     row.open_market_high ?? 0,
             nilValuation:   row.nil_valuation    ?? 0,
             nilCapShare:    row.nil_cap_share    ?? null,
+            nilRatingValue: row.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
             stats: {
               ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,
               sei: row.sei, ath: row.ath, ris: row.ris, dds: row.dds, cdi: row.cdi,
@@ -831,7 +834,9 @@ export function createRosterBoardHook(cfg) {
         // Normalized back to the legacy $3M-cap dollar scale so the budget-tier
         // revamp (which doubled high-major dollar values) doesn't silently
         // double market's weight against the BTP metrics in the roster score.
-        const market = (p.marketHigh || 0) * MARKET_SCORE_SCALE * (isPriorYearEval(p) ? 0.8 : 1.0);
+        // Rating scale, not price: the NIL premium ramp compresses mid-tier
+        // prices, and that must not shrink market's share of a team score.
+        const market = ratingDollars(p, p.marketHigh) * MARKET_SCORE_SCALE * (isPriorYearEval(p) ? 0.8 : 1.0);
         return sei * 0.50 + market * 0.15 + ath * 0.13 + ris * 0.08 + dds * 0.08 + cdi * 0.06;
       }
       // Incoming freshmen tagged with an impact tier become scoreable pseudo-players.
@@ -925,7 +930,7 @@ const MENS_CONFIG = {
   valueCeiling:               HM_PLAYER_CEILING,
   // New roster builds start at the team's conference-tier budget.
   defaultNilBudget:           team => team ? teamBudgetForConference(getTeamConference(team)) : null,
-  sessionBoardVer:            30, // 7→8: board rows carry player_status/transfer_* inline instead of a second portal_transfers query. 8→9: added transfer_from_team (its absence blanked the from-team logo). 9→10: force one clean refetch so sessions cached before admin-write invalidation existed don't keep showing players whose status has since changed. 10→11: repair_positions_from_prior_role ran against the live players table (fixing rows stuck at positions=["SF"]), a server-side write the cache has no other way to find out about -- force one more clean refetch so already-cached sessions pick up the corrected positions instead of waiting out the 4h TTL. 11→12: same story for the current_team-on-transfer fix. 12→13: the pos_bucket fix, same story. 13→14: torvik_metrics.py was actually re-run with the pos_bucket fix in place, writing the real corrected ratings. 14→15: repair_departed_on_board flipped on_board=false for departed players directly against Supabase -- same story, no other invalidation path for a direct pipeline/repair write. 15→16: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 16→17: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 17→18: run_season_pipeline.py (2026-11-12) -- data refresh, no other invalidation path. 18→19: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 19→20: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 20→21: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 21→22: added overall/nilValuationOverall to the per-player shape (multi-season rating blend) -- cached sessions need the new fields, not just a data refresh. 22→23: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 23→24: run_season_pipeline.py (2026-11-17) -- data refresh, no other invalidation path. 24→25: run_season_pipeline.py (2026-11-23) -- data refresh, no other invalidation path. 25→26: run_season_pipeline.py (2026-11-30) -- data refresh, no other invalidation path. 26→27: run_season_pipeline.py (2026-12-03) -- data refresh, no other invalidation path. 27→28: run_season_pipeline.py (2026-12-07) -- data refresh, no other invalidation path. 28→29: added nilCapShare (budget-tier NIL revamp) to the per-player shape. 29→30: run_season_pipeline.py (2026-12-10 and 2026-12-15, two runs merged into one bump) -- data refresh; also forces sessions cached on legacy-scale NIL values to refetch now that vw_players exposes nil_cap_share.
+  sessionBoardVer:            31, // 7→8: board rows carry player_status/transfer_* inline instead of a second portal_transfers query. 8→9: added transfer_from_team (its absence blanked the from-team logo). 9→10: force one clean refetch so sessions cached before admin-write invalidation existed don't keep showing players whose status has since changed. 10→11: repair_positions_from_prior_role ran against the live players table (fixing rows stuck at positions=["SF"]), a server-side write the cache has no other way to find out about -- force one more clean refetch so already-cached sessions pick up the corrected positions instead of waiting out the 4h TTL. 11→12: same story for the current_team-on-transfer fix. 12→13: the pos_bucket fix, same story. 13→14: torvik_metrics.py was actually re-run with the pos_bucket fix in place, writing the real corrected ratings. 14→15: repair_departed_on_board flipped on_board=false for departed players directly against Supabase -- same story, no other invalidation path for a direct pipeline/repair write. 15→16: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 16→17: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 17→18: run_season_pipeline.py (2026-11-12) -- data refresh, no other invalidation path. 18→19: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 19→20: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 20→21: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 21→22: added overall/nilValuationOverall to the per-player shape (multi-season rating blend) -- cached sessions need the new fields, not just a data refresh. 22→23: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 23→24: run_season_pipeline.py (2026-11-17) -- data refresh, no other invalidation path. 24→25: run_season_pipeline.py (2026-11-23) -- data refresh, no other invalidation path. 25→26: run_season_pipeline.py (2026-11-30) -- data refresh, no other invalidation path. 26→27: run_season_pipeline.py (2026-12-03) -- data refresh, no other invalidation path. 27→28: run_season_pipeline.py (2026-12-07) -- data refresh, no other invalidation path. 28→29: added nilCapShare (budget-tier NIL revamp) to the per-player shape. 29→30: run_season_pipeline.py (2026-12-10 and 2026-12-15, two runs merged into one bump) -- data refresh; also forces sessions cached on legacy-scale NIL values to refetch now that vw_players exposes nil_cap_share. 30→31: added nilRatingValue (NIL premium ramp: uncompressed value for OVR / projected tier / team-score market) to the per-player shape.
 };
 
 const _mens = createRosterBoardHook(MENS_CONFIG);

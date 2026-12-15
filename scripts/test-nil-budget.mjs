@@ -3,8 +3,9 @@ import {
   MAX_PLAYER_SHARE, NIL_TIERS, nilTierForConference, teamBudgetForConference,
   playerCeilingForConference, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING,
   valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
+  ratingScaleFor, ratingDollars,
 } from "../src/lib/nilBudget.js";
-import { overallFor, projectedTier } from "../src/lib/display.js";
+import { overallFor, projectedTier, projectedTierFor } from "../src/lib/display.js";
 
 let failures = 0;
 function check(name, actual, expected) {
@@ -67,6 +68,29 @@ check("legacy $3M -> 99", overallFor({ marketHigh: 3_000_000, nilCapShare: null 
 check("revamp-scale $6M -> 99", overallFor({ marketHigh: 6_000_000, nilCapShare: 0.3 }), 99);
 check("revamp-scale $3M -> 88", overallFor({ marketHigh: 3_000_000, nilCapShare: 0.15 }), 88);
 check("legacy tier unchanged", projectedTier(2_100_000, ceilingForPlayer({ nilCapShare: null })), "HM All-American / Pre-Draft");
+
+// NIL premium ramp (2026-12-15): prices are compressed outside the top tier,
+// ratings read nil_rating_value so OVR / tier labels don't move.
+console.log("── rating scale (premium ramp) ──");
+check("no rating value -> 1", ratingScaleFor({ nilValuation: 1_000_000 }), 1);
+check("null rating value -> 1", ratingScaleFor({ nilValuation: 1_000_000, nilRatingValue: null }), 1);
+check("no price -> 1", ratingScaleFor({ nilValuation: 0, nilRatingValue: 2_000_000 }), 1);
+check("compressed x2 -> 2", ratingScaleFor({ nilValuation: 1_000_000, nilRatingValue: 2_000_000 }), 2);
+check("snake_case row", ratingScaleFor({ nil_valuation: 500_000, nil_rating_value: 750_000 }), 1.5);
+check("LM raised -> <1", ratingScaleFor({ nilValuation: 1_000_000, nilRatingValue: 750_000 }), 0.75);
+check("ratingDollars", ratingDollars({ nilValuation: 1_000_000, nilRatingValue: 2_000_000 }, 1_200_000), 2_400_000);
+check("ratingDollars null amount", ratingDollars({ nilValuation: 1, nilRatingValue: 2 }, null), 0);
+// Nolan Winter (live 2027 row): $2.10M price/$2.47M high today = 85 OVR.
+// Compressed to $1.05M with the rating value kept, OVR must still be 85.
+const winterToday = { nilValuation: 2_102_748, marketHigh: 2_470_000, nilCapShare: 0.105 };
+const winterRamp  = { nilValuation: 1_051_374, marketHigh: 1_235_000, nilCapShare: 0.0526, nilRatingValue: 2_102_748 };
+check("OVR unchanged by compression", overallFor(winterRamp), overallFor(winterToday));
+check("OVR today = 85", overallFor(winterToday), 85);
+check("tier label unchanged by compression", projectedTierFor(winterRamp), projectedTierFor(winterToday));
+check("tier label today", projectedTierFor(winterToday), "HM Starter / MM All-Conference");
+check("projectedTierFor legacy row", projectedTierFor({ nilValuation: 2_100_000, nilCapShare: null }), "HM All-American / Pre-Draft");
+check("projectedTierFor null", projectedTierFor(null), null);
+check("top player (no compression) unchanged", overallFor({ marketHigh: 6_000_000, nilValuation: 5_100_000, nilRatingValue: 5_100_000, nilCapShare: 0.3 }), 99);
 
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall nilBudget tests passed");

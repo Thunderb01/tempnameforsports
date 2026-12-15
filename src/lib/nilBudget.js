@@ -75,6 +75,29 @@ export function ceilingForPlayer(player, ceiling = HM_PLAYER_CEILING) {
   return share == null ? LEGACY_PLAYER_CEILING : ceiling;
 }
 
+/**
+ * Rating scale for one player: how far their NIL price was compressed by the
+ * premium ramp (data/nil_budget_tiers.json -> premium_ramp, torvik_metrics.py).
+ * Prices (nil_valuation, open_market_*, nil_cap_share) are compressed for
+ * everyone outside the top tier; ratings (OVR, projected-tier labels, the
+ * team-score market term) must NOT move with them, so they multiply the price
+ * by players.nil_rating_value / nil_valuation to get back the uncompressed
+ * value. 1 when the row has no rating value (women's, archive seasons before
+ * the column, custom/freshman players, rows the pipeline hasn't re-run).
+ * market_low/high scale linearly with nil_valuation, so one ratio fits all three.
+ */
+export function ratingScaleFor(player) {
+  const rating = Number(player?.nilRatingValue ?? player?.nil_rating_value);
+  const price  = Number(player?.nilValuation ?? player?.nil_valuation);
+  if (!(rating > 0) || !(price > 0)) return 1;
+  return rating / price;
+}
+
+/** A dollar amount off this player's row, put back on the rating scale (see ratingScaleFor). */
+export function ratingDollars(player, amount) {
+  return (Number(amount) || 0) * ratingScaleFor(player);
+}
+
 /** Multiply a legacy-calibrated dollar threshold onto the given ceiling's scale. */
 export function scaleLegacyDollars(amount, ceiling = HM_PLAYER_CEILING) {
   return amount * (ceiling / LEGACY_PLAYER_CEILING);
