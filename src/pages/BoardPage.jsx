@@ -12,7 +12,7 @@ import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, heightToInches, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
-import { MultiSelectFilter, RangeFilter, FilterChips, FilterField, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
+import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
 // The Full Board presents the coarse Guard/Wing/Big grouping; the five-position
 // detail (PG/SG/SF/PF/C) shows in the player modal.
@@ -42,28 +42,48 @@ const metricNum = v => (v == null || v === "" || Number.isNaN(Number(v)) ? null 
 // label → getter(player). `text: true` columns sort A→Z on first click;
 // everything else sorts high→low first. `sortValue` (optional) returns the
 // raw number to sort by when the displayed value is formatted.
+// Box-score stats: table columns, Sort by options and the card stat line.
+// `card: true` ones always show on a card; the rest show only while sorted on.
+const STATS = [
+  { key: "ppg",     label: "PPG",     title: "Points per game",   card: true },
+  { key: "rpg",     label: "RPG",     title: "Rebounds per game", card: true },
+  { key: "apg",     label: "APG",     title: "Assists per game",  card: true },
+  { key: "usg",     label: "USG%",    title: "Usage rate",        card: true },
+  { key: "ast_tov", label: "AST/TOV", title: "Assist-to-turnover ratio" },
+  { key: "fg_pct",  label: "FG%",     title: "Field goal %" },
+  { key: "3p_pct",  label: "3P%",     title: "Three-point %" },
+  { key: "ft_pct",  label: "FT%",     title: "Free throw %" },
+];
+const fmtStat = v => { const n = metricNum(v); return n == null ? null : n.toFixed(1); };
+
+// Every table column is also a Sort by option, listed under its `group`.
 const COLS = [
-  { label: "Player",    get: p => p.name, text: true },
-  { label: "Team",      get: p => p.team, text: true },
-  { label: "Pos",       get: p => legacyBucketFor(p), text: true },
-  { label: "Yr",        get: p => normalizeYear(p.year) || "—", text: true },
-  { label: "Ht",        get: p => p.height   || "—" },
-  { label: "Hometown",  get: p => p.hometown || "—", text: true },
+  { label: "Player",    title: "Name",     group: "Player", get: p => p.name, text: true },
+  { label: "Team",      title: "Team",     group: "Player", get: p => p.team, text: true },
+  { label: "Pos",       title: "Position", group: "Player", get: p => legacyBucketFor(p), text: true },
+  { label: "Yr",        title: "Year",     group: "Player", get: p => normalizeYear(p.year) || "—", text: true },
+  { label: "Ht",        title: "Height",   group: "Player", get: p => p.height   || "—" },
+  { label: "Hometown",  title: "Hometown", group: "Player", get: p => p.hometown || "—", text: true },
   ...METRICS.map(m => ({
-    label: m.short, title: m.label, metric: m.key,
+    label: m.short, title: m.label, group: "Beyond the Portal Metrics", metric: m.key,
     get: p => { const v = metricNum(p.stats?.[m.key]); return v == null ? "—" : Math.round(v); },
     sortValue: p => metricNum(p.stats?.[m.key]),
   })),
-  { label: "PPG",       get: p => p.stats?.ppg    ?? "—" },
-  { label: "RPG",       get: p => p.stats?.rpg    ?? "—" },
-  { label: "APG",       get: p => p.stats?.apg    ?? "—" },
+  ...STATS.map(st => ({
+    label: st.label, title: st.title, group: "Stats", stat: st.key,
+    get: p => fmtStat(p.stats?.[st.key]) ?? "—",
+    sortValue: p => metricNum(p.stats?.[st.key]),
+  })),
   // `ceiling` = per-player dollar cap this board's values were computed under
   // (women's / pre-revamp archive seasons are on the legacy scale).
-  { label: "OVR",       get: (p, ceiling) => overallFor(p, ceiling) ?? "—" },
-  { label: "Mkt Low",   get: p => nilValue(p.marketLow),  nilOnly: true },
-  { label: "Mkt High",  get: p => nilValue(p.marketHigh), nilOnly: true },
-  { label: "To Team",   get: p => p._toTeam || "—", text: true },
+  { label: "OVR",       title: "Overall rating",  group: "Value", get: (p, ceiling) => overallFor(p, ceiling) ?? "—" },
+  { label: "Mkt Low",   title: "NIL market low",  group: "Value", get: p => nilValue(p.marketLow),  sortValue: p => p.marketLow  || null, nilOnly: true },
+  { label: "Mkt High",  title: "NIL market high", group: "Value", get: p => nilValue(p.marketHigh), sortValue: p => p.marketHigh || null, nilOnly: true },
+  { label: "To Team",   title: "Transferring to", group: "Player", get: p => p._toTeam || "—", text: true },
 ];
+const SORT_GROUPS = ["Player", "Beyond the Portal Metrics", "Stats", "Value"];
+// Height dropdown choices, 5'6" to 7'5".
+const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 5 - (5 * 12 + 6) + 1 }, (_, i) => 5 * 12 + 6 + i);
 
 // A row from season_board_archive/w_season_board_archive, mapped into the
 // same shape loadPortalBoard() produces from vw_players/vw_w_players so the
@@ -164,7 +184,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [portalOnly,        setPortalOnly]        = useState(false);
   const [includeCommitted,  setIncludeCommitted]  = useState(false);
   const [includeUnevaluated, setIncludeUnevaluated] = useState(false);
-  const [toTeamFilter,      setToTeamFilter]      = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   // Collapsed by default on phones (the full filter grid otherwise pushes
   // every player below the fold before you've seen one result); expanded by
@@ -189,8 +208,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [confFilter,  setConfFilter]  = useState([]);
-  const [archetypeFilter,  setArchetypeFilter]  = useState("");
-  const [archetypeOptions, setArchetypeOptions] = useState([]);
   const [archetypeColors,  setArchetypeColors]  = useState({});
   const [archetypesById,   setArchetypesById]   = useState({});
   const [nilVisible] = useNilVisible();
@@ -244,12 +261,14 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   function setAdvc(key, side, val) {
     setAdvcFilters(prev => ({ ...prev, [key]: { ...prev[key], [side]: val } }));
   }
-  // BTP metrics get their own row in the main Filters panel; everything else
-  // (box-score stats, NIL) stays behind the Advanced Filters button.
-  const METRIC_FIELDS = ADVC_FIELDS.filter(f => f.src === "metric");
-  const STAT_FIELDS   = ADVC_FIELDS.filter(f => f.src !== "metric");
+  // All min/max ranges live in the Advanced Filters panel, in three groups.
+  const RANGE_GROUPS = [
+    { title: "Beyond the Portal Metrics", hint: "0–100", fields: ADVC_FIELDS.filter(f => f.src === "metric") },
+    { title: "Stats",                     fields: ADVC_FIELDS.filter(f => f.src === "stat") },
+    { title: "NIL",                       fields: ADVC_FIELDS.filter(f => f.src === "player"), nil: true },
+  ];
   const rangeActive = k => advcFilters[k].min !== "" || advcFilters[k].max !== "";
-  const advcActive = STAT_FIELDS.some(f => rangeActive(f.key));
+  const advcActive = ADVC_FIELDS.some(f => rangeActive(f.key));
   const resetFields = fields => setAdvcFilters(prev => {
     const next = { ...prev };
     fields.forEach(f => { next[f.key] = { min: "", max: "" }; });
@@ -307,12 +326,12 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     }
 
     if (!isWomens) {
-      // Archetype filter: dropdown options are the definitions we've created;
-      // each player's resolved archetype comes from the players table.
+      // Archetype badges on cards: colors come from the definitions we've
+      // created; each player's resolved archetype comes from the players table.
+      // (The archetype filter was removed for now — badges still show.)
       // Men's-only feature — women's archetype assignment isn't built out yet.
       supabase.from("archetype_defs").select("name, color").order("priority")
         .then(({ data }) => {
-          setArchetypeOptions([...new Set((data || []).map(d => d.name))]);
           setArchetypeColors(Object.fromEntries((data || []).map(d => [d.name, d.color || "#f5a623"])));
         });
 
@@ -437,7 +456,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   }, [players, confFilter, teamFilter]);
 
   // Reset to page 0 whenever filters or sort change
-  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, archetypeFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter]);
+  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -462,13 +481,8 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         const pConf = getTeamConference(p.team) || p.conf;
         if (!confFilter.includes(pConf)) return false;
       }
-      if (!isWomens && archetypeFilter && !(archetypesById[p.id] || []).includes(archetypeFilter)) return false;
       if (stateTerms && !matchesState(p.hometown || "", stateTerms)) return false;
       if (!includeUnevaluated && !(p.marketHigh > 0)) return false;
-      if (toTeamFilter.trim()) {
-        const dest = (portalInfo[p.id]?.to_team || "").toLowerCase();
-        if (!dest.includes(toTeamFilter.trim().toLowerCase())) return false;
-      }
       if (portalOnly) {
         const portalSet = includeCommitted ? allPortalIds : availableIds;
         if (!portalSet.has(p.id)) return false;
@@ -481,7 +495,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, archetypeFilter, archetypesById, isWomens, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter, availableIds, allPortalIds, portalInfo]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
@@ -576,7 +590,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
     ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
     ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
-    ...METRIC_FIELDS.filter(f => rangeActive(f.key)).map(f => {
+    ...ADVC_FIELDS.filter(f => rangeActive(f.key)).map(f => {
       const { min, max } = advcFilters[f.key];
       const range = min !== "" && max !== "" ? `${min}–${max}` : min !== "" ? `≥ ${min}` : `≤ ${max}`;
       return { label: `${f.label}: ${range}`, onClear: () => resetFields([f]) };
@@ -584,16 +598,42 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...(heightMin != null ? [{ label: `Ht ≥ ${formatHeight(heightMin)}`, onClear: () => setHeightMin(null) }] : []),
     ...(heightMax != null ? [{ label: `Ht ≤ ${formatHeight(heightMax)}`, onClear: () => setHeightMax(null) }] : []),
     ...(stateFilter !== "all" ? [{ label: `Loc: ${stateFilter}`, onClear: () => setStateFilter("all") }] : []),
-    ...(!isWomens && archetypeFilter ? [{ label: `Archetype: ${archetypeFilter}`, onClear: () => setArchetypeFilter("") }] : []),
   ];
-  // name/transferring-to/portal checkboxes don't have their own chip,
-  // but should still count toward "N active" so the collapsed summary is honest.
+  // name/portal checkboxes don't have their own chip, but should still count
+  // toward "N active" so the collapsed summary is honest.
   const activeFilterCount = filterChips.length
-    + (searchInput.trim() ? 1 : 0) + (toTeamFilter.trim() ? 1 : 0)
+    + (searchInput.trim() ? 1 : 0)
     + (portalOnly ? 1 : 0) + (includeUnevaluated ? 1 : 0);
 
-  // Min/max number pair for one ADVC_FIELDS entry — shared by the metric row
-  // in the main panel and the stat grid in the Advanced panel.
+  function clearAllFilters() {
+    setSearchInput("");
+    setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
+    setHeightMin(null); setHeightMax(null); setStateFilter("all");
+    setPortalOnly(false); setIncludeUnevaluated(false);
+    setAdvcFilters(emptyAdvc());
+  }
+
+  const sortCol = COLS.find(c => c.label === sortKey);
+  function pickSort(label) {
+    setSortKey(label);
+    setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
+  }
+
+  // Height min/max as dropdowns. A min above the max (or vice versa) just
+  // matches nobody, same as typing it did — no need to block it.
+  function heightSelect(value, onChange, anyLabel) {
+    return (
+      <select className="input" style={{
+        width: "100%", minWidth: 0,
+        ...(value != null ? { background: "rgba(91,156,246,.10)", borderColor: "rgba(91,156,246,.45)", color: "#5b9cf6" } : {}),
+      }} value={value ?? ""} onChange={e => onChange(e.target.value === "" ? null : Number(e.target.value))}>
+        <option value="">{anyLabel}</option>
+        {HEIGHT_OPTIONS.map(h => <option key={h} value={h}>{formatHeight(h)}"</option>)}
+      </select>
+    );
+  }
+
+  // Min/max number pair for one ADVC_FIELDS entry (Advanced panel).
   function renderRangeField(f) {
     const activeStyle = side => advcFilters[f.key][side] !== ""
       ? { background: "rgba(91,156,246,.10)", borderColor: "rgba(91,156,246,.45)" } : {};
@@ -684,13 +724,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
               </button>
               {activeFilterCount > 0 && (
                 <button className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px", flexShrink: 0 }}
-                  onClick={() => {
-                    setSearchInput(""); setToTeamFilter("");
-                    setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
-                    setHeightMin(null); setHeightMax(null); setStateFilter("all");
-                    setArchetypeFilter(""); setPortalOnly(false); setIncludeUnevaluated(false);
-                    resetFields(METRIC_FIELDS);
-                  }}>
+                  onClick={clearAllFilters}>
                   ↺ Reset
                 </button>
               )}
@@ -708,10 +742,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
               <FilterField label="Team">
                 <MultiSelectFilter label="teams" options={teamOptions} value={teamFilter} onChange={setTeamFilter} width="100%" searchable />
               </FilterField>
-              <FilterField label="Transferring to">
-                <input className="input" type="search" placeholder="Team…" style={{ width: "100%" }}
-                  value={toTeamFilter} onChange={e => setToTeamFilter(e.target.value)} />
-              </FilterField>
               <FilterField label="Position">
                 <MultiSelectFilter label="positions" options={LEGACY_BUCKETS} value={posFilter} onChange={setPosFilter} width="100%" />
               </FilterField>
@@ -719,12 +749,11 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 <MultiSelectFilter label="years" options={YEAR_OPTIONS} value={yearFilter} onChange={setYearFilter} width="100%" />
               </FilterField>
               <FilterField label="Height">
-                <RangeFilter
-                  min={heightMin} max={heightMax}
-                  onChange={(lo, hi) => { setHeightMin(lo); setHeightMax(hi); }}
-                  parse={parseHeight} format={formatHeight}
-                  placeholder={["5'6", "7'5"]} width={64}
-                />
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  {heightSelect(heightMin, setHeightMin, "Min")}
+                  <span style={{ opacity: .35 }}>–</span>
+                  {heightSelect(heightMax, setHeightMax, "Max")}
+                </div>
               </FilterField>
               <FilterField label="Home state">
                 <select className="input" style={{ width: "100%" }} value={stateFilter} onChange={e => setStateFilter(e.target.value)}>
@@ -732,21 +761,28 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   {STATE_OPTIONS.map(o => <option key={o.label} value={o.label}>{o.label}</option>)}
                 </select>
               </FilterField>
-              {!isWomens && (
-                <FilterField label="Archetype">
-                  <select className="input" style={{ width: "100%" }} value={archetypeFilter} onChange={e => setArchetypeFilter(e.target.value)}>
-                    <option value="">All archetypes</option>
-                    {archetypeOptions.map(a => <option key={a} value={a}>{a}</option>)}
+              <FilterField label="Sort by">
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <select className="input" style={{ flex: 1, minWidth: 0 }}
+                    value={sortKey || ""} onChange={e => pickSort(e.target.value)}>
+                    {SORT_GROUPS.map(g => {
+                      const opts = COLS.filter(c => c.group === g && (nilVisible || !c.nilOnly || c.label === sortKey));
+                      return opts.length ? (
+                        <optgroup key={g} label={g}>
+                          {opts.map(c => <option key={c.label} value={c.label}>{c.title}</option>)}
+                        </optgroup>
+                      ) : null;
+                    })}
                   </select>
-                </FilterField>
-              )}
-            </div>
-
-            <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", opacity: .5, margin: "4px 0 10px" }}>
-              Beyond the Portal Metrics <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>(0–100, min – max)</span>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px", marginBottom: 14 }}>
-              {METRIC_FIELDS.map(f => renderRangeField(f))}
+                  <button type="button" className="btn btn-ghost" style={{ padding: "6px 9px", flexShrink: 0 }}
+                    title={sortCol?.text
+                      ? (sortDir === "asc" ? "A → Z (click to flip)" : "Z → A (click to flip)")
+                      : (sortDir === "desc" ? "High → Low (click to flip)" : "Low → High (click to flip)")}
+                    onClick={() => setSortDir(d => (d === "asc" ? "desc" : "asc"))}>
+                    {sortDir === "desc" ? "↓" : "↑"}
+                  </button>
+                </div>
+              </FilterField>
             </div>
 
             <div style={{
@@ -767,15 +803,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
               </label>
             </div>
 
-            <FilterChips
-              items={filterChips}
-              onClearAll={() => {
-                setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
-                setHeightMin(null); setHeightMax(null); setStateFilter("all");
-                setArchetypeFilter("");
-                resetFields(METRIC_FIELDS);
-              }}
-            />
+            <FilterChips items={filterChips} onClearAll={clearAllFilters} />
             </>)}
           </div>
 
@@ -790,46 +818,30 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   Advanced Filters
                 </span>
                 <button className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px" }}
-                  onClick={() => resetFields(STAT_FIELDS)}>
+                  onClick={() => setAdvcFilters(emptyAdvc())}>
                   ↺ Reset
                 </button>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px" }}>
-                {STAT_FIELDS.map(f => renderRangeField(f))}
-              </div>
+              {RANGE_GROUPS.filter(g => !g.nil || nilVisible).map((g, i) => (
+                <div key={g.title} style={{ marginTop: i ? 16 : 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, opacity: .7, marginBottom: 10 }}>
+                    {g.title}{g.hint && <span style={{ fontWeight: 400, opacity: .6 }}> · {g.hint}</span>}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px" }}>
+                    {g.fields.map(f => renderRangeField(f))}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
             <div style={{ fontSize: 12, opacity: .45 }}>
               {loading ? "Loading…" : `${sorted.length} of ${players.length} players`}
+              {!loading && sortCol && ` · sorted by ${sortCol.title}, ${sortCol.text
+                ? (sortDir === "asc" ? "A → Z" : "Z → A")
+                : (sortDir === "desc" ? "high → low" : "low → high")}`}
               {viewMode === "table" && !loading && " · click a header to sort"}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", opacity: .5, whiteSpace: "nowrap" }}>Sort by</span>
-              <select className="input" style={{ fontSize: 13, padding: "4px 8px" }}
-                value={sortKey || ""}
-                onChange={e => {
-                  const label = e.target.value;
-                  setSortKey(label);
-                  setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
-                }}>
-                <optgroup label="Metrics">
-                  {cols.filter(c => c.metric).map(c => <option key={c.label} value={c.label}>{c.title}</option>)}
-                </optgroup>
-                <optgroup label="Other">
-                  {cols.filter(c => !c.metric).map(c => <option key={c.label} value={c.label}>{c.label}</option>)}
-                  {/* Default sort (Mkt High) stays selectable even while NIL columns are hidden */}
-                  {sortKey && !cols.some(c => c.label === sortKey) && <option value={sortKey}>{sortKey}</option>}
-                </optgroup>
-              </select>
-              <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: "4px 10px" }}
-                title="Flip sort direction"
-                onClick={() => setSortDir(d => (d === "asc" ? "desc" : "asc"))}>
-                {COLS.find(c => c.label === sortKey)?.text
-                  ? (sortDir === "asc" ? "A → Z" : "Z → A")
-                  : (sortDir === "desc" ? "High → Low" : "Low → High")}
-              </button>
             </div>
           </div>
 
@@ -884,21 +896,30 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           )}
                         </div>
                         {(() => {
-                          const s = p.stats || {};
-                          const st = v => v != null && String(v) !== "NaN" ? Number(v).toFixed(1) : null;
-                          const line = [
-                            st(s.usg)  && `USG ${st(s.usg)}`,
-                            st(s.ppg)  && `PPG ${st(s.ppg)}`,
-                            st(s.rpg)  && `RPG ${st(s.rpg)}`,
-                            st(s.apg)  && `APG ${st(s.apg)}`,
-                          ].filter(Boolean).join("  ·  ");
-                          return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
+                          // Box-score line; a stat that's sorted on is added if not
+                          // already shown, and highlighted either way.
+                          const sortedStat = sortCol?.stat;
+                          const vals = STATS
+                            .filter(st => st.card || st.key === sortedStat)
+                            .map(st => ({ ...st, v: fmtStat(p.stats?.[st.key]) }))
+                            .filter(st => st.v != null);
+                          if (!vals.length) return null;
+                          return (
+                            <div className="row-sub" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
+                              {vals.map(st => (
+                                <span key={st.key} title={st.title} style={st.key === sortedStat
+                                  ? { fontWeight: 700, color: "#5b9cf6" } : { opacity: .75 }}>
+                                  {st.label} {st.v}
+                                </span>
+                              ))}
+                            </div>
+                          );
                         })()}
                         {(() => {
                           // BTP metrics line — the one currently sorted on is highlighted.
                           const vals = METRICS.map(m => ({ ...m, v: metricNum(p.stats?.[m.key]) })).filter(m => m.v != null);
                           if (!vals.length) return null;
-                          const sortedMetric = COLS.find(c => c.label === sortKey)?.metric;
+                          const sortedMetric = sortCol?.metric;
                           return (
                             <div className="row-sub" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
                               {vals.map(m => (
