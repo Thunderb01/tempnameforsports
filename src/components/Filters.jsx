@@ -18,10 +18,15 @@ export function FilterField({ label, children }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // MultiSelectFilter
 // Dropdown with checkboxes. value is an array; empty array means "all".
+// `searchable` adds a type-to-narrow box at the top of the list — use it for
+// long option lists (e.g. every D1 team) where scrolling isn't practical.
 // ─────────────────────────────────────────────────────────────────────────────
-export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel }) {
+export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel, searchable = false }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const wrapRef = useRef(null);
+
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   useEffect(() => {
     function handler(e) { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); }
@@ -68,9 +73,22 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
               borderBottom: "1px solid rgba(255,255,255,.06)",
             }}>✕ Clear ({value.length})</div>
           )}
-          {options.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 12, opacity: .4 }}>No options</div>
-          ) : options.map(opt => {
+          {searchable && (
+            <div style={{ padding: 8, borderBottom: "1px solid rgba(255,255,255,.06)", position: "sticky", top: 0, background: "#1a2233" }}>
+              <input className="input" type="search" autoFocus placeholder="Search…"
+                style={{ width: "100%", fontSize: 13 }}
+                value={query} onChange={e => setQuery(e.target.value)} />
+            </div>
+          )}
+          {(() => {
+            const q = query.trim().toLowerCase();
+            const shown = q
+              ? options.filter(opt => String(typeof opt === "object" ? opt.label : opt).toLowerCase().includes(q))
+              : options;
+            if (shown.length === 0) {
+              return <div style={{ padding: 12, fontSize: 12, opacity: .4 }}>{q ? "No matches" : "No options"}</div>;
+            }
+            return shown.map(opt => {
             const optVal = typeof opt === "object" ? opt.value : opt;
             const optLbl = typeof opt === "object" ? opt.label : opt;
             return (
@@ -84,7 +102,8 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
                 <span>{optLbl}</span>
               </label>
             );
-          })}
+            });
+          })()}
         </div>
       )}
     </div>
