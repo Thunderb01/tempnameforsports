@@ -42,13 +42,12 @@ const metricNum = v => (v == null || v === "" || Number.isNaN(Number(v)) ? null 
 // label → getter(player). `text: true` columns sort A→Z on first click;
 // everything else sorts high→low first. `sortValue` (optional) returns the
 // raw number to sort by when the displayed value is formatted.
-// Box-score stats: table columns, Sort by options and the card stat line.
-// `card: true` ones always show on a card; the rest show only while sorted on.
+// Box-score stats: table columns and Sort by options.
 const STATS = [
-  { key: "ppg",     label: "PPG",     title: "Points per game",   card: true },
-  { key: "rpg",     label: "RPG",     title: "Rebounds per game", card: true },
-  { key: "apg",     label: "APG",     title: "Assists per game",  card: true },
-  { key: "usg",     label: "USG%",    title: "Usage rate",        card: true },
+  { key: "ppg",     label: "PPG",     title: "Points per game" },
+  { key: "rpg",     label: "RPG",     title: "Rebounds per game" },
+  { key: "apg",     label: "APG",     title: "Assists per game" },
+  { key: "usg",     label: "USG%",    title: "Usage rate" },
   { key: "ast_tov", label: "AST/TOV", title: "Assist-to-turnover ratio" },
   { key: "fg_pct",  label: "FG%",     title: "Field goal %" },
   { key: "3p_pct",  label: "3P%",     title: "Three-point %" },
@@ -82,6 +81,12 @@ const COLS = [
   { label: "To Team",   title: "Transferring to", group: "Player", get: p => p._toTeam || "—", text: true },
 ];
 const SORT_GROUPS = ["Player", "Beyond the Portal Metrics", "Stats", "Value"];
+// Default board order when nothing is picked in Sort by: NIL valuation,
+// high to low. Not offered in the dropdown (nor are the Mkt columns).
+const DEFAULT_SORT_COL = {
+  label: "__default", title: "NIL valuation",
+  sortValue: p => (p.nilValuation > 0 ? p.nilValuation : (p.marketHigh > 0 ? p.marketHigh : null)),
+};
 // Height dropdown choices, 5'6" to 7'5".
 const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 5 - (5 * 12 + 6) + 1 }, (_, i) => 5 * 12 + 6 + i);
 
@@ -177,7 +182,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [heightMax,    setHeightMax]   = useState(null);
   const [stateFilter,  setStateFilter] = useState("all");
   const [viewMode,     setViewMode]    = useState("cards"); // "cards" | "table"
-  const [sortKey,   setSortKey]   = useState("Mkt High");
+  // null = default order: NIL valuation, high to low. It isn't a Sort by
+  // option itself; picking "Default" in the dropdown returns to it.
+  const [sortKey,   setSortKey]   = useState(null);
   const [sortDir,   setSortDir]   = useState("desc");
   const [modal,     setModal]     = useState(null);
   const [page,        setPage]        = useState(0);
@@ -499,8 +506,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
-    if (!sortKey) return filtered;
-    const col = COLS.find(c => c.label === sortKey);
+    const col = sortKey ? COLS.find(c => c.label === sortKey) : DEFAULT_SORT_COL;
     if (!col) return filtered;
     // Players with no value for the sort column always go to the bottom,
     // whichever direction — otherwise "—" rows sort to the top of high→low.
@@ -514,12 +520,13 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       return Number.isNaN(n) ? String(v) : n;
     };
     const keyed = filtered.map(p => [keyOf(p), p]);
+    const dir = sortKey ? sortDir : "desc";
     keyed.sort(([av], [bv]) => {
       if (av == null || bv == null) return av == null ? (bv == null ? 0 : 1) : -1;
       const cmp = typeof av === "number" && typeof bv === "number"
         ? av - bv
         : String(av).localeCompare(String(bv));
-      return sortDir === "asc" ? cmp : -cmp;
+      return dir === "asc" ? cmp : -cmp;
     });
     return keyed.map(([, p]) => p);
   }, [filtered, sortKey, sortDir, valueCeiling]);
@@ -615,6 +622,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
   const sortCol = COLS.find(c => c.label === sortKey);
   function pickSort(label) {
+    if (!label) { setSortKey(null); setSortDir("desc"); return; }
     setSortKey(label);
     setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
   }
@@ -765,8 +773,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                   <select className="input" style={{ flex: 1, minWidth: 0 }}
                     value={sortKey || ""} onChange={e => pickSort(e.target.value)}>
+                    <option value="">Default</option>
                     {SORT_GROUPS.map(g => {
-                      const opts = COLS.filter(c => c.group === g && (nilVisible || !c.nilOnly || c.label === sortKey));
+                      const opts = COLS.filter(c => c.group === g && !c.nilOnly);
                       return opts.length ? (
                         <optgroup key={g} label={g}>
                           {opts.map(c => <option key={c.label} value={c.label}>{c.title}</option>)}
@@ -775,7 +784,8 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                     })}
                   </select>
                   <button type="button" className="btn btn-ghost" style={{ padding: "6px 9px", flexShrink: 0 }}
-                    title={sortCol?.text
+                    disabled={!sortKey}
+                    title={!sortKey ? "Default order: NIL valuation, high to low" : sortCol?.text
                       ? (sortDir === "asc" ? "A → Z (click to flip)" : "Z → A (click to flip)")
                       : (sortDir === "desc" ? "High → Low (click to flip)" : "Low → High (click to flip)")}
                     onClick={() => setSortDir(d => (d === "asc" ? "desc" : "asc"))}>
@@ -896,41 +906,15 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           )}
                         </div>
                         {(() => {
-                          // Box-score line; a stat that's sorted on is added if not
-                          // already shown, and highlighted either way.
-                          const sortedStat = sortCol?.stat;
-                          const vals = STATS
-                            .filter(st => st.card || st.key === sortedStat)
-                            .map(st => ({ ...st, v: fmtStat(p.stats?.[st.key]) }))
-                            .filter(st => st.v != null);
-                          if (!vals.length) return null;
-                          return (
-                            <div className="row-sub" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
-                              {vals.map(st => (
-                                <span key={st.key} title={st.title} style={st.key === sortedStat
-                                  ? { fontWeight: 700, color: "#5b9cf6" } : { opacity: .75 }}>
-                                  {st.label} {st.v}
-                                </span>
-                              ))}
-                            </div>
-                          );
-                        })()}
-                        {(() => {
-                          // BTP metrics line — the one currently sorted on is highlighted.
-                          const vals = METRICS.map(m => ({ ...m, v: metricNum(p.stats?.[m.key]) })).filter(m => m.v != null);
-                          if (!vals.length) return null;
-                          const sortedMetric = sortCol?.metric;
-                          return (
-                            <div className="row-sub" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
-                              {vals.map(m => (
-                                <span key={m.key} title={m.label} style={m.key === sortedMetric
-                                  ? { fontWeight: 700, color: "#5b9cf6" }
-                                  : { opacity: .6 }}>
-                                  {m.short} {Math.round(m.v)}
-                                </span>
-                              ))}
-                            </div>
-                          );
+                          const s = p.stats || {};
+                          const st = v => v != null && String(v) !== "NaN" ? Number(v).toFixed(1) : null;
+                          const line = [
+                            st(s.usg)  && `USG ${st(s.usg)}`,
+                            st(s.ppg)  && `PPG ${st(s.ppg)}`,
+                            st(s.rpg)  && `RPG ${st(s.rpg)}`,
+                            st(s.apg)  && `APG ${st(s.apg)}`,
+                          ].filter(Boolean).join("  ·  ");
+                          return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
                         })()}
                         {!isWomens && (archetypesById[p.id] || []).length > 0 && (
                           <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 6 }}>
