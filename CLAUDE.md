@@ -131,6 +131,21 @@ missing stored height falls back to the CSV's `ht`, then to the neutral 0.5,
 so W can't go NaN on height. Don't reintroduce a name join or drop the
 season filter.
 
+Fixing the season exposed a NaN bug: 2027 `player_stats` rows have no
+Sports-Reference per-40 or total columns at all. RIS's free-throw term had
+no per-row fallback, so it went NaN, and `clamp()` turned NaN into **100**
+(`max(0, min(100, nan))`). The minutes shrink then made RIS mostly a
+function of minutes played. This already hit every player without stored
+totals (new players) before the season fix. Three changes followed:
+- `clamp()` now returns None for NaN, so a missing input is treated as
+  unknown.
+- RIS falls back per player to Torvik's `ftr` (FTA per 100 FGA). That's the
+  same unit as the stored FTA/FGA; FT% is not.
+- ATH's DRB percentile falls back per player to the Torvik DRB% percentile.
+
+Any new formula that reads an `sb_*` column needs a per-row fallback, not
+just a column-exists check.
+
 **Still name-matching, by necessity, not touched by the pass above:**
 `import_portal.py`/`mark_portal_players.py` (portal-announcement text has
 no `torvik_pid` to key off at all — an unavoidable limitation, not an

@@ -240,8 +240,13 @@ def safe(val, default=None):
 
 
 def clamp(val, lo=0, hi=100):
-    """Clamp a computed metric to [lo, hi]. Returns None if val is None."""
-    if val is None:
+    """Clamp a computed metric to [lo, hi]. Returns None if val is None or NaN.
+
+    NaN used to fall through to max(lo, min(hi, nan)) == hi, i.e. a missing
+    input scored a perfect 100 -- e.g. every player's RIS once the season's
+    Sports-Reference totals were blank. Missing = unknown, never best.
+    """
+    if val is None or (isinstance(val, float) and val != val):
         return None
     return max(lo, min(hi, val))
 
@@ -1142,7 +1147,12 @@ def compute_ath(df, use_torvik=False, reference_mask=None):
         # DRB_per the same way every other sb_* access in this file does.
         df["_drb_per_per"] = percentrank_by_pos(df, "DRB_per", reference_mask=reference_mask)
     else:
-        df["_drb_per_per"] = percentrank_by_pos(df, "sb_drb_40", reference_mask=reference_mask)
+        # Per player: the stored per-40 percentile where there is one, else
+        # the Torvik DRB% percentile (both are within-position percentiles,
+        # so they mix cleanly). Unfilled, a season with no stored per-40
+        # rates gave every player a 0 here.
+        df["_drb_per_per"] = percentrank_by_pos(df, "sb_drb_40", reference_mask=reference_mask) \
+            .astype(float).fillna(percentrank_by_pos(df, "DRB_per", reference_mask=reference_mask).astype(float))
 
     # Fill NaN percentiles with 0 so players with no data (e.g. 0 dunks → 0/0 = NaN)
     # don't propagate NaN into component sums and inflate scores for others.
@@ -1243,9 +1253,14 @@ def compute_ris(df, use_torvik=False, reference_mask=None):
         # entirely under --dry-run -- see main()); guard each field and fall
         # back to the same Torvik-only formula the use_torvik branch above
         # uses, same pattern compute_dds's non-torvik branch already follows.
-        freethrow = (6 * (df["sb_tot_fta"] / (df["sb_tot_fga"] + 1))
-                     if "sb_tot_fta" in df.columns and "sb_tot_fga" in df.columns
-                     else 6 * df["FT_per"] / 100)
+        # Per-player fallback, in the same unit (FTA/FGA): Torvik's ftr is
+        # FTA per 100 FGA. Without the fillna, a player with no stored totals
+        # (every player, in a season the Sports-Reference scrape hasn't
+        # reached) got a NaN raw score.
+        _ft_fallback = (df["ftr"] / 100) if "ftr" in df.columns else df["FT_per"] / 100
+        freethrow = (6 * (df["sb_tot_fta"] / (df["sb_tot_fga"] + 1))).fillna(6 * _ft_fallback) \
+                     if "sb_tot_fta" in df.columns and "sb_tot_fga" in df.columns \
+                     else 6 * df["FT_per"] / 100
         orb = (1.2 * df["sb_orb_40"]).fillna(1.2 * df["ORB_per"]) if "sb_orb_40" in df.columns else 1.2 * df["ORB_per"]
         blk = (0.9 * df["sb_blk_40"]).fillna(0.9 * df["blk_per"]) if "sb_blk_40" in df.columns else 0.9 * df["blk_per"]
         drb = (0.4 * df["sb_drb_40"]).fillna(0.4 * df["DRB_per"]) if "sb_drb_40" in df.columns else 0.4 * df["DRB_per"]
