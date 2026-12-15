@@ -7,7 +7,7 @@ import { useAdminTeam }    from "@/hooks/useAdminTeam";
 import { useRosterBoard }  from "@/hooks/useRosterBoard";
 import { useWomensRosterBoard } from "@/hooks/useWomensRosterBoard";
 import { supabase }        from "@/lib/supabase";
-import { getTeamConference } from "@/lib/teamLookup";
+import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, heightToInches, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
@@ -18,6 +18,15 @@ import { NLSearch } from "@/components/NLSearch";
 // detail (PG/SG/SF/PF/C) shows in the player modal.
 import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
+
+// Display-only: the team CSV mixes "Murray State" and "Jackson St.", so the
+// Team filter shows every school in the short "St." form for consistency.
+// "NC State" is the school's actual name, so it's left alone. The filter
+// value stays the canonical name from getCanonicalTeamName().
+function shortTeamLabel(team) {
+  if (/^N\.?C\.? State$/i.test(team)) return team;
+  return team.replace(/\bState\b/g, "St.");
+}
 
 // label → getter(player)
 const COLS = [
@@ -116,11 +125,14 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [searchInput,  setSearchInput] = useState("");
   const [search,       setSearch]      = useState("");
 
-  // Debounce search input so the filter doesn't rerun on every keystroke
+  const [teamFilter,    setTeamFilter]    = useState([]);
+
+  // Debounce text inputs so the filter doesn't rerun on every keystroke
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput), 200);
     return () => clearTimeout(t);
   }, [searchInput]);
+
   const [posFilter,    setPosFilter]   = useState([]);
   const [yearFilter,   setYearFilter]  = useState([]);
   const [heightMin,    setHeightMin]   = useState(null);
@@ -214,7 +226,17 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   function setAdvc(key, side, val) {
     setAdvcFilters(prev => ({ ...prev, [key]: { ...prev[key], [side]: val } }));
   }
-  const advcActive = Object.values(advcFilters).some(f => f.min !== "" || f.max !== "");
+  // BTP metrics get their own row in the main Filters panel; everything else
+  // (box-score stats, NIL) stays behind the Advanced Filters button.
+  const METRIC_FIELDS = ADVC_FIELDS.filter(f => f.src === "metric");
+  const STAT_FIELDS   = ADVC_FIELDS.filter(f => f.src !== "metric");
+  const rangeActive = k => advcFilters[k].min !== "" || advcFilters[k].max !== "";
+  const advcActive = STAT_FIELDS.some(f => rangeActive(f.key));
+  const resetFields = fields => setAdvcFilters(prev => {
+    const next = { ...prev };
+    fields.forEach(f => { next[f.key] = { min: "", max: "" }; });
+    return next;
+  });
 
   const PAGE_SIZE = 50;
 
@@ -377,21 +399,39 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     return terms.some(t => hometown.includes(t));
   }
 
+  // Team options: every team on the current board, canonicalized so
+  // "Murray State" / "Murray St." collapse to one entry, grouped under their
+  // conference. Narrowed to the selected conference(s) when a conference
+  // filter is active.
+  const teamOptions = useMemo(() => {
+    const byTeam = new Map();
+    players.forEach(p => {
+      if (!p.team) return;
+      const team = getCanonicalTeamName(p.team);
+      if (!byTeam.has(team)) byTeam.set(team, getTeamConference(p.team) || p.conf || "Other");
+    });
+    const cmp = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
+    return [...byTeam]
+      // keep already-selected teams visible so they can still be unticked
+      .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
+      .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
+      .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
+  }, [players, confFilter, teamFilter]);
 
   // Reset to page 0 whenever filters or sort change
-  useEffect(() => setPage(0), [search, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, archetypeFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter]);
+  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, archetypeFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter]);
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const teamSet = teamFilter.length ? new Set(teamFilter) : null;
     const stateTerms = stateFilter !== "all"
       ? STATE_OPTIONS.find(o => o.label === stateFilter)?.terms ?? []
       : null;
 
     return players.filter(p => {
-      if (q && !p.name.toLowerCase().includes(q) &&
-               !(p.team||"").toLowerCase().includes(q) &&
-               !(p.hometown||"").toLowerCase().includes(q)) return false;
+      if (q && !(p.name || "").toLowerCase().includes(q)) return false;
+      if (teamSet && !teamSet.has(getCanonicalTeamName(p.team))) return false;
       if (posFilter.length  && !posFilter.includes(legacyBucketFor(p))) return false;
       if (yearFilter.length && !yearFilter.includes(normalizeYear(p.year))) return false;
       if (heightMin != null || heightMax != null) {
@@ -423,7 +463,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, posFilter, yearFilter, heightMin, heightMax, confFilter, archetypeFilter, archetypesById, isWomens, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter, availableIds, allPortalIds, portalInfo]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, archetypeFilter, archetypesById, isWomens, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, toTeamFilter, availableIds, allPortalIds, portalInfo]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
@@ -506,23 +546,51 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...posFilter.map(p => ({ label: `Pos: ${p}`,  onClear: () => setPosFilter(posFilter.filter(x => x !== p)) })),
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
     ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
+    ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
+    ...METRIC_FIELDS.filter(f => rangeActive(f.key)).map(f => {
+      const { min, max } = advcFilters[f.key];
+      const range = min !== "" && max !== "" ? `${min}–${max}` : min !== "" ? `≥ ${min}` : `≤ ${max}`;
+      return { label: `${f.label}: ${range}`, onClear: () => resetFields([f]) };
+    }),
     ...(heightMin != null ? [{ label: `Ht ≥ ${formatHeight(heightMin)}`, onClear: () => setHeightMin(null) }] : []),
     ...(heightMax != null ? [{ label: `Ht ≤ ${formatHeight(heightMax)}`, onClear: () => setHeightMax(null) }] : []),
     ...(stateFilter !== "all" ? [{ label: `Loc: ${stateFilter}`, onClear: () => setStateFilter("all") }] : []),
     ...(!isWomens && archetypeFilter ? [{ label: `Archetype: ${archetypeFilter}`, onClear: () => setArchetypeFilter("") }] : []),
   ];
-  // search/transferring-to/portal checkboxes don't have their own chip, but
-  // should still count toward "N active" so the collapsed summary is honest.
+  // name/transferring-to/portal checkboxes don't have their own chip,
+  // but should still count toward "N active" so the collapsed summary is honest.
   const activeFilterCount = filterChips.length
     + (searchInput.trim() ? 1 : 0) + (toTeamFilter.trim() ? 1 : 0)
     + (portalOnly ? 1 : 0) + (includeUnevaluated ? 1 : 0);
+
+  // Min/max number pair for one ADVC_FIELDS entry — shared by the metric row
+  // in the main panel and the stat grid in the Advanced panel.
+  function renderRangeField(f) {
+    const activeStyle = side => advcFilters[f.key][side] !== ""
+      ? { background: "rgba(91,156,246,.10)", borderColor: "rgba(91,156,246,.45)" } : {};
+    return (
+      <FilterField key={f.key} label={f.label}>
+        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+          <input className="input" type="number" placeholder={suggestPlaceholder(f.lo)}
+            style={{ width: "100%", minWidth: 0, fontSize: 13, ...activeStyle("min") }}
+            value={advcFilters[f.key].min}
+            onChange={e => setAdvc(f.key, "min", e.target.value)} />
+          <span style={{ opacity: .35 }}>–</span>
+          <input className="input" type="number" placeholder={suggestPlaceholder(f.hi)}
+            style={{ width: "100%", minWidth: 0, fontSize: 13, ...activeStyle("max") }}
+            value={advcFilters[f.key].max}
+            onChange={e => setAdvc(f.key, "max", e.target.value)} />
+        </div>
+      </FilterField>
+    );
+  }
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <>
       <SiteHeader stickyExtra={showStickyFilters && (
         <div className="sticky-subbar">
-          <input className="input" type="search" placeholder="Name or team…" style={{ flex: 1 }}
+          <input className="input" type="search" placeholder="Player name…" style={{ flex: 1 }}
             value={searchInput} onChange={e => setSearchInput(e.target.value)} />
           <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px", flexShrink: 0 }}
             onClick={() => {
@@ -589,9 +657,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 <button className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px", flexShrink: 0 }}
                   onClick={() => {
                     setSearchInput(""); setToTeamFilter("");
-                    setPosFilter([]); setYearFilter([]); setConfFilter([]);
+                    setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
                     setHeightMin(null); setHeightMax(null); setStateFilter("all");
                     setArchetypeFilter(""); setPortalOnly(false); setIncludeUnevaluated(false);
+                    resetFields(METRIC_FIELDS);
                   }}>
                   ↺ Reset
                 </button>
@@ -600,9 +669,15 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
             {filtersOpen && (<>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px", marginBottom: 14 }}>
-              <FilterField label="Search">
-                <input className="input" type="search" placeholder="Name or team…" style={{ width: "100%" }}
+              <FilterField label="Player">
+                <input className="input" type="search" placeholder="Player name…" style={{ width: "100%" }}
                   value={searchInput} onChange={e => setSearchInput(e.target.value)} />
+              </FilterField>
+              <FilterField label="Conference">
+                <MultiSelectFilter label="confs" options={conferences} value={confFilter} onChange={setConfFilter} width="100%" />
+              </FilterField>
+              <FilterField label="Team">
+                <MultiSelectFilter label="teams" options={teamOptions} value={teamFilter} onChange={setTeamFilter} width="100%" searchable />
               </FilterField>
               <FilterField label="Transferring to">
                 <input className="input" type="search" placeholder="Team…" style={{ width: "100%" }}
@@ -614,9 +689,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
               <FilterField label="Year">
                 <MultiSelectFilter label="years" options={YEAR_OPTIONS} value={yearFilter} onChange={setYearFilter} width="100%" />
               </FilterField>
-              <FilterField label="Conference">
-                <MultiSelectFilter label="confs" options={conferences} value={confFilter} onChange={setConfFilter} width="100%" />
-              </FilterField>
               <FilterField label="Height">
                 <RangeFilter
                   min={heightMin} max={heightMax}
@@ -625,7 +697,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   placeholder={["5'6", "7'5"]} width={64}
                 />
               </FilterField>
-              <FilterField label="Location">
+              <FilterField label="Home state">
                 <select className="input" style={{ width: "100%" }} value={stateFilter} onChange={e => setStateFilter(e.target.value)}>
                   <option value="all">All locations</option>
                   {STATE_OPTIONS.map(o => <option key={o.label} value={o.label}>{o.label}</option>)}
@@ -639,6 +711,13 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   </select>
                 </FilterField>
               )}
+            </div>
+
+            <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", opacity: .5, margin: "4px 0 10px" }}>
+              Beyond the Portal Metrics <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>(0–100, min – max)</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px", marginBottom: 14 }}>
+              {METRIC_FIELDS.map(f => renderRangeField(f))}
             </div>
 
             <div style={{
@@ -662,9 +741,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
             <FilterChips
               items={filterChips}
               onClearAll={() => {
-                setPosFilter([]); setYearFilter([]); setConfFilter([]);
+                setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
                 setHeightMin(null); setHeightMax(null); setStateFilter("all");
                 setArchetypeFilter("");
+                resetFields(METRIC_FIELDS);
               }}
             />
             </>)}
@@ -681,26 +761,12 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   Advanced Filters
                 </span>
                 <button className="btn btn-ghost" style={{ fontSize: 12, padding: "3px 10px" }}
-                  onClick={() => setAdvcFilters(emptyAdvc())}>
+                  onClick={() => resetFields(STAT_FIELDS)}>
                   ↺ Reset
                 </button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "14px 16px" }}>
-                {ADVC_FIELDS.map(f => (
-                  <FilterField key={f.key} label={f.label}>
-                    <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                      <input className="input" type="number" placeholder={suggestPlaceholder(f.lo)}
-                        style={{ width: "100%", minWidth: 0, fontSize: 13 }}
-                        value={advcFilters[f.key].min}
-                        onChange={e => setAdvc(f.key, "min", e.target.value)} />
-                      <span style={{ opacity: .35 }}>–</span>
-                      <input className="input" type="number" placeholder={suggestPlaceholder(f.hi)}
-                        style={{ width: "100%", minWidth: 0, fontSize: 13 }}
-                        value={advcFilters[f.key].max}
-                        onChange={e => setAdvc(f.key, "max", e.target.value)} />
-                    </div>
-                  </FilterField>
-                ))}
+                {STAT_FIELDS.map(f => renderRangeField(f))}
               </div>
             </div>
           )}

@@ -725,8 +725,9 @@ The pipeline probes for the column and skips it if the migration hasn't run.
 `projectedTier`, PortalRankings `grade()` and the Board's NIL filter ranges
 were calibrated to the legacy $3M cap; they now take a `ceiling` and rescale
 (`valueCeilingFor({ sport, season })`). Women's (`torvik_metrics_w.py` is
-still on the old formula) and men's archived seasons < 2027 stay on the legacy
-scale. **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
+still on the old formula) stays on the legacy scale; men's archived seasons
+< 2027 do too until re-valued in today's market (see "Time Machine is valued
+in today's market" below). **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
 with no `nil_cap_share` hasn't been re-valued since the revamp, so it's still
 legacy-scale and is rated against $3M. This PR merged 2026-12-08, after the
 last pipeline run, so every live row was legacy while the UI divided by $6M,
@@ -780,6 +781,40 @@ dollars, projected-tier labels and team-score market terms stay on
 price/rating. The level factor exists because W ranks everyone nationally:
 without it a Low Major star (W .85) would rate 97, level with the best HM
 player.
+
+**Time Machine is valued in today's market (2026-12-15, by request).** Past
+players show what they'd be worth now, not the legacy $3M-cap numbers.
+`import_historical.py` (historical_stats, 2009–2025) and
+`revalue_archive_nil.py` (men's `season_board_archive`, pre-2027 seasons)
+both run the live `compute_nil_valuation()` unchanged (tiers + ramp, with
+the same `Min_per >= 20` reference pool) and write the compressed price,
+`nil_rating_value` and `nil_ovr_value` (OVR basis, see "OVR is rated on a
+high-major-equivalent value" above) — the same three numbers a live row
+carries. Decisions, all by request:
+- **Tier = the conference that season's CSV lists**, not the team's
+  conference today. Retired codes map to today's code for the same league
+  (`RETIRED_CONF_CODES` in `import_historical.py`: `P10`→`P12`; without it
+  every Pac-10 player fell to Low Major). Re-check that map if a new
+  season's CSV brings a code the tier file doesn't know.
+- **Metrics are not touched or shrunk.** `--nil-only` rewrites only the NIL
+  columns of rows already on file and feeds NIL the metrics *stored* on
+  those rows, so the price matches the metrics the Time Machine shows even
+  where a metric formula changed since the original import.
+- **Scale is per row** (`ceilingForPlayer`): an archive/historical row with
+  `nil_rating_value` is rated on the $6M HM scale whatever its season; one
+  without it (not re-valued yet, women's, archive rows with no
+  `torvik_pid`) stays on its season's scale. So deploying the frontend
+  before or after running the scripts is safe. The legacy table's OVR
+  column sorts by rating (`_ovr`), not price.
+- Run order: `supabase/historical.sql` (adds `historical_stats.nil_rating_value`
+  and `nil_ovr_value`) and `supabase/add_nil_ovr_value.sql` (adds it to
+  `season_board_archive`), then `python import_historical.py --all --nil-only`
+  and `python revalue_archive_nil.py --season 2026 --write` (preview without
+  `--write` first). Both refuse to write if either column is missing.
+- They unpack `compute_nil_valuation`'s return through `apply_nil()` in
+  `import_historical.py`; when that function grows another value, update it
+  there (a stale 5-value unpack crashed the importer once the function
+  returned more).
 
 ---
 
