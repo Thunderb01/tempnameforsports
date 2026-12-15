@@ -4,7 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { supabase }   from "@/lib/supabase";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue } from "@/lib/display";
-import { valueCeilingFor, scaleLegacyDollars, HM_PLAYER_CEILING } from "@/lib/nilBudget";
+import { valueCeilingFor, scaleLegacyDollars, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
 import { POSITIONS, DEFAULT_STARTER_COUNTS, assignToPositions, positionLabel } from "@/lib/positions";
 
 // ── Previous BTP scoring formula (kept for reference) ─────────────────────
@@ -36,7 +36,14 @@ import { POSITIONS, DEFAULT_STARTER_COUNTS, assignToPositions, positionLabel } f
 
 // Individual player score used only for sorting within the expand row
 function playerScore(p) {
-  return p.open_market_high || 0;
+  return ratingHigh(p);
+}
+
+// Market high on the RATING scale (uncompressed by the NIL premium ramp --
+// see ratingScaleFor in @/lib/nilBudget). Every ranking, grade and score on
+// this page uses it; only the dollar amounts shown as text stay on the price.
+function ratingHigh(p) {
+  return ratingDollars(p, p.open_market_high);
 }
 
 // Depth coefficient: C_n = 1 + (n-1) * 0.05, where n is 1-indexed rank within position group.
@@ -49,17 +56,17 @@ function depthCoeff(zeroIdx) {
 function scoreTeam(players) {
   if (!players.length) return 0;
   // Players with no market value don't count toward the class-size divisor.
-  const numPlayers = players.filter(p => (p.open_market_high || 0) > 0).length;
+  const numPlayers = players.filter(p => ratingHigh(p) > 0).length;
   if (!numPlayers) return 0;   // guard: an all-zero-value class used to divide by 0 → NaN
 
   // Assign each player to one position so a multi-position player isn't
   // counted in two depth groups.
-  const byPos = assignToPositions(players, DEFAULT_STARTER_COUNTS, p => p.open_market_high || 0);
+  const byPos = assignToPositions(players, DEFAULT_STARTER_COUNTS, ratingHigh);
   let total = 0;
   Object.values(byPos).forEach(group => {
     group
-      .sort((a, b) => (b.open_market_high || 0) - (a.open_market_high || 0))
-      .forEach((p, i) => { total += (p.open_market_high || 0) * depthCoeff(i); });
+      .sort((a, b) => ratingHigh(b) - ratingHigh(a))
+      .forEach((p, i) => { total += ratingHigh(p) * depthCoeff(i); });
   });
   return total / numPlayers;  // normalize for class size
 }
@@ -119,6 +126,7 @@ function toModalPlayer(p) {
     marketLow:    p.open_market_low  ?? 0,
     marketHigh:   p.open_market_high ?? 0,
     nilValuation: p.nil_valuation    ?? 0,
+    nilRatingValue: p.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
   };
 }
 
@@ -152,8 +160,8 @@ function TeamExpandRow({ r, colCount, onOpenModal, valueCeiling = HM_PLAYER_CEIL
                 <div key={pos} style={{ flex: "1 1 200px", minWidth: 180, background: "rgba(255,255,255,.04)", borderRadius: 8, padding: "10px 14px" }}>
                   <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", opacity: .5, marginBottom: 8 }}>{pos}</div>
                   {players.map((p, i) => {
-                    const pct = Math.min(((p.open_market_high || 0) / scaleLegacyDollars(2_000_000, valueCeiling)) * 100, 100);
-                    const g = grade(p.open_market_high, valueCeiling);
+                    const pct = Math.min((ratingHigh(p) / scaleLegacyDollars(2_000_000, valueCeiling)) * 100, 100);
+                    const g = grade(ratingHigh(p), valueCeiling);
                     return (
                       <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ background: g.color, color: "#0e1521", fontWeight: 700, fontSize: 10, padding: "1px 6px", borderRadius: 8, minWidth: 26, textAlign: "center" }}>{g.label}</span>
@@ -229,12 +237,19 @@ export function PortalRankingsPage({ sport = "men" }) {
       // the player row itself (transfer_status/transfer_to_team), so this
       // is one query instead of a portal_transfers join followed by a
       // second vw_players fetch for full player data.
-      const { data: players, error } = await supabase
+      const COLS = "id, name, primary_position, positions, open_market_high, open_market_low, sei, ath, ris, dds, cdi, nil_valuation, year, ppg, rpg, apg, espn_id, current_team, conference, height, hometown, transfer_to_team";
+      const fetchCommits = cols => supabase
         .from(vwPlayersTable)
-        .select("id, name, primary_position, positions, open_market_high, open_market_low, sei, ath, ris, dds, cdi, nil_valuation, year, ppg, rpg, apg, espn_id, current_team, conference, height, hometown, transfer_to_team")
+        .select(cols)
         .eq("player_status", "transferring")
         .eq("transfer_status", "committed")
         .not("transfer_to_team", "is", null);
+      // Men's also wants nil_rating_value (supabase/add_nil_rating_value.sql).
+      // An explicit select of a column the view doesn't have yet fails the
+      // whole query, so fall back to the base columns until the migration's
+      // view step has run (ratingHigh() then just uses the price, as before).
+      let { data: players, error } = await fetchCommits(isWomens ? COLS : `${COLS}, nil_rating_value`);
+      if (error && !isWomens) ({ data: players, error } = await fetchCommits(COLS));
 
       if (error) { console.error(error); setLoading(false); return; }
       if (!players?.length) { setRows([]); setLoading(false); return; }
@@ -254,8 +269,8 @@ export function PortalRankingsPage({ sport = "men" }) {
         commits: players.length,
         // Same one-player-one-slot assignment scoreTeam uses, so the displayed
         // position groups match what was actually scored.
-        byPos: assignToPositions(players, DEFAULT_STARTER_COUNTS, p => p.open_market_high || 0),
-        topCommit: [...players].sort((a, b) => (b.open_market_high || 0) - (a.open_market_high || 0))[0],
+        byPos: assignToPositions(players, DEFAULT_STARTER_COUNTS, ratingHigh),
+        topCommit: [...players].sort((a, b) => ratingHigh(b) - ratingHigh(a))[0],
         marketTotal: players.reduce((s, p) => s + (p.open_market_high || 0), 0),
       }));
 

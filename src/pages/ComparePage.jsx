@@ -44,6 +44,7 @@ export function ComparePage() {
         marketLow:    p.open_market_low  ?? 0,
         marketHigh:   p.open_market_high ?? 0,
         nilValuation: p.nil_valuation    ?? 0,
+        nilRatingValue: p.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
         stats: {
           ppg:          p.ppg,
           rpg:          p.rpg,

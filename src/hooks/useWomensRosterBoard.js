@@ -10,7 +10,7 @@ const WOMENS_CONFIG = {
   storageKeyPrefix:           "bp_w_roster_builder",
   legacyKeys:                 [],
   sessionBoardKey:            "bp_w_board_cache",
-  sessionBoardVer:            17, // bumped from 16 — see useRosterBoard.js MENS_CONFIG comment (21→22: added overall/nilValuationOverall to the per-player shape)
+  sessionBoardVer:            18, // bumped from 17 — see useRosterBoard.js MENS_CONFIG comment (30→31: added nilRatingValue to the per-player shape; always null for women's, but the shared factory's shape changed). 16→17: overall/nilValuationOverall (21→22).
 };
 
 const _womens = createRosterBoardHook(WOMENS_CONFIG);

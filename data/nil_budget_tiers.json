@@ -2,11 +2,16 @@
   "_comment": "Single source of truth for NIL budget tiers. Read by torvik_metrics.py (valuation) and src/lib/nilBudget.js (roster builder). A player's valuation is capped at max_player_share of their tier's team budget, not at a flat dollar amount. competition_factor is the V term in the NIL curve (discounts mid-range production at lower levels). Conferences not listed fall to default_tier.",
   "max_player_share": 0.30,
   "default_tier": "LM",
+  "premium_ramp": {
+    "_comment": "Mid-tier compression (option B2, 2026-12-15). Below w_start a player's value comes from the BASE curve (base_player_ceiling and base_competition_factor: the pre-budget-tier model, which was accurate outside the top tier). Above w_end it is the full budget-tier value. In between, a smoothstep blend of the two. W is the NIL performance score (0-1, player_stats.nil_perf_score). players.nil_rating_value keeps the unblended budget-tier value so OVR, projected-tier labels and team-score market terms don't move.",
+    "w_start": 0.72,
+    "w_end": 0.88
+  },
   "tiers": {
-    "HM":  { "label": "High Major",      "team_budget": 20000000, "competition_factor": 1.0 },
-    "HMM": { "label": "High Mid Major",  "team_budget": 12000000, "competition_factor": 0.8 },
-    "MM":  { "label": "Mid Major",       "team_budget":  8000000, "competition_factor": 0.7 },
-    "LM":  { "label": "Low Major",       "team_budget":  4500000, "competition_factor": 0.6 }
+    "HM":  { "label": "High Major",      "team_budget": 20000000, "competition_factor": 1.0, "base_player_ceiling":  3000000, "base_competition_factor": 1.0 },
+    "HMM": { "label": "High Mid Major",  "team_budget": 12000000, "competition_factor": 0.8, "base_player_ceiling":  2400000, "base_competition_factor": 0.8 },
+    "MM":  { "label": "Mid Major",       "team_budget":  8000000, "competition_factor": 0.7, "base_player_ceiling":  1800000, "base_competition_factor": 0.6 },
+    "LM":  { "label": "Low Major",       "team_budget":  4500000, "competition_factor": 0.6, "base_player_ceiling":  1800000, "base_competition_factor": 0.6 }
   },
   "conferences": {
     "ACC": "HM", "B10": "HM", "B12": "HM", "SEC": "HM", "BE": "HM",

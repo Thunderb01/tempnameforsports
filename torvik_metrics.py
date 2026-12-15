@@ -1262,8 +1262,14 @@ def compute_nil_valuation(df, reference_mask=None):
     Total Score = SUMPRODUCT of percentile-ranked stats × weights   (W)
     cap         = max_player_share × tier team budget  (data/nil_budget_tiers.json)
     Base NIL    = MIN(cap, cap × W³ × (1 - (1 - V⁴)(1 - W)²)^1.5)
-    Final NIL   = Base NIL × Position Boost × Age Boost × 3PT Specialist Boost
+    Rating NIL  = Base NIL × Position Boost × Age Boost × 3PT Specialist Boost
+    Base value  = same, on the pre-revamp base curve (base_player_ceiling, base V)
+    Final NIL   = smoothstep blend: Base value below premium_ramp.w_start,
+                  Rating NIL above w_end (see the premium ramp below)
     Cap share   = Final NIL / tier team budget   (0 .. max_player_share)
+
+    Returns (final, market_low, market_high, projected_tier, W, cap_share,
+    rating_value). Projected tier is computed from rating_value.
     """
     # ── Stat weights — position-specific ─────────────────────────────────────
     GUARD_WEIGHTS = {
@@ -1599,10 +1605,39 @@ def compute_nil_valuation(df, reference_mask=None):
     # Scale boost from 1.0 at threshold to 1.20 at 100% 3PA ratio
     specialist_boost = (1 + 0.20 * ((three_ratio - 0.70) / 0.30).clip(0, 1)).where(is_specialist, 1.0)
 
-    base_nil_final = (base_nil * pos_boost * yr_boost * specialist_boost).clip(lower=0, upper=conf_ceiling)
+    boosts = pos_boost * yr_boost * specialist_boost
+    # Full budget-tier value. NOT what players are priced at any more (see the
+    # premium ramp below) -- returned as the rating value, so OVR, projected
+    # tier and team-score market terms stay on the scale they had before the
+    # compression (players.nil_rating_value).
+    rating_value = (base_nil * boosts).clip(lower=0, upper=conf_ceiling)
+
+    # ── Premium ramp: compress the middle, keep the top (option B2) ──────────
+    # The budget-tier revamp scaled every player in a tier by the same factor
+    # (x2 at HM), but only the top of the market actually moved; values
+    # outside the top tier were accurate on the pre-revamp curve. So: the
+    # pre-revamp BASE curve (base_player_ceiling / base_competition_factor,
+    # same W^3 shape) below w_start, the full budget-tier value above w_end,
+    # and a smoothstep blend between. max() so a tier whose base curve sits
+    # ABOVE the budget-tier one (LM: $1.8M base vs $1.35M) never blends down
+    # toward the lower number as W rises; the final clip still holds every
+    # player to max_player_share of their tier budget.
+    _ramp        = NIL_BUDGET_TIERS["premium_ramp"]
+    base_ceiling = nil_tier.map(lambda t: _tiers[t]["base_player_ceiling"])
+    base_V       = nil_tier.map(lambda t: _tiers[t]["base_competition_factor"])
+    base_blend   = (1 - (1 - base_V**4) * (1 - W)**2) ** 1.5
+    base_curve   = (base_ceiling * W**3 * base_blend).clip(upper=base_ceiling)
+    base_value   = (base_curve * boosts).clip(lower=0, upper=base_ceiling)
+    _x           = ((W - _ramp["w_start"]) / (_ramp["w_end"] - _ramp["w_start"])).clip(0, 1)
+    premium_frac = _x * _x * (3 - 2 * _x)  # smoothstep: 0 at w_start, 1 at w_end
+    base_nil_final = (
+        (1 - premium_frac) * base_value + premium_frac * rating_value.where(rating_value >= base_value, base_value)
+    ).clip(lower=0, upper=conf_ceiling)
+
     # Share of a team budget this player commands (0 .. max_player_share).
     # Budget-independent, so the frontend can price the same player against
     # any team's projected NIL spend: value_to_team = share x team budget.
+    # Follows the compressed value: it's a price, not a rating.
     nil_cap_share = base_nil_final / team_budget
 
     # ── Minutes Volatility → Market Range ────────────────────────────────────
@@ -1634,9 +1669,11 @@ def compute_nil_valuation(df, reference_mask=None):
         if v >= hm_ceiling * 0.033: return "MM Role Player / LM All-Conference"
         return "LM Rotation"
 
-    projected_tier = base_nil_final.apply(assign_tier)
+    # From the rating value, not the compressed price: the label is a rating
+    # and must not drop just because the middle of the market was compressed.
+    projected_tier = rating_value.apply(assign_tier)
 
-    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share
+    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share, rating_value
 
 
 
@@ -1918,7 +1955,7 @@ def main():
     # still rank against qualified_mask so they can't be corrupted by a
     # low-minutes player's presence, but aren't individually re-shrunk —
     # their combined weight is small next to the five that already are.
-    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"] = compute_nil_valuation(df, reference_mask=qualified_mask)
+    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"], df["_nil_rating_value"] = compute_nil_valuation(df, reference_mask=qualified_mask)
 
     # ── Specialist tags ───────────────────────────────────────────────────────
     _total_fga   = (df["twoPA"].fillna(0) + df["TPA"].fillna(0)).replace(0, float("nan"))
@@ -2013,6 +2050,37 @@ def main():
             print("  ⚠ players.nil_cap_share missing -- run supabase/add_nil_cap_share.sql; "
                   "skipping that column this run (nil_valuation still written).")
 
+    # Mid-tier compression (premium ramp, data/nil_budget_tiers.json) is only
+    # safe once the frontend can read the uncompressed rating value: OVR,
+    # projected tier and team-score market terms read players.nil_rating_value
+    # through vw_players, and without it they'd fall back to the compressed
+    # dollars and every mid-tier OVR would drop ~5-7 points. So probe BOTH the
+    # table and the view (supabase/add_nil_rating_value.sql has a manual view
+    # step) and, if either is missing, write the uncompressed values exactly
+    # as before this change. Historical runs are never compressed.
+    _compress_nil = False
+    if not args.dry_run and not args.historical:
+        try:
+            db.table("players").select("nil_rating_value").limit(1).execute()
+            db.table("vw_players").select("nil_rating_value").limit(1).execute()
+            _compress_nil = True
+        except Exception:
+            print("  ⚠ players.nil_rating_value (or its vw_players column) missing -- run "
+                  "supabase/add_nil_rating_value.sql; writing UNCOMPRESSED NIL this run "
+                  "(same values as before the premium ramp).")
+    elif args.dry_run and not args.historical:
+        _compress_nil = True  # dry run previews the compressed values
+    if not _compress_nil:
+        _uncompress = (df["_nil_rating_value"] / df["_nil"]).where(df["_nil"] > 0, 1.0)
+        for _c in ("_nil", "_nil_low", "_nil_high", "_nil_cap_share"):
+            df[_c] = df[_c] * _uncompress
+    else:
+        _q = qualified_mask & (df["_nil_rating_value"] > 0)
+        _ratio = (df.loc[_q, "_nil"] / df.loc[_q, "_nil_rating_value"])
+        print(f"  NIL premium ramp: {(_ratio < 0.999).sum()} of {_q.sum()} qualified players compressed "
+              f"(median value/rating {_ratio.median():.2f}); {(_ratio > 1.001).sum()} raised (base curve above "
+              f"budget-tier curve, e.g. Low Major).")
+
     # ── Process each row ──────────────────────────────────────────────────────
     matched        = 0
     created        = 0
@@ -2103,6 +2171,7 @@ def main():
         nil_low       = safe(df.at[idx, "_nil_low"])
         nil_high      = safe(df.at[idx, "_nil_high"])
         nil_cap_share = safe(df.at[idx, "_nil_cap_share"]) if "_nil_cap_share" in df.columns else None
+        nil_rating_value = safe(df.at[idx, "_nil_rating_value"]) if "_nil_rating_value" in df.columns else None
         tier          = str(df.at[idx, "_projected_tier"]) if "_projected_tier" in df.columns else None
         nil_perf_score = safe(df.at[idx, "_nil_perf_score"]) if "_nil_perf_score" in df.columns else None
         # is_3pt_specialist = bool(df.at[idx, "_specialist_3pt"]) if "_specialist_3pt" in df.columns else False
@@ -2230,6 +2299,11 @@ def main():
             # writing an unknown column would fail the whole row update.
             if nil_cap_share is not None and not args.skip_nil and _has_nil_cap_share_col:
                 player_patch["nil_cap_share"] = round(float(nil_cap_share), 6)
+            # Uncompressed budget-tier value, read by the frontend for OVR /
+            # projected tier / team-score market terms. Only once
+            # supabase/add_nil_rating_value.sql has run (_compress_nil implies it).
+            if nil_rating_value is not None and not args.skip_nil and _compress_nil:
+                player_patch["nil_rating_value"] = nil_rating_value
             hometown = str(row.get("type", "")).strip()
             if hometown and hometown not in ("nan", ""):
                 player_patch["hometown"] = hometown

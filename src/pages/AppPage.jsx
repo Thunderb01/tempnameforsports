@@ -18,7 +18,7 @@ import { money, letterGrade, gradeColor } from "@/lib/display";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
-import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING } from "@/lib/nilBudget";
+import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
 import {
   POSITIONS, DEFAULT_STARTER_COUNTS, positionsFor, positionLabel,
   slotWeight, assignToPositions, computeOptimalLineup, scoreRoster,
@@ -287,8 +287,9 @@ function btpPlayerScoreDisplay(p) {
   // and `_priorYearEval === false` short-circuits to `false`, zeroing market entirely.
   // Normalized to the legacy $3M-cap dollar scale so the budget-tier revamp
   // (high-major values doubled) doesn't double market's weight here — must
-  // match useRosterBoard's MARKET_SCORE_SCALE.
-  const market = (p.marketHigh || 0) * (LEGACY_PLAYER_CEILING / HM_PLAYER_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
+  // match useRosterBoard's MARKET_SCORE_SCALE. Rating scale, not price (NIL
+  // premium ramp -- see ratingScaleFor in @/lib/nilBudget).
+  const market = ratingDollars(p, p.marketHigh) * (LEGACY_PLAYER_CEILING / HM_PLAYER_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
   return sei * 0.50 + market * 0.15 + ath * 0.13 + ris * 0.08 + dds * 0.08 + cdi * 0.06;
 }
 

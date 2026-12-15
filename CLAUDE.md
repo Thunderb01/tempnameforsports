@@ -705,6 +705,32 @@ read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRos
 market's weight against the BTP metrics didn't double. Team-needs/fit
 adjustment is deliberately not built yet.
 
+**Premium ramp: prices compressed outside the top tier, ratings unchanged
+(2026-12-15).** The revamp doubled every HM price, but only the top of the
+market actually moved; values outside it were right on the old curve. So
+`compute_nil_valuation` now prices on a blend (option "B2"): the pre-revamp
+**base curve** (`base_player_ceiling` / `base_competition_factor` per tier in
+`nil_budget_tiers.json`, same W³ shape) below `premium_ramp.w_start` (0.72),
+the full budget-tier value above `w_end` (0.88), smoothstep between. W is the
+NIL performance score (`player_stats.nil_perf_score`). LM's base ceiling
+($1.8M) is above its budget-tier one ($1.35M), so LM prices go *up* ~33%
+(max() keeps them from blending down as W rises; the tier cap still holds).
+- **Two numbers per player now.** Price = `nil_valuation`/`open_market_*`/
+  `nil_cap_share` (compressed; the roster builder prices with it). Rating =
+  `players.nil_rating_value`, the uncompressed budget-tier value
+  (`supabase/add_nil_rating_value.sql`, manual view step). **OVR,
+  projected-tier labels and team-score market terms must read the rating**,
+  via `ratingScaleFor(p)` / `ratingDollars(p, amount)` (`src/lib/nilBudget.js`)
+  and `projectedTierFor(p)` (`display.js`) — never `projectedTier(p.nilValuation)`
+  directly. One ratio (rating / price) covers low/high/value, since the market
+  range is linear in the value. Rows without a rating value get ratio 1.
+  The pipeline's own `projected_tier` is computed from the rating too.
+- **The pipeline won't compress until the migration has run**: it probes
+  `players.nil_rating_value` *and* `vw_players.nil_rating_value`, and if either
+  is missing writes the uncompressed values exactly as before. Historical runs
+  never compress. Any new rating-like consumer of NIL dollars must go through
+  `ratingDollars`, or it will silently drop mid-tier players by ~5–7 OVR.
+
 ---
 
 ### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live
