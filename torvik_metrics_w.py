@@ -1297,8 +1297,15 @@ def compute_nil_valuation(df, reference_mask=None):
         except Exception:
             return None
     if "sb_height" in df.columns:
-        df["_height_in"] = df["sb_height"].apply(height_to_inches).astype(float)
-        _h_pos = percentrank_by_pos(df, "_height_in", scale=1, reference_mask=reference_mask)
+        # Stored height first, then the CSV's own ht, then the same neutral
+        # 0.5 the no-height branch below uses. A NaN here used to make the
+        # player's whole W -- and so their NIL -- NaN, and the write loop
+        # then skipped NIL, leaving a stale value on the row.
+        _ht = df["sb_height"]
+        if "ht" in df.columns:
+            _ht = _ht.where(_ht.notna() & (_ht.astype(str).str.strip() != ""), df["ht"])
+        df["_height_in"] = _ht.apply(height_to_inches).astype(float)
+        _h_pos = percentrank_by_pos(df, "_height_in", scale=1, reference_mask=reference_mask).astype(float).fillna(0.5)
         _h_all = pr(df["_height_in"])
     else:
         _h_pos = pd.Series(0.5, index=df.index)
@@ -1545,6 +1552,9 @@ def main():
         print("Fetching player_stats from Supabase for merge …")
         _ps_rows, _page, _ps = [], 0, 1000
         while True:
+            # Only this run's season, ordered for stable pages. See the
+            # matching note in torvik_metrics.py: unfiltered, the merge kept
+            # the oldest season's row, so current metrics read old totals.
             _res = run_query(_db_tmp.table("w_player_stats") \
                           .select("player_id, ppg, apg, rpg, stl_40, blk_40, "
                                   "drb_40, orb_40, trb_40, ast_40, ast_tov, usg, "
@@ -1554,6 +1564,8 @@ def main():
                                   "tot_ft, tot_fta, tot_orb, tot_drb, tot_trb, "
                                   "tot_ast, tot_stl, tot_blk, tot_tov, tot_pf, tot_pts, "
                                   "school, conference") \
+                          .eq("calendar_year", args.year) \
+                          .order("id") \
                           .range(_page * _ps, (_page + 1) * _ps - 1))
             _ps_rows.extend(_res.data or [])
             if len(_res.data or []) < _ps:
@@ -1579,40 +1591,36 @@ def main():
             for p in _pl_rows
             if p.get("torvik_pid") is not None
         }
+        # Keyed by torvik_pid, never by name+team (CLAUDE.md: pid-only
+        # identity). The name+team join this replaced found nothing whenever
+        # players.name was spelled differently from the CSV (nicknames,
+        # accents) or a row held a different person's pid (sibling mix-ups
+        # like Jake/Dax Hall): sb_height came back NaN, which turned that
+        # player's whole NIL into NaN, so the write loop skipped it and the
+        # row kept a stale valuation -- in one case the brother's.
+        # height/weight come from the players row even when it has no
+        # player_stats row for this season yet.
+        _ps_by_player = {r["player_id"]: r for r in _ps_rows}
         _sb_stats = []
-        for r in _ps_rows:
-            pl = _pl_map.get(r["player_id"], {})
-            if pl:
-                # Always use players.current_team as the team key, not
-                # player_stats.school -- the two can diverge (a team name
-                # edited on the player row after the fact, e.g.) and this
-                # keeps _sb_team consistent with whatever the player row
-                # itself says.
-                school = pl.get("current_team", "") or r.get("school", "")
-                _sb_stats.append({
-                    "_sb_name": norm_name(pl["name"]),
-                    "_sb_team": normalise_team(school),
-                    "sb_height": pl.get("height"),
-                    "sb_weight": pl.get("weight"),
-                    **{f"sb_{k}": v for k, v in r.items() if k != "player_id"}
-                })
+        for pl in _pl_rows:
+            if pl.get("torvik_pid") is None:
+                continue
+            r = _ps_by_player.get(pl["id"], {})
+            _sb_stats.append({
+                "_sb_pid": int(pl["torvik_pid"]),
+                "sb_height": pl.get("height"),
+                "sb_weight": pl.get("weight"),
+                **{f"sb_{k}": v for k, v in r.items() if k != "player_id"}
+            })
 
         if _sb_stats:
-            _sb_df = pd.DataFrame(_sb_stats).drop_duplicates(subset=["_sb_name", "_sb_team"])
-            df["_sb_name"] = df["player_name"].apply(norm_name)
-            df["_sb_team"] = df["team"].apply(normalise_team)
-            df = df.merge(_sb_df, on=["_sb_name", "_sb_team"], how="left")
-            # Show teams from Supabase that don't appear in Torvik CSV after normalisation
-            sb_teams  = set(_sb_df["_sb_team"].unique())
-            csv_teams = set(df["_sb_team"].unique())
-            unmatched_sb  = sb_teams - csv_teams
-            unmatched_csv = csv_teams - sb_teams
-            # if unmatched_sb:
-            #     print(f"  ⚠  Supabase teams with NO Torvik match: {sorted(unmatched_sb)}")
-            # if unmatched_csv:
-            #     print(f"  ⚠  Torvik CSV teams with NO Supabase match: {sorted(unmatched_csv)}")
-            df = df.drop(columns=["_sb_name", "_sb_team"])
-            print(f"  Merged {_sb_df.shape[0]} player_stats rows into df")
+            _sb_df = pd.DataFrame(_sb_stats).drop_duplicates(subset=["_sb_pid"])
+            _sb_df["_sb_pid"] = _sb_df["_sb_pid"].astype("Int64")
+            df["_sb_pid"] = pd.to_numeric(df["pid"], errors="coerce").astype("Int64")
+            df = df.merge(_sb_df, on="_sb_pid", how="left")
+            df = df.drop(columns=["_sb_pid"])
+            print(f"  Merged {len(_ps_by_player)} {args.year} player_stats rows "
+                  f"(+ height/weight for {_sb_df.shape[0]} players) into df by torvik_pid")
         else:
             print("  No player_stats rows fetched — skipping merge")
     # In dry-run mode, sb_* columns won't exist; formulas should guard with .get or fillna

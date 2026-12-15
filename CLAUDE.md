@@ -112,6 +112,25 @@ player_stats-repointing logic in detail; not duplicated here.) When
 rebuilding duplicate-cleanup tooling, extend this one or copy its
 grouping logic — don't resurrect a name+team pairing step.
 
+**The metrics pipelines' Supabase enrichment merge is pid-keyed and
+current-season-only too (2026-12-15).** `torvik_metrics.py`/
+`torvik_metrics_w.py` join stored `player_stats` (`sb_*` columns) and
+`players.height`/`weight` onto the CSV. That join used to be by normalised
+name + team, and it fetched every season. Two bugs came out of it:
+- A row whose stored name differs from the CSV's (nickname, accent, or a
+  sibling's pid on the row, as with Jake/Dax Hall) got no `sb_height`. That
+  made its NIL NaN, so the write loop skipped NIL and the row kept a stale
+  value. Tyus Thomas showed his brother Dedan's $1.45M valuation for weeks.
+- The merge kept the first row per name, usually the OLDEST season. So
+  5,089 of 5,106 returning players had 2027 CDI/RIS/ATH/SEI computed from
+  2026 or 2025 Sports-Reference totals, mixed with Torvik fallbacks for
+  everyone else.
+
+Now the merge keys on `torvik_pid` and filters `calendar_year = --year`. A
+missing stored height falls back to the CSV's `ht`, then to the neutral 0.5,
+so W can't go NaN on height. Don't reintroduce a name join or drop the
+season filter.
+
 **Still name-matching, by necessity, not touched by the pass above:**
 `import_portal.py`/`mark_portal_players.py` (portal-announcement text has
 no `torvik_pid` to key off at all — an unavoidable limitation, not an
