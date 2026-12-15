@@ -5,7 +5,7 @@ import {
   valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
   ratingScaleFor, ratingDollars,
 } from "../src/lib/nilBudget.js";
-import { overallFor, projectedTier, projectedTierFor } from "../src/lib/display.js";
+import { overallFor, overallRating, projectedTier, projectedTierFor } from "../src/lib/display.js";
 
 let failures = 0;
 function check(name, actual, expected) {
@@ -91,6 +91,22 @@ check("tier label today", projectedTierFor(winterToday), "HM Starter / MM All-Co
 check("projectedTierFor legacy row", projectedTierFor({ nilValuation: 2_100_000, nilCapShare: null }), "HM All-American / Pre-Draft");
 check("projectedTierFor null", projectedTierFor(null), null);
 check("top player (no compression) unchanged", overallFor({ marketHigh: 6_000_000, nilValuation: 5_100_000, nilRatingValue: 5_100_000, nilCapShare: 0.3 }), 99);
+
+// Time Machine re-valued in today's market (2026-12-15): a past-season
+// archive/historical row with nil_rating_value is on the HM scale; one
+// without it (not re-valued yet, or women's) keeps the season's scale.
+console.log("── Time Machine scale ──");
+const legacyCeil2015 = valueCeilingFor({ season: 2015 });
+check("historical re-valued -> HM ceiling", ceilingForPlayer({ source: "archive", nilRatingValue: 1_800_000 }, legacyCeil2015), HM_PLAYER_CEILING);
+check("historical not re-valued -> legacy", ceilingForPlayer({ source: "archive", nilRatingValue: null }, legacyCeil2015), LEGACY_PLAYER_CEILING);
+check("snake_case archive rating -> HM", ceilingForPlayer({ source: "archive", nil_rating_value: 1 }, LEGACY_PLAYER_CEILING), HM_PLAYER_CEILING);
+check("zero rating stays legacy", ceilingForPlayer({ source: "archive", nilRatingValue: 0 }, LEGACY_PLAYER_CEILING), LEGACY_PLAYER_CEILING);
+check("women's archive stays legacy", ceilingForPlayer({ source: "archive" }, valueCeilingFor({ sport: "women", season: 2026 })), LEGACY_PLAYER_CEILING);
+// Same player, legacy vs today: $1.5M high on $3M ~= $3M high on $6M.
+check("re-valued OVR on today's scale",
+  overallFor({ source: "archive", marketHigh: 3_000_000, nilValuation: 900_000, nilRatingValue: 1_800_000 }, legacyCeil2015),
+  overallRating(6_000_000, HM_PLAYER_CEILING));
+check("un-re-valued OVR unchanged", overallFor({ source: "archive", marketHigh: 1_500_000, nilValuation: 1_300_000 }, legacyCeil2015), overallRating(1_500_000, LEGACY_PLAYER_CEILING));
 
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall nilBudget tests passed");

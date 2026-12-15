@@ -34,11 +34,15 @@ create table if not exists public.historical_stats (
   dds           numeric,
   cdi           numeric,
 
-  -- Projected value (labeled estimate — production-based, not real market data)
+  -- Projected value (labeled estimate — production-based, not real market data),
+  -- valued in TODAY's market by the live NIL formula (import_historical.py):
+  -- nil_valuation/open_market_* = compressed price (premium ramp),
+  -- nil_rating_value = uncompressed rating value the frontend rates OVR with.
   nil_valuation    numeric,
   open_market_low  numeric,
   open_market_high numeric,
   projected_tier   text,
+  nil_rating_value numeric,
 
   -- Raw Torvik advanced columns surfaced in the modal's Advanced view
   torvik_usg     numeric,
@@ -62,6 +66,10 @@ create table if not exists public.historical_stats (
 -- Backfill value columns onto a table created before NIL was wired.
 alter table public.historical_stats add column if not exists open_market_low  numeric;
 alter table public.historical_stats add column if not exists open_market_high numeric;
+-- Today's-market NIL (2026-12-15): rows that have it are rated on the current
+-- $6M scale, rows without it stay on the legacy $3M scale (ceilingForPlayer in
+-- src/lib/nilBudget.js). Run before `python import_historical.py --all --nil-only`.
+alter table public.historical_stats add column if not exists nil_rating_value numeric;
 
 create index if not exists historical_stats_year_team_idx on public.historical_stats (year, team);
 create index if not exists historical_stats_year_name_idx on public.historical_stats (year, name);

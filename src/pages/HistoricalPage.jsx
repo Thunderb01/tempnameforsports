@@ -4,7 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { BoardPage }   from "@/pages/BoardPage";
 import { supabase }    from "@/lib/supabase";
 import { letterGrade, gradeColor, money, overallRating, overallColor } from "@/lib/display";
-import { valueCeilingFor } from "@/lib/nilBudget";
+import { valueCeilingFor, ceilingForPlayer, ratingDollars } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
 const FIRST_YEAR = 2009; // historical_stats coverage starts here — genuinely fixed, not a season-rollover value
@@ -31,9 +31,14 @@ function toModalPlayer(r) {
     height:   r.height,
     hometown: r.hometown,
     espn_id:  null,
-    marketLow:    r.open_market_low,
-    marketHigh:   r.open_market_high,
-    nilValuation: r.nil_valuation,
+    // "archive" + nilRatingValue: a row import_historical.py valued in
+    // today's market is rated on today's scale (ceilingForPlayer), one it
+    // hasn't yet stays on the legacy $3M scale.
+    source:         "archive",
+    marketLow:      r.open_market_low,
+    marketHigh:     r.open_market_high,
+    nilValuation:   r.nil_valuation,
+    nilRatingValue: r.nil_rating_value ?? null,
     stats: {
       sei: r.sei, ath: r.ath, ris: r.ris, dds: r.dds, cdi: r.cdi,
       ppg: r.ppg, rpg: r.rpg, apg: r.apg, "3p_pct": r["3p_pct"],
@@ -43,6 +48,14 @@ function toModalPlayer(r) {
       torvik_orb_pct: r.torvik_orb_pct, torvik_drb_pct: r.torvik_drb_pct,
     },
   };
+}
+
+// Table OVR: same basis as before (nil_valuation), but rated on the
+// uncompressed rating value and that row's own dollar scale -- see
+// ratingScaleFor / ceilingForPlayer in @/lib/nilBudget.
+function historicalOvr(r, year) {
+  const p = { source: "archive", nilValuation: r.nil_valuation, nilRatingValue: r.nil_rating_value ?? null };
+  return overallRating(ratingDollars(p, r.nil_valuation), ceilingForPlayer(p, valueCeilingFor({ season: year })));
 }
 
 // Time Machine shows two eras of data, back to back in the same year dropdown:
@@ -164,7 +177,9 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
   const [rows,    setRows]    = useState([]);
   const [loading, setLoading] = useState(true);
   const [search,  setSearch]  = useState("");
-  const [sortKey, setSortKey] = useState("nil_valuation");
+  // OVR sorts by the rating, not the price: the premium ramp compresses
+  // prices unevenly across tiers, so price order isn't rating order.
+  const [sortKey, setSortKey] = useState("_ovr");
   const [sortDir, setSortDir] = useState("desc");
   const [modal,   setModal]   = useState(null);
   const [nilVisible] = useNilVisible();
@@ -186,7 +201,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
         if (!data || data.length < PAGE) break;
         from += PAGE;
       }
-      if (alive) { setRows(all); setLoading(false); }
+      if (alive) { setRows(all.map(r => ({ ...r, _ovr: historicalOvr(r, year) }))); setLoading(false); }
     })();
     return () => { alive = false; };
   }, [year]);
@@ -233,7 +248,8 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
 
           <div style={{ fontSize: 11, opacity: .5, fontStyle: "italic", marginTop: 10, maxWidth: 720 }}>
             Metrics are percentile ranks <strong>within each season</strong> — comparable within a
-            year, not across eras (yet). A production-based estimate, not verified market data.
+            year, not across eras (yet). NIL values and OVR are what each player would be worth in
+            today's market — a production-based estimate, not verified market data.
             Seasons before the full board archive only have stats on file, no archetypes, tags,
             or transfer-portal history.
           </div>
@@ -257,7 +273,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
                   <th style={thStyle}>Conf</th>
                   <th style={thStyle}>Cl</th>
                   <th style={thStyle}>Pos</th>
-                  <Th k="nil_valuation" label="OVR" w={110} />
+                  <Th k="_ovr" label="OVR" w={110} />
                   {METRIC_COLS.map(m => <Th key={m.key} k={m.key} label={m.label} w={52} />)}
                 </tr>
               </thead>
@@ -272,7 +288,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
                     <td style={{ ...tdStyle, opacity: .5, fontSize: 12 }}>{r.class_yr}</td>
                     <td style={{ ...tdStyle, opacity: .6, fontSize: 12 }}>{r.pos}</td>
                     {(() => {
-                      const ovr = overallRating(r.nil_valuation, valueCeilingFor({ season: year }));
+                      const ovr = r._ovr;
                       return (
                         <td style={{ ...tdStyle, fontWeight: 700, color: overallColor(ovr) }}>
                           {ovr ?? "—"}
