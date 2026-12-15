@@ -2,7 +2,7 @@
 // Shared display/formatting utilities used across pages and components.
 // Import what you need: import { money, projectedTier, ... } from "@/lib/display";
 
-import { HM_PLAYER_CEILING, scaleLegacyDollars, ceilingForPlayer, ratingDollars } from "./nilBudget.js"; // relative, not @/: plain-node tests import this file
+import { HM_PLAYER_CEILING, scaleLegacyDollars, ceilingForPlayer, ratingDollars, ovrScaleFor } from "./nilBudget.js"; // relative, not @/: plain-node tests import this file
 
 // ── Currency ──────────────────────────────────────────────────────────────────
 export function money(n) {
@@ -40,10 +40,11 @@ export function overallRating(value, ceiling = HM_PLAYER_CEILING) {
 export function overallFor(p, ceiling = HM_PLAYER_CEILING) {
   if (!p) return null;
   const v = p.marketHigh ?? p.open_market_high ?? p.nilValuation ?? p.nil_valuation ?? 0;
-  // Rated on the uncompressed value (premium ramp -- see ratingScaleFor in
-  // nilBudget.js), so compressing a mid-tier price doesn't drop their OVR.
+  // Rated on the high-major-equivalent OVR value (nil_ovr_value, option B --
+  // see ovrScaleFor in nilBudget.js), falling back to the uncompressed rating
+  // value, so neither the premium ramp nor a mid-major tier ceiling caps it.
   // Per-row scale: a value the pipeline hasn't re-run on is still legacy-scale.
-  return overallRating(ratingDollars(p, v), ceilingForPlayer(p, ceiling));
+  return overallRating(v * ovrScaleFor(p), ceilingForPlayer(p, ceiling));
 }
 
 // Projected-tier label for a player-shaped object: from the uncompressed

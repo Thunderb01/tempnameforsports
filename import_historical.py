@@ -25,7 +25,9 @@ retired codes mapped onto today's code for the same league (P10 -> P12).
 Metrics are NOT shrunk the way the live pipeline's are (decision 2026-12-15:
 historical metrics stay true within-season percentiles).
 
-Prereq: run supabase/historical.sql first (it adds nil_rating_value).
+Prereq: run supabase/historical.sql first (it adds nil_rating_value and
+nil_ovr_value, the OVR basis -- see CLAUDE.md "OVR is rated on a
+high-major-equivalent value").
 
 Usage:
     python import_historical.py --year 2012
@@ -93,7 +95,7 @@ RETIRED_CONF_CODES = {"P10": "P12"}   # Pac-10 -> Pac-12 (renamed 2011-12)
 
 METRIC_KEYS = ("sei", "ath", "ris", "dds", "cdi")
 NIL_KEYS = ("nil_valuation", "open_market_low", "open_market_high",
-            "projected_tier", "nil_rating_value")
+            "projected_tier", "nil_rating_value", "nil_ovr_value")
 
 
 def prep(df):
@@ -157,8 +159,10 @@ def apply_nil(df, stored_metrics=None):
     # so low-minutes players can't distort anyone's score. The five BTP
     # metrics fed in are NOT shrunk (historical metrics stay as they are).
     qualified = df["Min_per"] >= 20
+    # (price, low, high, tier, W, cap_share, rating_value, ovr_value) -- update
+    # here if compute_nil_valuation's return grows again.
     (df["_nil"], df["_mlow"], df["_mhigh"], df["_ptier"],
-     _w, _cap_share, df["_nil_rating"]) = compute_nil_valuation(nil_df, reference_mask=qualified)
+     _w, _cap_share, df["_nil_rating"], df["_nil_ovr"]) = compute_nil_valuation(nil_df, reference_mask=qualified)
     return df
 
 
@@ -170,6 +174,7 @@ def nil_fields(r):
         "open_market_high": round(num(r.get("_mhigh")) or 0),
         "projected_tier":   r.get("_ptier") or None,
         "nil_rating_value": round(num(r.get("_nil_rating")) or 0),
+        "nil_ovr_value":    round(num(r.get("_nil_ovr")) or 0),
     }
 
 
@@ -240,13 +245,13 @@ def fetch_stored_metrics(year):
 
 
 def require_nil_rating_column():
-    """Writing today's prices without their rating value would put every OVR
-    on the wrong scale (the frontend only switches a row to today's scale when
-    it carries nil_rating_value), so refuse instead of writing half the data."""
+    """Writing today's prices without their rating / OVR values would put every
+    OVR on the wrong scale (the frontend only switches a row to today's scale
+    when it carries nil_rating_value), so refuse instead of writing half the data."""
     try:
-        _client().table("historical_stats").select("nil_rating_value").limit(1).execute()
+        _client().table("historical_stats").select("nil_rating_value,nil_ovr_value").limit(1).execute()
     except Exception as e:
-        sys.exit(f"historical_stats.nil_rating_value missing ({e}). "
+        sys.exit(f"historical_stats.nil_rating_value / nil_ovr_value missing ({e}). "
                  f"Run supabase/historical.sql in the Supabase SQL Editor first.")
 
 
@@ -261,7 +266,7 @@ def print_nil_summary(rows):
           f"price ${top['nil_valuation']:,}, rating ${top['nil_rating_value']:,}")
     for r in priced[:5]:
         print(f"      {r['name']:<24} {str(r['conf']):<5} price ${r['nil_valuation']:>9,}  "
-              f"rating ${r['nil_rating_value']:>9,}  {r['projected_tier']}")
+              f"rating ${r['nil_rating_value']:>9,}  ovr ${r['nil_ovr_value']:>9,}  {r['projected_tier']}")
 
 
 def process_year(year, csv_path, dry_run, workers, nil_only=False):

@@ -732,13 +732,31 @@ NIL performance score (`player_stats.nil_perf_score`). LM's base ceiling
   never compress. Any new rating-like consumer of NIL dollars must go through
   `ratingDollars`, or it will silently drop mid-tier players by ~5–7 OVR.
 
+**OVR is rated on a high-major-equivalent value, not the tier's dollar
+ceiling (option B, 2026-12-15).** Rating OVR on `nil_rating_value` capped
+every tier below HM (MM could never pass ~87; Jake Hall, 27 PPG at New
+Mexico, sat at 81). Now `compute_nil_valuation` also returns `ovr_value` =
+what the same W and boosts are worth on the HM curve (HM ceiling and V) ×
+the tier's `ovr_level_factor` (HM 1.0 / HMM 0.85 / MM 0.70 / LM 0.55 in
+`nil_budget_tiers.json`), stored as `players.nil_ovr_value`
+(`supabase/add_nil_ovr_value.sql`, manual view step; pipeline probes
+table + view and skips it until both exist). `overallFor` reads it through
+`ovrScaleFor(p)` (falls back to `ratingScaleFor`). HM rows' OVR value equals
+their rating value, so HM OVRs are unchanged. **Only OVR uses it** —
+dollars, projected-tier labels and team-score market terms stay on
+price/rating. The level factor exists because W ranks everyone nationally:
+without it a Low Major star (W .85) would rate 97, level with the best HM
+player.
+
 **Time Machine is valued in today's market (2026-12-15, by request).** Past
 players show what they'd be worth now, not the legacy $3M-cap numbers.
 `import_historical.py` (historical_stats, 2009–2025) and
 `revalue_archive_nil.py` (men's `season_board_archive`, pre-2027 seasons)
 both run the live `compute_nil_valuation()` unchanged (tiers + ramp, with
-the same `Min_per >= 20` reference pool) and write the compressed price plus
-`nil_rating_value`. Decisions, all by request:
+the same `Min_per >= 20` reference pool) and write the compressed price,
+`nil_rating_value` and `nil_ovr_value` (OVR basis, see "OVR is rated on a
+high-major-equivalent value" above) — the same three numbers a live row
+carries. Decisions, all by request:
 - **Tier = the conference that season's CSV lists**, not the team's
   conference today. Retired codes map to today's code for the same league
   (`RETIRED_CONF_CODES` in `import_historical.py`: `P10`→`P12`; without it
@@ -754,10 +772,15 @@ the same `Min_per >= 20` reference pool) and write the compressed price plus
   `torvik_pid`) stays on its season's scale. So deploying the frontend
   before or after running the scripts is safe. The legacy table's OVR
   column sorts by rating (`_ovr`), not price.
-- Run order: `supabase/historical.sql` (adds `historical_stats.nil_rating_value`),
-  then `python import_historical.py --all --nil-only` and
-  `python revalue_archive_nil.py --season 2026 --write` (preview without
-  `--write` first). Both refuse to write if the rating column is missing.
+- Run order: `supabase/historical.sql` (adds `historical_stats.nil_rating_value`
+  and `nil_ovr_value`) and `supabase/add_nil_ovr_value.sql` (adds it to
+  `season_board_archive`), then `python import_historical.py --all --nil-only`
+  and `python revalue_archive_nil.py --season 2026 --write` (preview without
+  `--write` first). Both refuse to write if either column is missing.
+- They unpack `compute_nil_valuation`'s return through `apply_nil()` in
+  `import_historical.py`; when that function grows another value, update it
+  there (a stale 5-value unpack crashed the importer once the function
+  returned more).
 
 ---
 

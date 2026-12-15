@@ -4,7 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { BoardPage }   from "@/pages/BoardPage";
 import { supabase }    from "@/lib/supabase";
 import { letterGrade, gradeColor, money, overallRating, overallColor } from "@/lib/display";
-import { valueCeilingFor, ceilingForPlayer, ratingDollars } from "@/lib/nilBudget";
+import { valueCeilingFor, ceilingForPlayer, ovrScaleFor } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
 const FIRST_YEAR = 2009; // historical_stats coverage starts here — genuinely fixed, not a season-rollover value
@@ -39,6 +39,7 @@ function toModalPlayer(r) {
     marketHigh:     r.open_market_high,
     nilValuation:   r.nil_valuation,
     nilRatingValue: r.nil_rating_value ?? null,
+    nilOvrValue:    r.nil_ovr_value    ?? null, // OVR basis -- see ovrScaleFor in @/lib/nilBudget
     stats: {
       sei: r.sei, ath: r.ath, ris: r.ris, dds: r.dds, cdi: r.cdi,
       ppg: r.ppg, rpg: r.rpg, apg: r.apg, "3p_pct": r["3p_pct"],
@@ -50,12 +51,14 @@ function toModalPlayer(r) {
   };
 }
 
-// Table OVR: same basis as before (nil_valuation), but rated on the
-// uncompressed rating value and that row's own dollar scale -- see
-// ratingScaleFor / ceilingForPlayer in @/lib/nilBudget.
+// Table OVR: same basis as before (nil_valuation), but rated the way the
+// live board rates it -- on nil_ovr_value (falling back to the uncompressed
+// rating value) and that row's own dollar scale. See ovrScaleFor /
+// ceilingForPlayer in @/lib/nilBudget.
 function historicalOvr(r, year) {
-  const p = { source: "archive", nilValuation: r.nil_valuation, nilRatingValue: r.nil_rating_value ?? null };
-  return overallRating(ratingDollars(p, r.nil_valuation), ceilingForPlayer(p, valueCeilingFor({ season: year })));
+  const p = { source: "archive", nilValuation: r.nil_valuation,
+              nilRatingValue: r.nil_rating_value ?? null, nilOvrValue: r.nil_ovr_value ?? null };
+  return overallRating((Number(r.nil_valuation) || 0) * ovrScaleFor(p), ceilingForPlayer(p, valueCeilingFor({ season: year })));
 }
 
 // Time Machine shows two eras of data, back to back in the same year dropdown:
@@ -177,8 +180,8 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
   const [rows,    setRows]    = useState([]);
   const [loading, setLoading] = useState(true);
   const [search,  setSearch]  = useState("");
-  // OVR sorts by the rating, not the price: the premium ramp compresses
-  // prices unevenly across tiers, so price order isn't rating order.
+  // OVR sorts by OVR, not the price: the premium ramp and the OVR level
+  // factor move prices and OVR differently by tier.
   const [sortKey, setSortKey] = useState("_ovr");
   const [sortDir, setSortDir] = useState("desc");
   const [modal,   setModal]   = useState(null);

@@ -59,6 +59,7 @@ function mapArchiveRow(row) {
     marketHigh:         row.open_market_high ?? 0,
     nilValuation:       row.nil_valuation    ?? 0,
     nilRatingValue:     row.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
+    nilOvrValue:        row.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
     archetype:          row.archetype  ?? null,
     archetypes:         row.archetypes ?? null,
     player_status:      row.player_status      ?? null,

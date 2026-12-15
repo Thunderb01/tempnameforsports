@@ -43,6 +43,7 @@ create table if not exists public.historical_stats (
   open_market_high numeric,
   projected_tier   text,
   nil_rating_value numeric,
+  nil_ovr_value    numeric,   -- OVR basis: HM-equivalent value x tier ovr_level_factor
 
   -- Raw Torvik advanced columns surfaced in the modal's Advanced view
   torvik_usg     numeric,
@@ -70,6 +71,7 @@ alter table public.historical_stats add column if not exists open_market_high nu
 -- $6M scale, rows without it stay on the legacy $3M scale (ceilingForPlayer in
 -- src/lib/nilBudget.js). Run before `python import_historical.py --all --nil-only`.
 alter table public.historical_stats add column if not exists nil_rating_value numeric;
+alter table public.historical_stats add column if not exists nil_ovr_value    numeric;
 
 create index if not exists historical_stats_year_team_idx on public.historical_stats (year, team);
 create index if not exists historical_stats_year_name_idx on public.historical_stats (year, name);

@@ -16,8 +16,8 @@ historical_stats (2009-2025):
   - Tier: the conference that season's CSV lists for the player.
   - Writes, per matched archive row: nil_valuation, open_market_low/high
     (compressed price), nil_rating_value (uncompressed rating value, which
-    the frontend uses for OVR and also as the signal that the row is on
-    today's scale) and projected_tier. Nothing else.
+    the frontend uses as the signal that the row is on today's scale),
+    nil_ovr_value (the OVR basis) and projected_tier. Nothing else.
 
 Rows with no torvik_pid, or a pid the CSV doesn't have, are left exactly as
 they are: without nil_rating_value the frontend keeps rating them on the
@@ -31,8 +31,9 @@ Men's only (torvik_metrics_w.py has no budget tiers).
     python revalue_archive_nil.py --season 2026 --write
 
 Needs SUPABASE_URL and SUPABASE_SERVICE_KEY (env, or .env.local if
-python-dotenv is installed), and supabase/add_nil_rating_value.sql run
-(it adds season_board_archive.nil_rating_value).
+python-dotenv is installed), and supabase/add_nil_rating_value.sql +
+supabase/add_nil_ovr_value.sql run (they add season_board_archive's
+nil_rating_value and nil_ovr_value).
 """
 
 import argparse
@@ -119,9 +120,10 @@ def main():
     from supabase import create_client
     db = create_client(url, key)
     try:
-        db.table(TABLE).select("nil_rating_value").limit(1).execute()
+        db.table(TABLE).select("nil_rating_value,nil_ovr_value").limit(1).execute()
     except Exception as e:
-        sys.exit(f"{TABLE}.nil_rating_value missing ({e}); run supabase/add_nil_rating_value.sql first.")
+        sys.exit(f"{TABLE}.nil_rating_value / nil_ovr_value missing ({e}); run "
+                 f"supabase/add_nil_rating_value.sql and supabase/add_nil_ovr_value.sql first.")
 
     archive = fetch_archive(db, args.season)
     print(f"{len(archive)} {TABLE} rows for {args.season}")
@@ -134,9 +136,10 @@ def main():
     out = args.out or f"archive_nil_preview_{args.season}.csv"
     with open(out, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["name", "team", "old_value", "new_price", "rating_value", "projected_tier"])
+        w.writerow(["name", "team", "old_value", "new_price", "rating_value", "ovr_value", "projected_tier"])
         for p in sorted(patches, key=lambda p: -p["nil_rating_value"]):
-            w.writerow([p["name"], p["team"], round(p["old"]), p["nil_valuation"], p["nil_rating_value"], p["projected_tier"]])
+            w.writerow([p["name"], p["team"], round(p["old"]), p["nil_valuation"], p["nil_rating_value"],
+                        p["nil_ovr_value"], p["projected_tier"]])
     print(f"→ preview written to {out}")
     for p in sorted(patches, key=lambda p: -p["nil_rating_value"])[:5]:
         print(f"   {str(p['name']):<24} old ${p['old']:>11,.0f}  price ${p['nil_valuation']:>9,}  "
