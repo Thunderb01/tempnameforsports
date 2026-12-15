@@ -28,14 +28,32 @@ function shortTeamLabel(team) {
   return team.replace(/\bState\b/g, "St.");
 }
 
-// label → getter(player)
+// The five BTP metrics, in display order. `short` is the compact label used
+// on table headers and the card-view metric line.
+const METRICS = [
+  { key: "sei", label: "Scoring Efficiency", short: "SEI"  },
+  { key: "ath", label: "Athleticism",        short: "ATH"  },
+  { key: "ris", label: "Rim Impact",         short: "RIM"  },
+  { key: "dds", label: "Defending",          short: "DEF"  },
+  { key: "cdi", label: "Playmaking",         short: "PLAY" },
+];
+const metricNum = v => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+
+// label → getter(player). `text: true` columns sort A→Z on first click;
+// everything else sorts high→low first. `sortValue` (optional) returns the
+// raw number to sort by when the displayed value is formatted.
 const COLS = [
-  { label: "Player",    get: p => p.name },
-  { label: "Team",      get: p => p.team },
-  { label: "Pos",       get: p => legacyBucketFor(p) },
-  { label: "Yr",        get: p => normalizeYear(p.year) || "—" },
+  { label: "Player",    get: p => p.name, text: true },
+  { label: "Team",      get: p => p.team, text: true },
+  { label: "Pos",       get: p => legacyBucketFor(p), text: true },
+  { label: "Yr",        get: p => normalizeYear(p.year) || "—", text: true },
   { label: "Ht",        get: p => p.height   || "—" },
-  { label: "Hometown",  get: p => p.hometown || "—" },
+  { label: "Hometown",  get: p => p.hometown || "—", text: true },
+  ...METRICS.map(m => ({
+    label: m.short, title: m.label, metric: m.key,
+    get: p => { const v = metricNum(p.stats?.[m.key]); return v == null ? "—" : Math.round(v); },
+    sortValue: p => metricNum(p.stats?.[m.key]),
+  })),
   { label: "PPG",       get: p => p.stats?.ppg    ?? "—" },
   { label: "RPG",       get: p => p.stats?.rpg    ?? "—" },
   { label: "APG",       get: p => p.stats?.apg    ?? "—" },
@@ -44,7 +62,7 @@ const COLS = [
   { label: "OVR",       get: (p, ceiling) => overallFor(p, ceiling) ?? "—" },
   { label: "Mkt Low",   get: p => nilValue(p.marketLow),  nilOnly: true },
   { label: "Mkt High",  get: p => nilValue(p.marketHigh), nilOnly: true },
-  { label: "To Team",   get: p => p._toTeam || "—" },
+  { label: "To Team",   get: p => p._toTeam || "—", text: true },
 ];
 
 // A row from season_board_archive/w_season_board_archive, mapped into the
@@ -470,21 +488,26 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     if (!sortKey) return filtered;
     const col = COLS.find(c => c.label === sortKey);
     if (!col) return filtered;
-    return [...filtered].sort((a, b) => {
-      const av = col.get(a, valueCeiling);
-      const bv = col.get(b, valueCeiling);
-      let cmp;
-      if (sortKey === "Ht") {
-        cmp = heightToInches(av) - heightToInches(bv);
-      } else {
-        const an = parseFloat(String(av).replace(/[%,$,—]/g, ""));
-        const bn = parseFloat(String(bv).replace(/[%,$,—]/g, ""));
-        cmp = !isNaN(an) && !isNaN(bn)
-          ? an - bn
-          : String(av).localeCompare(String(bv));
-      }
+    // Players with no value for the sort column always go to the bottom,
+    // whichever direction — otherwise "—" rows sort to the top of high→low.
+    const keyOf = p => {
+      if (col.sortValue) return col.sortValue(p);
+      const v = col.get(p, valueCeiling);
+      if (v == null || v === "—" || v === "") return null;
+      if (sortKey === "Ht") { const n = heightToInches(v); return n || null; }
+      if (col.text) return String(v);
+      const n = parseFloat(String(v).replace(/[%,$—]/g, ""));
+      return Number.isNaN(n) ? String(v) : n;
+    };
+    const keyed = filtered.map(p => [keyOf(p), p]);
+    keyed.sort(([av], [bv]) => {
+      if (av == null || bv == null) return av == null ? (bv == null ? 0 : 1) : -1;
+      const cmp = typeof av === "number" && typeof bv === "number"
+        ? av - bv
+        : String(av).localeCompare(String(bv));
       return sortDir === "asc" ? cmp : -cmp;
     });
+    return keyed.map(([, p]) => p);
   }, [filtered, sortKey, sortDir, valueCeiling]);
 
   // ── Roster state helpers (delegated to shared useRosterBoard hook) ──────────
@@ -506,9 +529,15 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   }
 
   // ── Sort handler ─────────────────────────────────────────────────────────────
+  // Clicking a new column starts high→low for numbers (best first) and A→Z
+  // for text; clicking the same column again flips direction.
   function handleSort(label) {
-    setSortDir(prev => sortKey === label && prev === "asc" ? "desc" : "asc");
-    setSortKey(label);
+    if (sortKey === label) {
+      setSortDir(d => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(label);
+      setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
+    }
   }
 
   // Applies the nl-search edge function's parsed output onto the existing
@@ -771,9 +800,37 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
             </div>
           )}
 
-          <div style={{ fontSize: 12, opacity: .45, marginBottom: 10 }}>
-            {loading ? "Loading…" : `${sorted.length} of ${players.length} players`}
-            {viewMode === "table" && !loading && " · click header to sort"}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+            <div style={{ fontSize: 12, opacity: .45 }}>
+              {loading ? "Loading…" : `${sorted.length} of ${players.length} players`}
+              {viewMode === "table" && !loading && " · click a header to sort"}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", opacity: .5, whiteSpace: "nowrap" }}>Sort by</span>
+              <select className="input" style={{ fontSize: 13, padding: "4px 8px" }}
+                value={sortKey || ""}
+                onChange={e => {
+                  const label = e.target.value;
+                  setSortKey(label);
+                  setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
+                }}>
+                <optgroup label="Metrics">
+                  {cols.filter(c => c.metric).map(c => <option key={c.label} value={c.label}>{c.title}</option>)}
+                </optgroup>
+                <optgroup label="Other">
+                  {cols.filter(c => !c.metric).map(c => <option key={c.label} value={c.label}>{c.label}</option>)}
+                  {/* Default sort (Mkt High) stays selectable even while NIL columns are hidden */}
+                  {sortKey && !cols.some(c => c.label === sortKey) && <option value={sortKey}>{sortKey}</option>}
+                </optgroup>
+              </select>
+              <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: "4px 10px" }}
+                title="Flip sort direction"
+                onClick={() => setSortDir(d => (d === "asc" ? "desc" : "asc"))}>
+                {COLS.find(c => c.label === sortKey)?.text
+                  ? (sortDir === "asc" ? "A → Z" : "Z → A")
+                  : (sortDir === "desc" ? "High → Low" : "Low → High")}
+              </button>
+            </div>
           </div>
 
         </div>
@@ -837,6 +894,23 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           ].filter(Boolean).join("  ·  ");
                           return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
                         })()}
+                        {(() => {
+                          // BTP metrics line — the one currently sorted on is highlighted.
+                          const vals = METRICS.map(m => ({ ...m, v: metricNum(p.stats?.[m.key]) })).filter(m => m.v != null);
+                          if (!vals.length) return null;
+                          const sortedMetric = COLS.find(c => c.label === sortKey)?.metric;
+                          return (
+                            <div className="row-sub" style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
+                              {vals.map(m => (
+                                <span key={m.key} title={m.label} style={m.key === sortedMetric
+                                  ? { fontWeight: 700, color: "#5b9cf6" }
+                                  : { opacity: .6 }}>
+                                  {m.short} {Math.round(m.v)}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                         {!isWomens && (archetypesById[p.id] || []).length > 0 && (
                           <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 6 }}>
                             {archetypesById[p.id].map(name => {
@@ -892,7 +966,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                     <tr>
                       {!archiveMode && <th style={thStyle}>Action</th>}
                       {cols.map(col => (
-                        <th key={col.label} style={{ ...thStyle, cursor: "pointer", userSelect: "none" }}
+                        <th key={col.label} title={col.title} style={{ ...thStyle, cursor: "pointer", userSelect: "none" }}
                           onClick={() => handleSort(col.label)}>
                           {col.label}{" "}
                           <span style={{ opacity: sortKey === col.label ? 1 : 0.25 }}>
