@@ -16,6 +16,7 @@ that fails the build if a callsite skips the helper.
 |---|---|---|
 | Team → conference        | `getTeamConference(team)` from `@/lib/teamLookup`     | `data/team_conferences.csv` (single source of truth, imported via Vite `?raw`) |
 | Team name canonicalization | `getCanonicalTeamName(team)` from `@/lib/teamLookup` | Same CSV + `EXPLICIT_ALIASES` map in `teamLookup.js`                       |
+| Conference → NIL budget tier | `teamBudgetForConference(getTeamConference(team))` / `valueForTeamBudget(player, budget)` from `@/lib/nilBudget` | `data/nil_budget_tiers.json` (shared with `torvik_metrics.py`, imported via JSON import attributes) |
 | Player name matching (Python pipeline) | `norm_name(name)` / `match_player(...)` from `match_utils` | `FIRST_NAME_ALIASES` dict + fuzzy fallback (rapidfuzz, else `difflib`) in `match_utils.py` |
 
 Why this matters: `vw_players.current_team` carries strings like
@@ -49,6 +50,99 @@ rewriting the upsert as select-then-insert-or-update.
 3. Add a rule to `scripts/check-lookups.mjs` so the build catches anyone
    bypassing the helper later.
 4. Update this table.
+
+**`torvik_metrics.py`/`torvik_metrics_w.py` now match players by
+`torvik_pid` ONLY — no name/team fallback, by explicit decision
+(2026-11-13).** Two different real people can share a name:
+`match_player()`'s old "exact name, any team, only if unique by name"
+fallback step had no `torvik_pid` context at all, and merged Trent Perry
+(UCLA, Torvik pid 126582, Jr) and Trent Perry (Kansas, pid 145270, Fr) —
+two different real freshman/transfer-portal prospects, confirmed directly
+in `data/torvik_2027.csv` — into one `players` row. A narrower guard
+(reject a name-match only when it conflicts with a different *known*
+pid) was tried first and worked, but the call was made to go further and
+remove name-matching from this path entirely: `pid_lookup` (torvik_pid →
+player_id) is now the only way a CSV row resolves to an existing player.
+`build_lookup`/`match_player` (`match_utils.py`) are both still imported
+and used elsewhere (`import_portal.py`) — only these two files' own match
+site changed; `match_utils.py` itself wasn't touched, since its other
+caller has no pid to give it anyway.
+
+**Known, accepted consequence: any existing `players`/`w_players` row with
+no `torvik_pid` on file is no longer findable at all, and the next
+pipeline run creates a brand-new duplicate for that player instead of
+updating their real row.** Neither `scraper_to_supabase.py` nor
+`import_portal.py` ever sets `torvik_pid` on creation, so this isn't
+theoretical — it's every player who was ever added through either of
+those paths and hasn't since been through a *successful* Torvik-CSV
+match (which used to backfill `torvik_pid` onto their row regardless of
+whether the match came from `pid_lookup` or the name fallback; that
+backfill path is gone along with the fallback that fed it). Confirmed by
+test: seeding a legacy no-pid row for a genuinely unique name and running
+the real CSV created a second, duplicate row instead of updating the
+first. No backfill pass was run before this shipped — current on-board
+players are likely covered already from recent pipeline runs (the
+backfill-while-name-matching era), but anyone who isn't will duplicate on
+their next match. If that turns out to matter in practice, the fix is a
+one-time repair pass (name-match once, write `torvik_pid` only, touch
+nothing else) run before trusting pid-only matching for that player going
+forward — not attempted here, by request.
+
+**The pid-only policy extends past the two pipeline files — any script that
+merges or deletes a `players`/`w_players` row must identify that row by
+`torvik_pid`, never by name, full stop (2026-11-24).** Auditing every
+script that still touched `match_utils`/name+team matching after the
+pid-only switch above turned up `merge_duplicate_players.py`: it paired up
+a `source=portal` row and a `source=program` row purely by normalised
+`(name, team)` and then *permanently deleted* one of them. Unlike the
+read/match-only cases elsewhere, this one actually destroys data on a
+name collision — the same failure class as the Trent Perry merge, but
+irreversible. Removed entirely, by request — there's no pid-based version
+of this specific merge that could exist, since neither a portal row
+(`import_portal.py`) nor a program row (`scraper_to_supabase.py`) is ever
+given a `torvik_pid` in the first place, so "match these two by pid" isn't
+an option for that particular pairing.
+
+**`merge_transfer_duplicates.py` is the one merge script that's actually
+safe, and is the template for any future one.** It groups `players`/
+`w_players` purely by `torvik_pid` and only ever merges rows *within* a
+group that already shares one — never across different pids, never by
+name. (Its docstring explains the canonical-row-selection and
+player_stats-repointing logic in detail; not duplicated here.) When
+rebuilding duplicate-cleanup tooling, extend this one or copy its
+grouping logic — don't resurrect a name+team pairing step.
+
+**Still name-matching, by necessity, not touched by the pass above:**
+`import_portal.py`/`mark_portal_players.py` (portal-announcement text has
+no `torvik_pid` to key off at all — an unavoidable limitation, not an
+oversight) and the cosmetic-field-only scripts (`torvik_update_players.py`,
+`espn_id_lookup.py`, `link_finder.py` — worst case is a wrong height/
+hometown/headshot, not a merged or deleted identity). Correction to the
+"lower stakes" characterization this entry originally had for
+`import_portal.py`: it's the one real exception — see below, it doesn't
+merge/delete a row, but it does *overwrite* one (`player_status`,
+`transfer_status`, `transfer_to_team`, `on_board`), which is exactly as
+bad as a merge when the match is wrong.
+
+**`match_player()`'s own "last_name" fallback step confirmed, in
+production, that it merged two different real people — siblings on the
+same roster (2026-12-02).** `import_portal.py` is the only remaining
+caller of `match_player()` (everything else above either stopped calling
+it or never did). That function had a 5th matching step: "last token of
+the normalised name matches exactly, same team, only if unique" — meant
+to handle a suffix like "Jr." that the exact/fuzzy steps already strip,
+but it only ever compared the LAST token, never the first name at all. So
+when a portal entry came in for one brother (e.g. "Elijah Johnson") and
+only the OTHER brother ("... Johnson", same team, same real surname, a
+genuinely different person) already had a `players` row, this step saw
+exactly one "Johnson" on that team and called it a match — silently
+writing Elijah's transfer status/destination onto his brother's row.
+Removed the step entirely, not narrowed — unlike step 3 (fuzzy, which
+compares the FULL name, so two different first names score low and don't
+collide), there's no safe version of "match by surname alone." Verified:
+`python match_utils.py`'s self-test now includes exactly this case
+(two different people, same surname + team) and confirms it returns no
+match, where it previously would have.
 
 ---
 
@@ -283,6 +377,45 @@ misalign (pandas aligns boolean Series by label, not position) the moment
 `df`'s index changed under it. If you ever see a `reference_mask` or
 similar boolean Series produce nonsensical results after a `merge()`,
 check this first.
+
+### Metric letter grades are percentile-within-position, not raw-score cutoffs
+
+Added 2026-12-07. A direct consequence of the shrinkage above:
+`weight = mp / (mp + 0.25*max_mp)` is at most 0.8 (the season's minutes
+leader), so a displayed metric can never exceed `50 + 0.8*50 = 90`. The old
+`letterGrade(val)` scale (A+ ≥ 95, A ≥ 90) made A+ impossible and A nearly
+so. Changing the shrinkage would revalue every metric, so the grades were
+fixed on the display side instead:
+
+- `src/lib/metricGrades.js` (pure, tested by `scripts/test-metric-grades.mjs`
+  in `npm run build`) ranks a displayed score within its **Guard/Wing/
+  Forward/Big peer group** (`legacyBucketFor()`) using a mid-rank percentile,
+  then grades that percentile on the **same** `letterGrade()` scale (A+ = top
+  5%, …, F below the 20th). A pool smaller than `MIN_PEER_POOL` (25) falls
+  back to grading the raw score.
+- **The number shown is still the raw metric**, and so is the bar length.
+  Only the letter (and its color) is percentile-based, so a 78 can show A+.
+- `src/hooks/useMetricGrades.js` loads populations for `PlayerModal`, cached
+  once per page load: a past season ranks against that season's
+  `player_stats`/`w_player_stats` rows, "Overall" ranks against other
+  `*_overall` blends on the view, and inline-only stats (`calendar_year`
+  null) rank against the current view. `PlayerComparison` builds its index
+  straight from `allPlayers`.
+- **`letterGrade()` itself is unchanged and still correct for inputs that are
+  already uniform percentiles**: AppPage/womens AppPage team grades (from rank)
+  and the roster-aggregated `SkillProfile` (no `gradeFor` prop) keep using it
+  directly. Any new UI that letter-grades a BTP metric for a *player* should
+  go through `metricGrade()`/`graderFor()`, not `letterGrade(val)`.
+- Not changed: raw-value cell *colors* in `PlayerFinder` (`gradeColorFromVal`)
+  and Time Machine's legacy `historical_stats` table (pre-2026, computed
+  before shrinkage existed, so already true percentiles).
+- **Scope is the live board only (narrowed 2026-12-09, by request).**
+  `percentileGradeSeason()` decides: the Time Machine (`PlayerModal`'s
+  `season` prop set) and any season before `FIRST_SHRUNK_SEASON` (2027) keep
+  the original raw `letterGrade()`. The first version also percentile-graded
+  those, and a pre-shrinkage 70 (a real 70th percentile) showed as an "A"
+  once ranked against a compressed pool. A raw 70 must never read as an A
+  outside the live board's shrunk seasons.
 
 ### Overall (multi-season) rating — a proven track record carries weight
 
@@ -537,6 +670,91 @@ runs — spec note: "a large number means the range needs widening." The
 spec's "ignore rim for Bigs" Shot Creation variant is explicitly a *test*
 variant, not implemented as default behavior.
 
+### NIL budget tiers — the cap is a share of a TEAM budget, not a flat per-player number
+
+`data/nil_budget_tiers.json` is the single source of truth, read by
+`torvik_metrics.py` (valuation) and `src/lib/nilBudget.js` (frontend). Four
+tiers by conference: HM $20M (ACC/B10/B12/SEC/BE), HMM $12M (A10/MWC/WCC/
+Amer/P12), MM $8M (MVC/CUSA/SB/MAC/CAA/Horz/WAC/BW/Ivy/SC — a proposed split),
+LM $4.5M (everything else). No player is valued above `max_player_share`
+(30%) of their tier's budget — this replaced the old flat `$3M × V` cap.
+The curve is otherwise unchanged (`ceiling × W³ × blend`, V = the tier's
+`competition_factor`), so high-major dollar values exactly doubled.
+
+`players.nil_cap_share` (`supabase/add_nil_cap_share.sql`) = nil_valuation /
+tier budget. It's budget-independent: the roster builder prices a player for
+*your* team as `share × settings.nilTotal` (default offers, returning-player
+NIL), and new roster builds default `nilTotal` to the team's tier budget.
+The pipeline probes for the column and skips it if the migration hasn't run.
+
+**Dollar-scale consumers:** OVR (`overallRating`/`overallFor`),
+`projectedTier`, PortalRankings `grade()` and the Board's NIL filter ranges
+were calibrated to the legacy $3M cap; they now take a `ceiling` and rescale
+(`valueCeilingFor({ sport, season })`). Women's (`torvik_metrics_w.py` is
+still on the old formula) and men's archived seasons < 2027 stay on the legacy
+scale. **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
+with no `nil_cap_share` hasn't been re-valued since the revamp, so it's still
+legacy-scale and is rated against $3M. This PR merged 2026-12-08, after the
+last pipeline run, so every live row was legacy while the UI divided by $6M,
+and the board's top OVR fell from ~97 to 86. Fixed 2026-12-09; OVR switches to
+the $6M scale per row once the pipeline writes `nil_cap_share`. Open gap:
+PortalRankings `grade()` and the roster-score `market` normalization still
+assume revamp-scale values (their rows don't carry `nil_cap_share`), so they
+read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRosterBoard`'s `MARKET_SCORE_SCALE`,
+`AppPage`'s `btpPlayerScoreDisplay`) normalize back to the legacy scale so
+market's weight against the BTP metrics didn't double. Team-needs/fit
+adjustment is deliberately not built yet.
+
+---
+
+### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live
+
+A rule-based replacement for the old admin-editable `archetype_defs` min/max
+ranges. **Not live until (1) the old archetypes are cleared
+(`supabase/clear_mens_archetypes.sql`) and (2) the PBP assisted-share data
+is in Supabase for the season** — until then run `assign_archetypes.py`
+without `--write` to see what it would assign.
+
+- `archetypes.py` — pure engine, no Supabase/pandas: star counts → ordered
+  first-match-wins rules per group (Guard / Wing / Big; **Forward uses the
+  Big rules**) → Elite modifier. Missing input = unknown, never 0: a rule
+  reading it is "not met" (the Excel prototype coerced blanks to 0 — same
+  convention as `playerTags.js`). Every cutoff is a param; keys are
+  generated from the rule tables (`guard.lead_creator.usg_gt`, …) so
+  `DEFAULT_PARAMS` is the single source of defaults and the
+  `archetype_params`/`w_archetype_params` tables only hold *overrides*
+  (unknown keys raise). Don't hard-code a cutoff anywhere else.
+- `assign_archetypes.py` — runner. `INPUT_SOURCES` is the one place that
+  says where each spec input lives; change it there when a location is
+  confirmed. Composites + usg/ast_to/3P% come from the season's
+  `player_stats` row; 3PA/G, BLK/40, rim share and at-rim FG% are derived
+  from the Torvik CSV (via `read_trank_csv`, joined on `torvik_pid`). Bucket
+  comes from the CSV role → `normalise_pos`, else `players.positions` →
+  `_bucket_from_positions` — **with no "Wing" default**: the spec gives an
+  unknown position no archetype. Results go on `player_stats` per season
+  (`archetype`, `archetype_base`, `archetype_elite`, … from
+  `supabase/archetypes_v2.sql`); `--sync-board` also copies to
+  `players.archetype` and **refuses while `archetype_defs` has rows**, since
+  Admin → Archetypes → Recompute would overwrite it from the old defs.
+  Coach-fit grouping (spec section 10) must group on `archetype_base`, not
+  the Elite-prefixed `archetype`.
+- **Shot Difficulty is now rate × volume** (spec section 4): the existing
+  rate times bucket-weighted unassisted makes per game, ranked within
+  position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
+  rate-only. Changing this shifts every stored `shot_difficulty` on the
+  next pipeline run.
+- **Open: dunks are probably double-counted in the rim bucket.** Checked
+  2026-12-02 against `data/trank_data_2026.csv`: rim + mid attempts == 2PA
+  for 98.6% of players with 5+ dunk attempts, and dunks ≤ rim for 100% — the
+  CSV's `rimmade`/`rimmade+rimmiss` already include dunks. The PBP JSON's rim
+  counts match the CSV's (median ratio 1.04), and adding PBP dunks overshoots
+  by ~22%. That contradicts the "dunk/rim counts don't overlap" note in the
+  Shot Difficulty section above. `assign_archetypes.derive_csv_stats` uses rim
+  as-is; `_shot_bucket_attempts` and `import_pbp_shot_assists.py` still add
+  dunks on top — awaiting confirmation before changing production metrics.
+- Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
+  worked example). Python-only, so it is not part of `npm run build`.
+
 ---
 
 ## Men's vs women's basketball — the fork model
@@ -640,6 +858,27 @@ cause, same fix). All of these now guard every `sb_*` access and fall back to
 the Torvik-only equivalent, matching the pattern `compute_dds()` already used
 correctly. Any new formula reading an `sb_*` column must guard it the same
 way — the Supabase merge is best-effort, never guaranteed to populate it.
+
+**This created a new duplicate-row bug on the roster builder's "View Roster"
+tab, confirmed in production 2026-11-13.** Once `torvik_metrics.py`/
+`torvik_metrics_w.py` auto-create a freshman's real `players`/`w_players`
+row (the fix above), that player shows up in `board.returningPlayers` with
+real stats — but `team_freshmen`/`w_team_freshmen` (the admin-curated
+pre-season placeholder table) never gets cleaned up once the real pipeline
+catches up to a given freshman, so `AppPage.jsx`'s `rosterPlayers` memo
+rendered the *same player twice*: once correctly under "Returning" (or
+whatever retention status) with real PPG/RPG/APG/NIL, and again as a
+blank, read-only "Official FR" row (`—` stats, `$0` NIL) from the stale
+`team_freshmen` entry. Fixed by excluding any `teamFreshmen` entry whose
+name already appears in `board.returningPlayers` before building
+`officialFresh` — matched by name alone (lowercased, trimmed), not name+team,
+since both lists are already scoped to the one team being viewed. Same fix
+in both `src/pages/AppPage.jsx` and `src/pages/womens/AppPage.jsx` (this is
+a genuinely forked page per the fork-model table above, so the dedup logic
+had to be ported, not shared). `team_freshmen`/`w_team_freshmen` rows
+themselves are left untouched — an admin still owns clearing those out
+manually if they want the placeholder gone entirely; this just stops it
+from rendering a second time once a real row exists.
 
 ---
 

@@ -1,0 +1,156 @@
+"""
+test_archetypes.py — tests for archetypes.py and the Shot Difficulty rate x volume
+==================================================================================
+Plain asserts, no pytest needed:
+
+    python test_archetypes.py
+
+Covers the Player Archetype Definitions (Draft v1) rules that are easy to get
+subtly wrong: first-match ordering, missing-input-is-unknown (never 0), the
+star counts, Forward -> Big rules, the Elite modifier's exclusions, parameter
+overrides, and the spec's Shot Difficulty worked example (section 4).
+"""
+
+import math
+
+import archetypes as A
+
+PASSED = 0
+
+
+def check(cond, msg):
+    global PASSED
+    assert cond, msg
+    PASSED += 1
+
+
+def label(bucket, **inputs):
+    r = A.classify(inputs, bucket)
+    return r["label"] if r else None
+
+
+# ── Position groups ───────────────────────────────────────────────────────────
+check(A.classify({}, "Forward")["group"] == "big", "Forward uses the Big rules")
+check(A.classify({}, "PG") is None, "non Guard/Wing/Forward/Big position gets no archetype")
+check(A.classify({}, None) is None, "missing position gets no archetype")
+check(label("Guard") == "Role Guard", "nothing known -> Role label")
+check(label("Wing") == "Role Wing", "nothing known -> Role label (wing)")
+check(label("Big") == "Role Big", "nothing known -> Role label (big)")
+
+# ── Star counts ───────────────────────────────────────────────────────────────
+check(A.star_counts({"sei": 95, "ath": 96, "ris": 94, "dds": 90, "cdi": None}) == (2, 4),
+      "count95/count90 over the five composites, missing doesn't count")
+check(A.star_counts({"shot_difficulty": 99}) == (0, 0), "Shot Difficulty excluded from star counts")
+
+# ── Guard ordering ────────────────────────────────────────────────────────────
+star = dict(sei=96, ath=96, ris=96, dds=80, cdi=96, usg=25)
+check(label("Guard", **star) == "Superstar Lead Guard", "superstar lead guard")
+check(label("Guard", **{**star, "cdi": 80, "dds": 96}) == "Superstar Two-Way Guard", "two-way")
+check(label("Guard", **{**star, "usg": 19}) != "Superstar Lead Guard", "usg gate on superstar")
+check(label("Guard", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Guard", "all-around")
+check(label("Guard", usg=23, cdi=75, shot_difficulty=60) == "Lead Creator", "lead creator")
+check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lead creator usg is strictly > 22")
+# Scoring Guard's either/or
+check(label("Guard", usg=23, sei=65) == "Scoring Guard", "scoring guard via SEI")
+check(label("Guard", usg=23, shot_difficulty=70) == "Scoring Guard", "scoring guard via Shot Difficulty")
+check(label("Guard", usg=23, sei=64, shot_difficulty=69) == "Role Guard", "scoring guard needs one of the two")
+check(label("Guard", usg=23, sei=70, shot_difficulty=None) == "Scoring Guard", "missing alt branch doesn't block the other")
+check(label("Guard", ris=70, rim_share=0.30) == "Rim-Pressure Guard", "rim pressure")
+check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=20) == "3&D Guard", "3&D guard")
+check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=None) == "Role Guard",
+      "3&D guard needs a KNOWN usg <= 20 (missing is unknown, not 0)")
+check(label("Guard", cdi=65, ast_to=1.5, usg=18) == "Table Setter", "table setter")
+
+# ── Wing ──────────────────────────────────────────────────────────────────────
+check(label("Wing", sei=96, ath=96, ris=96, dds=96, cdi=10, usg=20) == "Superstar Wing", "superstar wing")
+check(label("Wing", usg=23, shot_difficulty=70) == "Shot-Creating Wing", "shot creating wing")
+check(label("Wing", three_pct=0.36, tpa_pg=3, dds=65, usg=30) == "3&D Wing", "3&D wing has no usg cap")
+check(label("Wing", ath=75, ris=65, rim_share=0.35) == "Athletic Slasher", "slasher")
+check(label("Wing", cdi=60, usg=22, sei=50) == "Connector", "connector")
+
+# ── Big ordering (spec section 12: Inside-Out above Stretch and Interior) ─────
+check(label("Big", usg=23, ris=75, tpa_pg=2.5, three_pct=0.34) == "Inside-Out Scoring Big", "inside-out")
+check(label("Big", usg=18, ris=75, tpa_pg=2.5, three_pct=0.34) == "Stretch Big", "stretch without usage")
+check(label("Big", usg=23, ris=75, tpa_pg=0.5) == "Interior Scorer", "interior scorer")
+check(label("Big", blk_40=1.6, dds=70, tpa_pg=0.9) == "Rim Protector", "rim protector")
+check(label("Big", blk_40=1.5, dds=70, tpa_pg=0.9) != "Rim Protector", "blk/40 strictly > 1.5")
+check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Role Big",
+      "rim protector's 3PA condition with missing 3PA is NOT met (spreadsheet treated blank as 0)")
+check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Rim Runner", "forward -> big rules")
+check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=20) == "Superstar Hub Big", "superstar hub")
+check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant Big", "dominant")
+
+# ── Elite ─────────────────────────────────────────────────────────────────────
+check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
+check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=94) == "Stretch Big", "elite needs both")
+r = A.classify(dict(usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95), "Big")
+check(r["base"] == "Stretch Big" and r["elite"], "base stays unprefixed for coach-fit grouping")
+check(label("Guard", ris=40, rim_share=0.1, sei=99, ath=99) == "Role Guard", "Role never gets Elite")
+check(all(not b.startswith(("Superstar", "All-Around", "Dominant", "Role")) for b in A.ELITE_COMPOSITES),
+      "no Superstar/All-Around/Dominant/Role in the Elite table")
+all_labels = {lab for rules in A.RULES.values() for _s, lab, _c in rules}
+check(set(A.ELITE_COMPOSITES) <= all_labels, "every Elite entry names a real base archetype")
+
+# ── Parameters ────────────────────────────────────────────────────────────────
+check(A.DEFAULT_PARAMS["guard.lead_creator.usg_gt"] == 22, "param key format")
+check(A.DEFAULT_PARAMS["guard.scoring_guard.sei_min_any1"] == 65, "either/or params get their own key")
+p = A.resolve_params({"big.stretch.three_pct_min": 0.30, "elite.threshold": 92})
+check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Role Big", "default 3P% cutoff")
+check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31), "Big", p)["base"] == "Stretch Big", "override applies")
+check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31, sei=93, ath=93), "Big", p)["elite"], "elite bar override")
+try:
+    A.resolve_params({"guard.typo.usg_gt": 1})
+    check(False, "unknown param key must raise")
+except KeyError:
+    check(True, "unknown param key raises")
+
+# ── Sanity-check warnings ─────────────────────────────────────────────────────
+res = [A.classify({}, "Guard") for _ in range(10)]
+check(any("Role Guard" in w for w in A.distribution_warnings(res)), "role share warning")
+
+# ── Runner: CSV-derived raw stats ─────────────────────────────────────────────
+import assign_archetypes as R
+
+d = R.derive_csv_stats({"GP": 10, "mp": 30, "blk": 1.5, "TPA": 40, "twoPA": 60, "TP_per": 0.35,
+                        "rimmade+rimmiss": 25, "dunksmiss+dunksmade": 5, "rimmade": 17, "dunksmade": 5,
+                        "usg": 21, "ast/tov": 1.2})
+check(d["tpa_pg"] == 4.0, "3PA/G from season total")
+check(abs(d["blk_40"] - 2.0) < 1e-9, "BLK/40 from per-game blk and mp")
+check(d["rim_share"] == 0.25, "rim share: CSV rim already includes dunks, not added twice")
+check(d["rim_fg_pct"] == 17 / 25, "at-rim FG%: dunks not added twice")
+check(R.derive_csv_stats({"GP": 0, "TPA": 4})["tpa_pg"] is None, "0 GP -> missing, not 0")
+g = R.gather_inputs({"torvik_3p_pct": None, "3p_pct": 36.0, "usg": None}, {"usg": 19})
+check(abs(g["three_pct"] - 0.36) < 1e-9 and g["usg"] == 19, "source fallback chain + scaling")
+
+# ── Shot Difficulty: spec section 4 worked example + volume ───────────────────
+try:
+    import pandas as pd
+    import torvik_metrics as TM
+except SystemExit:
+    pd = None
+    print("  (skipping Shot Difficulty checks: pandas/supabase not installed)")
+
+if pd is not None:
+    df = pd.DataFrame({
+        "pos_bucket": ["Guard", "Guard"],
+        "GP": [1, 1],
+        "TPA": [5, 5], "TPM": [2, 2],
+        "rimmade+rimmiss": [4, 4], "rimmade": [2, 2],
+        "dunksmiss+dunksmade": [0, 0], "dunksmade": [0, 0],
+        "midmade+midmiss": [1, 1], "midmade": [1, 1],
+        "assisted_pct_three": [0.8, 0.8], "assisted_pct_rim": [0.6, 0.6], "assisted_pct_mid": [0.0, 0.0],
+    })
+    df.loc[1, "GP"] = 2   # same diet, half the per-game creation
+    pct, modifier = TM.compute_shot_difficulty(df)
+    check(abs(df.at[0, "_shot_difficulty_raw"] - 0.5503) < 1e-3, "worked example rate = 0.55")
+    vol = 2 * 0.2 * 1.0 + 2 * 0.4 * 0.8 + 1 * 1.0 * 0.6
+    check(abs(df.at[0, "_shot_difficulty_volume"] - vol) < 1e-9, "volume = weighted unassisted makes/game")
+    check(abs(df.at[1, "_shot_difficulty_volume"] - vol / 2) < 1e-9, "volume is per game")
+    check(pct[0] > pct[1], "same rate, more volume -> higher Shot Difficulty")
+    check(modifier[0] == modifier[1], "Adjusted SEI modifier stays rate-only")
+
+    import torvik_metrics_w as TMW
+    pct_w, _ = TMW.compute_shot_difficulty(df.copy())
+    check(list(pct_w) == list(pct), "women's Shot Difficulty matches men's")
+
+print(f"test_archetypes.py: {PASSED} checks passed")

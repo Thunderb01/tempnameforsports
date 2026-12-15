@@ -1,5 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
 import { money, nilRange, letterGrade, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
+import { valueCeilingFor, ceilingForPlayer } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
@@ -119,7 +121,7 @@ function PlayerAutocomplete({ value, onChange, allPlayers, label, color }) {
 }
 
 // ── BtP Metrics side panel ────────────────────────────────────────────────────
-function MetricSidebar({ players, slotIds }) {
+function MetricSidebar({ players, slotIds, gradeIndex }) {
   // Same pentagon geometry as PlayerModal
   const cx = 100, cy = 98, r = 58;
   const n = 5;
@@ -205,7 +207,9 @@ function MetricSidebar({ players, slotIds }) {
                 const slotIdx = slotIds.findIndex(id => id === p.id);
                 const color = SLOT_COLORS[slotIdx >= 0 ? slotIdx : i];
                 const val = row.get(p);
-                const grade = letterGrade(val);
+                // Percentile within position group across the whole board, not
+                // the raw score (capped near 90 by minutes shrinkage).
+                const grade = gradeIndex ? graderFor(gradeIndex, p)(row.key, val) : letterGrade(val);
                 return (
                   <div key={p.id} style={{ color, fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                     {val != null ? `${Math.round(val)} ${grade}` : <span style={{ opacity: .25 }}>—</span>}
@@ -246,6 +250,10 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
       return next;
     });
   }, [initialIds.join(",")]);
+
+  // Letter-grade peer populations: every board player's current-season
+  // metrics, split by position group (see src/lib/metricGrades.js).
+  const gradeIndex = useMemo(() => buildGradeIndex(allPlayers, { valuesOf: p => p.stats }), [allPlayers]);
 
   const playerById = useMemo(() => {
     const m = {};
@@ -414,7 +422,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                 <tr>
                   <td style={labelStyle}>Overall</td>
                   {players.map((p, i) => {
-                    const ovr = p ? overallFor(p) : null;
+                    const ovr = p ? overallFor(p, valueCeilingFor({ sport })) : null;
                     return (
                       <td key={i} style={{ padding: "6px 8px", textAlign: "center", fontWeight: 800, color: overallColor(ovr) }}>
                         {ovr ?? <span style={{ opacity: .2 }}>—</span>}
@@ -426,7 +434,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                   <td style={labelStyle}>Tier</td>
                   {players.map((p, i) => {
                     if (!p) return <td key={i} style={{ textAlign: "center", opacity: .2 }}>—</td>;
-                    const lbl = projectedTier(p.nilValuation);
+                    const lbl = projectedTier(p.nilValuation, ceilingForPlayer(p, valueCeilingFor({ sport })));
                     const clr = tierColor(lbl);
                     return (
                       <td key={i} style={{ padding: "6px 8px", textAlign: "center" }}>
@@ -472,7 +480,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
           </div>
 
           {/* ── BtP Metrics sidebar ── */}
-          <MetricSidebar players={players} slotIds={visibleSlotIds} />
+          <MetricSidebar players={players} slotIds={visibleSlotIds} gradeIndex={gradeIndex} />
 
         </div>
       )}

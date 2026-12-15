@@ -1,0 +1,310 @@
+"""
+archetypes.py — Player Archetype engine (Player Archetype Definitions, Draft v1)
+================================================================================
+Pure, dependency-free implementation of the rule-based archetype system:
+star counts -> ordered first-match-wins base archetype per position group ->
+Elite modifier. No Supabase, no pandas: `assign_archetypes.py` is the runner
+that gathers inputs and writes results; this file only decides labels, so it
+can be unit-tested in isolation (`test_archetypes.py`).
+
+This is a DIFFERENT system from the admin-editable `archetype_defs` min/max
+ranges (`src/lib/archetypeMatch.js` / `backfill_archetypes.py`). Those can't
+express "count at 95 >= 3", "either A or B", or first-match ordering, which
+this spec needs. The two must not both write `players.archetype` -- see
+`assign_archetypes.py --sync-board`.
+
+Inputs (`classify(inputs, bucket)`), all keyed by the canonical names below.
+A missing input (None / NaN) is UNKNOWN, never zero (spec section 2): any
+condition reading it is "not met" and the player falls to the next rule.
+
+  Composites, 0-100 percentiles:
+    sei              Scoring Efficiency
+    ath              Athleticism
+    ris              Rim Impact
+    dds              Defense
+    cdi              Playmaking
+    shot_difficulty  Shot Difficulty (rate x volume, torvik_metrics.py)
+  Raw stats:
+    usg         USG%, whole number (22 = 22%)
+    three_pct   3P%, DECIMAL (0.36)
+    tpa_pg      3PA per game
+    ast_to      AST/TO
+    blk_40      blocks per 40 minutes
+    rim_share   share of FGA at the rim (incl. dunks), decimal
+    rim_fg_pct  FG% at the rim (incl. dunks), decimal
+
+`bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
+as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
+Forward uses the Big rules exactly (spec section 8). Anything else -> no
+archetype.
+
+Every cutoff is a parameter (spec section 11). DEFAULT_PARAMS is generated
+from the rule tables below; key format is "<group>.<rule_slug>.<field>_<op>"
+(e.g. "guard.lead_creator.usg_gt"). Override any subset by passing
+`params={key: value}` -- `assign_archetypes.py` loads overrides from the
+`archetype_params` / `w_archetype_params` table.
+"""
+
+import math
+
+# ── Canonical input names ─────────────────────────────────────────────────────
+COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
+RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct"]
+ALL_INPUTS = COMPOSITES + RAW_STATS
+
+# The five composites the star counts run over. Shot Difficulty is excluded
+# on purpose (spec section 5).
+STAR_COMPOSITES = ["sei", "ath", "ris", "dds", "cdi"]
+
+COMPOSITE_LABELS = {
+    "sei": "Scoring Efficiency", "ath": "Athleticism", "ris": "Rim Impact",
+    "dds": "Defense", "cdi": "Playmaking", "shot_difficulty": "Shot Difficulty",
+}
+
+# ── Position group ────────────────────────────────────────────────────────────
+BUCKET_TO_GROUP = {"Guard": "guard", "Wing": "wing", "Forward": "big", "Big": "big"}
+
+# ── Rule tables (spec sections 6-8), in evaluation order ──────────────────────
+# Condition forms:
+#   (field, op, default_cutoff)          op in ">=", ">", "<=", "<"
+#   ("any", [cond, cond, ...])           met if ANY sub-condition is met
+# `field` is an input name above or "count95" / "count90".
+# A rule with conditions=None is the group's catch-all Role label.
+RULES = {
+    "guard": [
+        ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
+        ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
+        ("all_around_star",    "All-Around Star Guard",   [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
+        ("scoring_guard",      "Scoring Guard",           [("usg", ">", 22), ("any", [("sei", ">=", 65), ("shot_difficulty", ">=", 70)])]),
+        ("rim_pressure",       "Rim-Pressure Guard",      [("ris", ">=", 70), ("rim_share", ">=", 0.30)]),
+        ("three_and_d",        "3&D Guard",               [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65), ("usg", "<=", 20)]),
+        ("table_setter",       "Table Setter",            [("cdi", ">=", 65), ("ast_to", ">=", 1.5), ("usg", "<=", 20)]),
+        ("role",               "Role Guard",              None),
+    ],
+    "wing": [
+        ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Wing",    [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
+        ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
+        ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
+        ("connector",          "Connector",               [("cdi", ">=", 60), ("usg", "<=", 22), ("sei", ">=", 50)]),
+        ("role",               "Role Wing",               None),
+    ],
+    "big": [
+        ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
+        ("dominant",           "Dominant Big",            [("usg", ">=", 20), ("count95", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Big",     [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("rim_protector",      "Rim Protector",           [("blk_40", ">", 1.5), ("dds", ">=", 70), ("tpa_pg", "<", 1)]),
+        ("inside_out",         "Inside-Out Scoring Big",  [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("stretch",            "Stretch Big",             [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("interior_scorer",    "Interior Scorer",         [("usg", ">", 22), ("ris", ">=", 75)]),
+        ("hub",                "Hub Big",                 [("cdi", ">=", 70), ("ast_to", ">=", 1.5)]),
+        ("rim_runner",         "Rim Runner",              [("rim_share", ">=", 0.55), ("rim_fg_pct", ">=", 0.65), ("usg", "<=", 20)]),
+        ("role",               "Role Big",                None),
+    ],
+}
+
+# ── Elite modifier (spec section 9) ───────────────────────────────────────────
+# Base archetype -> the two composites that must BOTH clear the elite bar.
+# Superstar / All-Around / Dominant / Role labels are deliberately absent:
+# they never get the prefix.
+ELITE_COMPOSITES = {
+    "Lead Creator":           ("cdi", "sei"),
+    "Scoring Guard":          ("sei", "shot_difficulty"),
+    "Rim-Pressure Guard":     ("ris", "ath"),
+    "3&D Guard":              ("dds", "sei"),
+    "Table Setter":           ("cdi", "dds"),
+    "Shot-Creating Wing":     ("shot_difficulty", "sei"),
+    "3&D Wing":               ("dds", "sei"),
+    "Athletic Slasher":       ("ath", "ris"),
+    "Connector":              ("cdi", "sei"),
+    "Rim Protector":          ("dds", "ris"),
+    "Inside-Out Scoring Big": ("ris", "sei"),
+    "Stretch Big":            ("sei", "ath"),
+    "Interior Scorer":        ("ris", "sei"),
+    "Hub Big":                ("cdi", "ris"),
+    "Rim Runner":             ("ris", "ath"),
+}
+
+_OP_NAMES = {">=": "min", ">": "gt", "<=": "max", "<": "lt"}
+_OPS = {
+    ">=": lambda v, c: v >= c,
+    ">":  lambda v, c: v > c,
+    "<=": lambda v, c: v <= c,
+    "<":  lambda v, c: v < c,
+}
+
+
+def _param_key(group, slug, field, op, suffix=""):
+    return f"{group}.{slug}.{field}_{_OP_NAMES[op]}{suffix}"
+
+
+def _walk_conditions(group, slug, conds, _any_idx=None):
+    """Yield (param_key, field, op, default) for every atomic condition."""
+    for i, c in enumerate(conds):
+        if c[0] == "any":
+            for key, field, op, default in _walk_conditions(group, slug, c[1], _any_idx=i):
+                yield key, field, op, default
+        else:
+            field, op, default = c
+            suffix = f"_any{_any_idx}" if _any_idx is not None else ""
+            yield _param_key(group, slug, field, op, suffix), field, op, default
+
+
+def _build_default_params():
+    params = {
+        "star.high": 95,     # "count at 95"
+        "star.low": 90,      # "count at 90"
+        "elite.threshold": 95,
+    }
+    for group, rules in RULES.items():
+        for slug, _label, conds in rules:
+            if conds is None:
+                continue
+            for key, _f, _op, default in _walk_conditions(group, slug, conds):
+                assert key not in params, f"duplicate param key {key}"
+                params[key] = default
+    return params
+
+
+DEFAULT_PARAMS = _build_default_params()
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+def _num(v):
+    """float, or None for missing / non-numeric / NaN. Never coerces to 0."""
+    if v is None or v == "":
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else f
+
+
+def resolve_params(overrides=None):
+    """DEFAULT_PARAMS with `overrides` applied. Unknown keys raise, so a typo
+    in the parameter table fails loudly instead of silently doing nothing."""
+    params = dict(DEFAULT_PARAMS)
+    for k, v in (overrides or {}).items():
+        if k not in params:
+            raise KeyError(f"Unknown archetype parameter {k!r}")
+        n = _num(v)
+        if n is None:
+            raise ValueError(f"Archetype parameter {k!r} has non-numeric value {v!r}")
+        params[k] = n
+    return params
+
+
+def star_counts(inputs, params=None):
+    """(count at high bar, count at low bar) over the five star composites.
+    A missing composite simply doesn't count -- so a count rule is met only
+    when the KNOWN values already satisfy it, which is exactly the spec's
+    "missing input -> not met" rule applied to a count."""
+    p = params or DEFAULT_PARAMS
+    vals = [_num(inputs.get(k)) for k in STAR_COMPOSITES]
+    hi = sum(1 for v in vals if v is not None and v >= p["star.high"])
+    lo = sum(1 for v in vals if v is not None and v >= p["star.low"])
+    return hi, lo
+
+
+def _eval(group, slug, conds, values, params, _any_idx=None):
+    for i, c in enumerate(conds):
+        if c[0] == "any":
+            if not any(_eval(group, slug, [sub], values, params, _any_idx=i) for sub in c[1]):
+                return False
+            continue
+        field, op, _default = c
+        suffix = f"_any{_any_idx}" if _any_idx is not None else ""
+        cutoff = params[_param_key(group, slug, field, op, suffix)]
+        v = values.get(field)
+        if v is None or not _OPS[op](v, cutoff):
+            return False
+    return True
+
+
+def group_for_bucket(bucket):
+    return BUCKET_TO_GROUP.get(str(bucket).strip()) if bucket is not None else None
+
+
+def classify(inputs, bucket, params=None):
+    """
+    Assign one player-season. Returns None when the bucket isn't one of
+    Guard/Wing/Forward/Big (spec section 11), else a dict:
+      group      "guard" | "wing" | "big"
+      base       base archetype name (never Elite-prefixed)
+      label      display label ("Elite " + base when elite, else base)
+      elite      bool
+      count95 / count90   star counts (at params' star.high / star.low)
+    """
+    group = group_for_bucket(bucket)
+    if group is None:
+        return None
+    p = params or DEFAULT_PARAMS
+
+    values = {k: _num(inputs.get(k)) for k in ALL_INPUTS}
+    c_hi, c_lo = star_counts(values, p)
+    values["count95"] = c_hi
+    values["count90"] = c_lo
+
+    base = None
+    for slug, label, conds in RULES[group]:
+        if conds is None or _eval(group, slug, conds, values, p):
+            base = label
+            break
+
+    elite = False
+    pair = ELITE_COMPOSITES.get(base)
+    if pair:
+        a, b = (values.get(k) for k in pair)
+        bar = p["elite.threshold"]
+        elite = a is not None and b is not None and a >= bar and b >= bar
+
+    return {
+        "group": group,
+        "base": base,
+        "label": f"Elite {base}" if elite else base,
+        "elite": elite,
+        "count95": c_hi,
+        "count90": c_lo,
+    }
+
+
+def inputs_needed(group):
+    """Every input name any rule in `group` reads (for coverage reports)."""
+    out = set()
+    for slug, _label, conds in RULES[group]:
+        if conds:
+            for _k, field, _op, _d in _walk_conditions(group, slug, conds):
+                if field not in ("count95", "count90"):
+                    out.add(field)
+    if any(conds and any(f in ("count95", "count90") for _k, f, _o, _d in _walk_conditions(group, s, conds))
+           for s, _l, conds in RULES[group]):
+        out.update(STAR_COMPOSITES)
+    return sorted(out)
+
+
+# ── Sanity checks (spec section 12) ───────────────────────────────────────────
+MAX_ARCHETYPE_SHARE = 0.35   # one archetype holding more than this of its group
+MAX_ROLE_SHARE = 0.25        # Role bucket above this
+
+
+def distribution_warnings(results):
+    """results: iterable of classify() outputs. Returns human-readable warnings
+    for the spec's "rules too loose / too tight" heuristics."""
+    from collections import Counter, defaultdict
+    by_group = defaultdict(Counter)
+    for r in results:
+        if r:
+            by_group[r["group"]][r["base"]] += 1
+    warnings = []
+    for group, counts in by_group.items():
+        total = sum(counts.values())
+        for base, n in counts.items():
+            share = n / total
+            if base.startswith("Role ") and share > MAX_ROLE_SHARE:
+                warnings.append(f"{group}: {base} holds {share:.0%} (> {MAX_ROLE_SHARE:.0%}) — rules may be too tight")
+            elif not base.startswith("Role ") and share > MAX_ARCHETYPE_SHARE:
+                warnings.append(f"{group}: {base} holds {share:.0%} (> {MAX_ARCHETYPE_SHARE:.0%}) — rule may be too loose")
+    return warnings

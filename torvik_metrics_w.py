@@ -103,7 +103,7 @@ except ImportError:
 from db_retry import run_query
 
 try:
-    from match_utils import build_lookup, match_player as mu_match, norm_name
+    from match_utils import norm_name
 except ImportError:
     sys.exit("match_utils.py not found — make sure it's in the same directory.")
 
@@ -907,7 +907,28 @@ def compute_shot_difficulty(df, reference_mask=None):
         print(f"  Shot Difficulty modifier clamp hits: {n_low_clamp} at {SHOT_DIFFICULTY_CLAMP[0]}, {n_high_clamp} at {SHOT_DIFFICULTY_CLAMP[1]} "
               f"(spec section 6: a large number here means the range needs widening)")
 
-    return percentrank_by_pos(df, "_shot_difficulty_raw", reference_mask=reference_mask).apply(clamp), modifier
+    # ── Part 2: volume (Player Archetype Definitions v1, section 4) ────────
+    # Unassisted makes PER GAME, weighted by bucket (threes 1.0, rim 0.8,
+    # mid 0.6 -- the same SHOT_BUCKET_WEIGHT table as the rate). The rate
+    # alone treats 3 self-created shots a game the same as 12 with the same
+    # mix; the volume term rewards players who create a lot, not only a high
+    # share. Missing assisted share = 0 (fully unassisted), same rule as the
+    # rate. GP of 0/missing -> NaN volume -> blank Shot Difficulty.
+    _gp = df["GP"].replace(0, float("nan")) if "GP" in df.columns else pd.Series(float("nan"), index=df.index)
+    volume = pd.Series(0.0, index=df.index)
+    for bucket, data in buckets.items():
+        volume += (data["makes"] * (1 - asm[bucket]) / _gp) * SHOT_BUCKET_WEIGHT[bucket]
+    df["_shot_difficulty_volume"] = volume
+
+    # Combined = raw rate x raw volume; neither part is percentiled on its
+    # own (spec section 4). The PUBLISHED shot_difficulty is the within-
+    # position percentile of this product. _shot_difficulty_modifier above
+    # stays rate-only on purpose: Adjusted SEI is a shot-DIET adjustment to
+    # efficiency, and folding volume into it would double-count the volume
+    # SEI already rewards (BTP Metrics Spec section 6).
+    df["_shot_difficulty_combined"] = df["_shot_difficulty_raw"] * df["_shot_difficulty_volume"]
+
+    return percentrank_by_pos(df, "_shot_difficulty_combined", reference_mask=reference_mask).apply(clamp), modifier
 
 
 def compute_adjusted_sei(df, reference_mask=None):
@@ -1562,9 +1583,11 @@ def main():
         for r in _ps_rows:
             pl = _pl_map.get(r["player_id"], {})
             if pl:
-                # Always use players.current_team as the team key so _sb_df and
-                # player_lookup both resolve to the same string — avoids mismatches
-                # caused by player_stats.school diverging from players.current_team
+                # Always use players.current_team as the team key, not
+                # player_stats.school -- the two can diverge (a team name
+                # edited on the player row after the fact, e.g.) and this
+                # keeps _sb_team consistent with whatever the player row
+                # itself says.
                 school = pl.get("current_team", "") or r.get("school", "")
                 _sb_stats.append({
                     "_sb_name": norm_name(pl["name"]),
@@ -1720,9 +1743,11 @@ def main():
 
         print(f"  {len(players)} players in Supabase")
 
-        # Build lookup: (norm_name, norm_team) → player_id  (via match_utils)
-        player_lookup = build_lookup(players)
-        # Build PID lookup: torvik_pid (int) → player_id
+        # Build PID lookup: torvik_pid (int) → player_id. torvik_pid is the
+        # ONLY identity key now -- no name/team fallback. Mirrors
+        # torvik_metrics.py's identical change exactly; see that file for
+        # the full rationale (name-based matching merged two different real
+        # players in production 2026-11-13).
         pid_lookup = {
             p["torvik_pid"]: p["id"]
             for p in players
@@ -1766,12 +1791,12 @@ def main():
                 "ath": r.get("ath"), "ris": r.get("ris"), "nil_valuation": r.get("nil_valuation"),
             }
     else:
-        player_lookup          = {}
-        player_height_lookup   = {}
-        player_nil_lookup      = {}
-        stats_lookup           = {}
-        already_matched        = set()
-        _history_by_player     = {}
+        pid_lookup            = {}
+        player_height_lookup  = {}
+        player_nil_lookup     = {}
+        stats_lookup          = {}
+        already_matched       = set()
+        _history_by_player    = {}
 
     # ── Process each row ──────────────────────────────────────────────────────
     matched        = 0
@@ -1883,12 +1908,11 @@ def main():
             continue
 
         # ── Match to Supabase ─────────────────────────────────────────────────
-        # Prefer torvik_pid (exact) over name+team (fuzzy via match_utils)
+        # torvik_pid is the ONLY identity key -- no name/team fallback.
+        # Mirrors torvik_metrics.py's identical change exactly; see that
+        # file for the full rationale.
         torvik_pid_val = int(row["pid"]) if str(row.get("pid", "")).strip().isdigit() else None
         player_id = pid_lookup.get(torvik_pid_val) if torvik_pid_val else None
-        if not player_id:
-            _mr = mu_match(name, team, player_lookup)
-            player_id = _mr.player_id
 
         if not player_id:
             # Create a new w_players row directly from this Torvik CSV row --
@@ -1898,7 +1922,7 @@ def main():
             # run before this fix -- same root cause applies here).
             if args.skip_team_sync or args.historical:
                 unmatched += 1
-                match_method = "pid" if torvik_pid_val else "name+team"
+                match_method = "pid" if torvik_pid_val else "no pid in csv row"
                 print(f"  ✗ NO MATCH ({match_method}): {name} ({team})")
                 unmatched_rows.append({"name": name, "team": team, "yr": yr})
                 continue

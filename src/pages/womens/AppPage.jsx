@@ -15,6 +15,7 @@ import { supabase }         from "@/lib/supabase";
 import { exportRosterPDF }  from "@/lib/exportRoster";
 import { track }            from "@/lib/track";
 import { money, letterGrade, gradeColor } from "@/lib/display";
+import { LEGACY_PLAYER_CEILING } from "@/lib/nilBudget";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
 import { getTeamConference } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
@@ -1142,13 +1143,19 @@ export function WomensAppPage() {
       nilOffer: p.nil_offer || 0, _type: "FR/RS", _typeKey: "custom", stats: {},
     }));
 
-    // Official, superadmin-added freshmen for this team (read-only).
-    const officialFresh = (board.teamFreshmen || []).map(p => ({
-      id: p.id, name: p.name, pos: p.pos || "—", year: "FR", team: p.team,
-      nilOffer: 0, _type: "Official FR", _typeKey: "official_fr", _readOnly: true,
-      freshman_tier: p.freshman_tier, stats: p.stats || {},
-      marketLow: p.marketLow || 0, marketHigh: p.marketHigh || 0, nilValuation: p.nilValuation || 0,
-    }));
+    // Official, superadmin-added freshmen for this team (read-only) --
+    // excluding anyone torvik_metrics_w.py has since created a real
+    // w_players row for (see src/pages/AppPage.jsx's comment at this same
+    // spot for the full reasoning -- identical fix, mirrored here).
+    const returningNameSet = new Set(board.returningPlayers.map(p => (p.name || "").trim().toLowerCase()));
+    const officialFresh = (board.teamFreshmen || [])
+      .filter(p => !returningNameSet.has((p.name || "").trim().toLowerCase()))
+      .map(p => ({
+        id: p.id, name: p.name, pos: p.pos || "—", year: "FR", team: p.team,
+        nilOffer: 0, _type: "Official FR", _typeKey: "official_fr", _readOnly: true,
+        freshman_tier: p.freshman_tier, stats: p.stats || {},
+        marketLow: p.marketLow || 0, marketHigh: p.marketHigh || 0, nilValuation: p.nilValuation || 0,
+      }));
 
     return [...transfers, ...returning, ...undecided, ...leaving, ...custom, ...officialFresh];
   }, [board.returningPlayers, board.incomingTransfers, board.state.board, board.state.roster, board.state.retentionById, board.state.nilById, board.customPlayers, board.teamFreshmen]);
@@ -1468,7 +1475,7 @@ export function WomensAppPage() {
                   filtered.length === 0
                     ? <div className="empty">No players match your filters.</div>
                     : filtered.map(p => (
-                      <PlayerCard key={p.id} player={p}
+                      <PlayerCard key={p.id} player={p} valueCeiling={LEGACY_PLAYER_CEILING}
                         inRoster={board.inRoster(p.id)} inShortlist={board.inShort(p.id)}
                         onRoster={id => { track("roster_add", { player_id: id }); board.addToRoster(id); }}
                         onShortlist={id => { track("shortlist_add", { player_id: id }); board.addToShortlist(id); }}

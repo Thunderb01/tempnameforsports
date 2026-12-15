@@ -3,6 +3,12 @@ import { letterGrade, gradeColor } from "@/lib/display";
 // Shared 5-axis BTP skill pentagon. Used by the player card (one player's stats)
 // and the Roster Strength view (a roster-aggregated profile). `stats` is keyed
 // by sei/ath/ris/dds/cdi, each 0–100. `accent` themes the polygon/fill.
+//
+// `gradeFor(key, val) => label` decides the letter grade. The player card
+// passes a percentile-within-position grader (src/lib/metricGrades.js);
+// without it the raw score is graded directly (letterGrade), which is what
+// the roster-aggregated profile still uses. The bar length and number always
+// show the raw score; only the letter and its color follow `gradeFor`.
 export const PENTAGON_METRICS = [
   { key: "sei", label: "Scoring Efficiency", desc: "Powered by TS% and FGA for volume." },
   { key: "ath", label: "Athleticism",        desc: "Advanced metrics across lateral, vertical, and contact." },
@@ -11,7 +17,7 @@ export const PENTAGON_METRICS = [
   { key: "cdi", label: "Playmaking",         desc: "Driven by AST%, TO%, and positional weighting." },
 ];
 
-export function SkillProfile({ stats, accent = "#5b9cf6" }) {
+export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor }) {
   const cx = 100, cy = 98, r = 58;
   const n = 5;
   const angles = Array.from({ length: n }, (_, i) => (i * 2 * Math.PI / n) - Math.PI / 2);
@@ -58,7 +64,7 @@ export function SkillProfile({ stats, accent = "#5b9cf6" }) {
       <div style={{ flex: 1, minWidth: 160, display: "flex", flexDirection: "column", gap: 10 }}>
         {PENTAGON_METRICS.map(({ key, label, desc }) => {
           const val = stats?.[key];
-          const grade = letterGrade(val);
+          const grade = val == null ? "—" : gradeFor ? gradeFor(key, val) : letterGrade(val);
           const pct = val != null ? Math.min(Math.max(val / 100, 0), 1) * 100 : 0;
           const color = gradeColor(grade);
           return (

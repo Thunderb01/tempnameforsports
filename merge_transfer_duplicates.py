@@ -23,7 +23,7 @@ canonical profile:
      those describe a particular season's play and the canonical row's own current
      value is what should represent them going forward, not a stale season's.
   3. Repoints team_players and saved_roster_players FKs from every non-canonical id to
-     the canonical id (same tables merge_duplicate_players.py repoints).
+     the canonical id.
   4. Repoints (not deletes) player_stats rows from non-canonical ids onto the
      canonical id — that's the actual point, each duplicate typically holds a
      DIFFERENT season's stats. Only when the canonical row already has a row for
@@ -34,8 +34,7 @@ canonical profile:
 Known unfixable residual risk: the roster builder's shortlist/roster state lives in
 the browser's localStorage (per (user, team) — see CLAUDE.md), not in Supabase. A
 coach who already added a soon-to-be-deleted duplicate row to their local roster will
-have a dangling reference after this runs — no server-side script can fix that. Same
-tradeoff merge_duplicate_players.py already accepted for its own merges.
+have a dangling reference after this runs — no server-side script can fix that.
 
 Usage:
     python merge_transfer_duplicates.py --dry-run    # preview only, no writes
