@@ -6,6 +6,7 @@ data/team_codes_PRIVATE.csv
 *.pyc
 __pycache__
 .DS_Store
+premium_ramp_preview.csv
 
 # One-off NIL re-value preview (revalue_archive_nil.py)
 archive_nil_preview_*.csv
