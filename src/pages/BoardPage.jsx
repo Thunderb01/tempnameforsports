@@ -9,7 +9,7 @@ import { useWomensRosterBoard } from "@/hooks/useWomensRosterBoard";
 import { supabase }        from "@/lib/supabase";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
-import { money, nilValue, nilRange, heightToInches, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
+import { money, nilValue, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
@@ -61,7 +61,7 @@ const COLS = [
   { label: "Team",      title: "Team",     group: "Player", get: p => p.team, text: true },
   { label: "Pos",       title: "Position", group: "Player", get: p => legacyBucketFor(p), text: true },
   { label: "Yr",        title: "Year",     group: "Player", get: p => normalizeYear(p.year) || "—", text: true },
-  { label: "Ht",        title: "Height",   group: "Player", get: p => p.height   || "—" },
+  { label: "Ht",        title: "Height",   group: "Player", get: p => p.height   || "—", sortValue: p => playerHeightInches(p.height) },
   { label: "Hometown",  title: "Hometown", group: "Player", get: p => p.hometown || "—", text: true },
   ...METRICS.map(m => ({
     label: m.short, title: m.label, group: "Beyond the Portal Metrics", metric: m.key,
@@ -87,8 +87,8 @@ const DEFAULT_SORT_COL = {
   label: "__default", title: "NIL valuation",
   sortValue: p => (p.nilValuation > 0 ? p.nilValuation : (p.marketHigh > 0 ? p.marketHigh : null)),
 };
-// Height dropdown choices, 5'6" to 7'5".
-const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 5 - (5 * 12 + 6) + 1 }, (_, i) => 5 * 12 + 6 + i);
+// Height dropdown choices, 5'0" to 7'6" (low end covers the women's board).
+const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 6 - 5 * 12 + 1 }, (_, i) => 5 * 12 + i);
 
 // A row from season_board_archive/w_season_board_archive, mapped into the
 // same shape loadPortalBoard() produces from vw_players/vw_w_players so the
@@ -510,11 +510,12 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     if (!col) return filtered;
     // Players with no value for the sort column always go to the bottom,
     // whichever direction — otherwise "—" rows sort to the top of high→low.
-    const keyOf = p => {
+    const keyOf = raw => {
+      // Same row shape the table renders, so "To Team" sorts on the real destination.
+      const p = { ...raw, _toTeam: portalInfo[raw.id]?.to_team || null };
       if (col.sortValue) return col.sortValue(p);
       const v = col.get(p, valueCeiling);
       if (v == null || v === "—" || v === "") return null;
-      if (sortKey === "Ht") { const n = heightToInches(v); return n || null; }
       if (col.text) return String(v);
       const n = parseFloat(String(v).replace(/[%,$—]/g, ""));
       return Number.isNaN(n) ? String(v) : n;
@@ -529,7 +530,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       return dir === "asc" ? cmp : -cmp;
     });
     return keyed.map(([, p]) => p);
-  }, [filtered, sortKey, sortDir, valueCeiling]);
+  }, [filtered, sortKey, sortDir, valueCeiling, portalInfo]);
 
   // ── Roster state helpers (delegated to shared useRosterBoard hook) ──────────
   function inRoster(id)    { return board.inRoster(id); }
@@ -775,7 +776,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                     value={sortKey || ""} onChange={e => pickSort(e.target.value)}>
                     <option value="">Default</option>
                     {SORT_GROUPS.map(g => {
-                      const opts = COLS.filter(c => c.group === g && !c.nilOnly);
+                      // NIL columns aren't Sort by options, but one picked from a
+                      // table header still has to show here as the current sort.
+                      const opts = COLS.filter(c => c.group === g && (!c.nilOnly || c.label === sortKey));
                       return opts.length ? (
                         <optgroup key={g} label={g}>
                           {opts.map(c => <option key={c.label} value={c.label}>{c.title}</option>)}
