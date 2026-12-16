@@ -1812,8 +1812,8 @@ def main():
                 break
             _page += 1
 
-        # Also need player name+team to join (torvik_pid is used further down
-        # to merge assisted_pct_rim/mid/three by pid rather than name/team)
+        # players rows: height/weight and torvik_pid for the pid-keyed merge
+        # below (also reused further down for assisted_pct_rim/mid/three)
         _pl_rows, _page = [], 0
         while True:
             _res = run_query(_db_tmp.table("players").select("id, name, current_team, height, weight, torvik_pid, positions") \
