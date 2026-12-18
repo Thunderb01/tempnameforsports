@@ -866,6 +866,37 @@ without `--write` to see what it would assign.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
+### Eligibility remaining (5-year rule) — stored, not shown yet
+
+Added 2026-12-18, by request. `players.eligibility_remaining`
+(`supabase/add_eligibility_remaining.sql`) = seasons left **after** the
+current one, out of 5. Filled by `compute_eligibility_remaining.py` from the
+Torvik CSVs (`trank_adv_*` for 2009–2025, `trank_data_*` for 2026+, the same
+files `historical_stats` and `season_board_archive` were built from), matched
+to `players` by `torvik_pid` only. Rules, all by request:
+- **Only players whose first season in our data lists them as "Fr".** Anyone
+  else (JUCO/non-D1/international arrivals, rows without a `torvik_pid`) stays
+  NULL = unknown. 3,088 of 4,179 players in the 2027 CSV qualified.
+- **Seasons actually played count, not seasons elapsed**: a season missing
+  from the data (redshirt, injury) is given back. Any appearance counts, even
+  ≤ 4 games (no redshirt exemption). The current season always counts, so a
+  current freshman = 4. Over 5 → 0.
+- Torvik's own class labels are only used for the first season. They're
+  unreliable after that (Torvik has no Grad label, and some players repeat or
+  skip a class), so a "Sr" can have 2–3 left and a "Jr" 0.
+
+**Not `eligibility_years`.** That older column is class-based (Sr = 1), and
+`useRosterBoard.js` treats `eligibility_years === 1` as graduating. Never write
+the 5-year numbers into it or derive one from the other.
+
+Not on `vw_players`, so nothing on the site reads it. Exposing it (e.g. as a
+Sort by option) means recreating the view and bumping `sessionBoardVer`. It
+goes stale every season: re-run `python compute_eligibility_remaining.py
+--year <season> --write` once the new season's CSV is in (not yet a
+`run_season_pipeline.py` step). Men's only: there's one season of women's
+data. Tests: `python test_eligibility_remaining.py` (Python-only, not part of
+`npm run build`).
+
 ---
 
 ## Men's vs women's basketball — the fork model
