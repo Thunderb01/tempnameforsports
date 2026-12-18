@@ -16,6 +16,7 @@ import { exportRosterPDF }  from "@/lib/exportRoster";
 import { track }            from "@/lib/track";
 import { money, letterGrade, gradeColor } from "@/lib/display";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
+import { normalizeYear } from "@/lib/yearLookup";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
 import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
@@ -1297,7 +1298,9 @@ export function AppPage() {
         if (portalOnly && !availableIds.has(p.id)) return false;
         if (q && !p.name.toLowerCase().includes(q) && !(p.team || "").toLowerCase().includes(q)) return false;
         if (posFilter.length  && !positionsFor(p).some(pos => posFilter.includes(pos))) return false;
-        if (yearFilter.length && !yearFilter.includes(p.year)) return false;
+        // Stored years mix "Freshman" (Torvik imports) and "Fr" (admin edits);
+        // normalize, and count a redshirt code as its base class.
+        if (yearFilter.length && !yearFilter.includes((normalizeYear(p.year) || "").replace(/^RS /, ""))) return false;
         if (heightMin != null || heightMax != null) {
           const inches = playerHeightInches(p.height);
           if (inches == null) return false;
@@ -1656,7 +1659,7 @@ export function AppPage() {
                     value={posFilter} onChange={setPosFilter} width={130} />
                   {boardMode === "domestic" && (
                     <MultiSelectFilter label="years"
-                      options={["Fr", "RS Fr", "So", "RS So", "Jr", "RS Jr", "Sr", "RS Sr", "Grad", "5th Year"]}
+                      options={["Fr", "So", "Jr", "Sr"]}
                       value={yearFilter} onChange={setYearFilter} width={110} />
                   )}
                   <RangeFilter label="Ht"
