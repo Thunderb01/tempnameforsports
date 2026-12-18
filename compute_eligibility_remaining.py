@@ -1,12 +1,19 @@
 """
-compute_eligibility_remaining.py — players.eligibility_remaining from Torvik history
-====================================================================================
+compute_eligibility_remaining.py — players.eligibility_years from Torvik history (5-year rule)
+=============================================================================================
 
 Every player gets 5 seasons. We can only count a player's seasons when our data
-starts at their freshman year, so this is filled ONLY for players whose first
-season in the Torvik CSVs (2009-present) lists them as "Fr". Anyone whose first
-season in our data is So/Jr/Sr (JUCO, non-D1, international arrivals) is left
-NULL = unknown.
+starts at their freshman year, so this ONLY sets a value for players whose
+first season in the Torvik CSVs (2009-present) lists them as "Fr". Everyone
+else (JUCO, non-D1, international arrivals) keeps whatever eligibility_years
+they already have — the class-based value from backfill_eligibility.py, or
+NULL.
+
+Writes the existing players.eligibility_years column, keeping its meaning:
+seasons left INCLUDING the current one ("Elig. Years Left" in Admin; the
+roster builder treats 1 as graduating). Under the 5-year rule:
+  - a current freshman = 5 (was 4 on the class-based scale)
+  - a player in their last season = 1 (graduating by default)
 
 Rules (decided 2026-12-18, by request):
   - A season counts as used if the player appears in that season's Torvik CSV,
@@ -14,9 +21,9 @@ Rules (decided 2026-12-18, by request):
   - A season missing from the data (redshirt, injury, a year away) does NOT
     count — seasons actually played, not seasons elapsed.
   - The current season always counts as used, even if the player hasn't
-    appeared in its CSV yet. So the value is "seasons left after this one":
-    a current freshman = 4.
-  - Over 5 (COVID year, medical waivers) -> 0, not negative.
+    appeared in its CSV yet.
+  - 6+ seasons (COVID year, medical waivers) -> 1 (this season is the last),
+    never 0 or negative.
 
 Sources: the same Torvik CSVs the database was built from, read through
 read_trank_csv() (CLAUDE.md: never a bare pd.read_csv on a trank CSV):
@@ -27,10 +34,9 @@ read_trank_csv() (CLAUDE.md: never a bare pd.read_csv on a trank CSV):
 Players are matched to `players` rows by torvik_pid ONLY, never by name
 (CLAUDE.md pid-only policy). Rows without a torvik_pid are not touched.
 
-Writes only players.eligibility_remaining (supabase/add_eligibility_remaining.sql).
-It never touches eligibility_years, which the roster builder uses to decide who
-is graduating. Men's only. Values go stale each season: re-run after the new
-season's CSV is in.
+Men's only. Values go stale each season: re-run after the new season's CSV is
+in. Re-running backfill_eligibility.py afterwards would put these players back
+on the class-based scale — don't.
 
     python compute_eligibility_remaining.py --year 2027                 # preview, writes nothing
     python compute_eligibility_remaining.py --year 2027 --report out.csv
@@ -61,7 +67,7 @@ from torvik_metrics import read_trank_csv
 FIRST_DATA_SEASON = 2009
 FIRST_TRANK_DATA_SEASON = 2026   # 2026+ seasons live in trank_data_*, earlier ones in trank_adv_*
 TOTAL_SEASONS = 5
-COLUMN = "eligibility_remaining"
+COLUMN = "eligibility_years"
 
 
 def csv_path_for(season):
@@ -92,7 +98,9 @@ def load_appearances(current_season):
 
 
 def compute_remaining(appearances, current_season):
-    """Pure: [(pid, season, class_label)] -> {pid: {"remaining", "first_season", "seasons_used"}}.
+    """Pure: [(pid, season, class_label)] -> {pid: {"years_left", "first_season", "seasons_used"}}.
+
+    years_left counts the current season (eligibility_years' meaning), min 1.
 
     Only pids whose earliest season lists them as "Fr" are returned. Seasons
     after current_season are ignored.
@@ -112,7 +120,7 @@ def compute_remaining(appearances, current_season):
             continue
         used = sum(1 for s in seasons if s < current_season) + 1   # current season always counts
         out[pid] = {
-            "remaining": max(0, TOTAL_SEASONS - used),
+            "years_left": max(1, TOTAL_SEASONS - used + 1),
             "first_season": first,
             "seasons_used": used,
         }
@@ -135,8 +143,9 @@ def fetch_players(db):
 def plan_updates(players, computed):
     """Pure: players rows + computed -> {new_value: [player ids]} for rows whose value changes.
 
-    Only rows with a torvik_pid are considered. A pid row that no longer
-    qualifies is cleared to NULL so a stale number can't linger.
+    Only rows whose torvik_pid is in `computed` are touched. Everyone else keeps
+    their existing eligibility_years (class-based or NULL): we can't count
+    their seasons, and the roster builder still needs a value for them.
     """
     changes = {}
     for p in players:
@@ -144,7 +153,9 @@ def plan_updates(players, computed):
         if pid is None:
             continue
         info = computed.get(int(pid))
-        new = info["remaining"] if info else None
+        if not info:
+            continue
+        new = info["years_left"]
         if p.get(COLUMN) != new:
             changes.setdefault(new, []).append(p["id"])
     return changes
@@ -153,8 +164,8 @@ def plan_updates(players, computed):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--year", type=int, required=True, help="Current season (e.g. 2027 for 2026-27).")
-    ap.add_argument("--write", action="store_true", help="Write to players.eligibility_remaining.")
-    ap.add_argument("--report", help="Write a per-player CSV (pid, name, first season, seasons used, remaining).")
+    ap.add_argument("--write", action="store_true", help="Write to players.eligibility_years.")
+    ap.add_argument("--report", help="Write a per-player CSV (pid, name, first season, seasons used, years left).")
     args = ap.parse_args()
 
     appearances, missing = load_appearances(args.year)
@@ -165,8 +176,8 @@ def main():
     print(f"\nSeasons {FIRST_DATA_SEASON}-{args.year}: {len(appearances)} player-season rows.")
     print(f"Players in the {args.year} CSV: {len(current_pids)}; "
           f"freshman start in our data: {len(current_pids & computed.keys())}")
-    dist = Counter(computed[p]["remaining"] for p in current_pids & computed.keys())
-    print("  remaining after this season:", dict(sorted(dist.items())))
+    dist = Counter(computed[p]["years_left"] for p in current_pids & computed.keys())
+    print("  years left incl. this season:", dict(sorted(dist.items())))
 
     if args.report:
         names = {}
@@ -179,15 +190,15 @@ def main():
                         names[int(pid)] = (name, team, yr)
         with open(args.report, "w", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["torvik_pid", "name", "team", f"class_{args.year}", "first_season", "seasons_used", "remaining"])
+            w.writerow(["torvik_pid", "name", "team", f"class_{args.year}", "first_season", "seasons_used", "years_left"])
             for pid in sorted(current_pids & computed.keys()):
                 c = computed[pid]
                 name, team, yr = names.get(pid, ("", "", ""))
-                w.writerow([pid, name, team, yr, c["first_season"], c["seasons_used"], c["remaining"]])
+                w.writerow([pid, name, team, yr, c["first_season"], c["seasons_used"], c["years_left"]])
         print(f"  report -> {args.report}")
 
     if not args.write:
-        print("\nPreview only. Re-run with --write to update players.eligibility_remaining.")
+        print("\nPreview only. Re-run with --write to update players.eligibility_years.")
         return
 
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
@@ -199,7 +210,7 @@ def main():
     try:
         run_query(db.table("players").select(COLUMN).limit(1))
     except Exception as e:
-        sys.exit(f"players.{COLUMN} is missing — run supabase/add_eligibility_remaining.sql first. ({e})")
+        sys.exit(f"players.{COLUMN} is missing ({e})")
 
     players = fetch_players(db)
     with_pid = sum(1 for p in players if p.get("torvik_pid") is not None)
