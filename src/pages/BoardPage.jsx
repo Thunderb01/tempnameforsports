@@ -219,7 +219,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [archetypesById,   setArchetypesById]   = useState({});
   const [nilVisible] = useNilVisible();
   const cols = useMemo(() => COLS.filter(c => nilVisible || !c.nilOnly), [nilVisible]);
-  const YEAR_OPTIONS = ["Fr", "RS Fr", "So", "RS So", "Jr", "RS Jr", "Sr", "RS Sr", "Grad", "5th Year"];
+  // Board players only carry these four classes. A stray redshirt code from
+  // a manual admin edit ("RS Fr") still matches its base class.
+  const YEAR_OPTIONS = ["Fr", "So", "Jr", "Sr"];
   const conferences = [
     "A10", "ACC", "AE", "ASun", "Amer",
     "B10", "B12", "BE", "BSky", "BSth", "BW",
@@ -477,7 +479,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       if (q && !(p.name || "").toLowerCase().includes(q)) return false;
       if (teamSet && !teamSet.has(getCanonicalTeamName(p.team))) return false;
       if (posFilter.length  && !posFilter.includes(legacyBucketFor(p))) return false;
-      if (yearFilter.length && !yearFilter.includes(normalizeYear(p.year))) return false;
+      if (yearFilter.length && !yearFilter.includes((normalizeYear(p.year) || "").replace(/^RS /, ""))) return false;
       if (heightMin != null || heightMax != null) {
         const inches = playerHeightInches(p.height);
         if (inches == null) return false;

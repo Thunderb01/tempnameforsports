@@ -866,6 +866,44 @@ without `--write` to see what it would assign.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
+### Eligibility (5-year rule) — written into `players.eligibility_years`
+
+Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the
+existing `players.eligibility_years` column ("Elig. Years Left" in Admin) on
+the 5-year rule, from the Torvik CSVs (`trank_adv_*` for 2009–2025,
+`trank_data_*` for 2026+, the same files `historical_stats` and
+`season_board_archive` were built from), matched to `players` by
+`torvik_pid` only. Rules, all by request:
+- **The column keeps its meaning: seasons left INCLUDING the current one.**
+  A current freshman = 5, a player in their last season = 1. The roster
+  builder (`useRosterBoard.js`) and `backfill_player_status.py` treat
+  `eligibility_years === 1` as graduating, so that logic stays correct.
+- **Only players whose first season in our data lists them as "Fr".** Anyone
+  else (JUCO/non-D1/international arrivals, rows without a `torvik_pid`) keeps
+  their old class-based value from `backfill_eligibility.py` (Fr 4 … Sr 1) or
+  NULL. So the column now mixes two scales. 3,088 of 4,179 players in the 2027
+  CSV qualified.
+- **Seasons actually played count, not seasons elapsed**: a season missing
+  from the data (redshirt, injury) is given back. Any appearance counts, even
+  ≤ 4 games (no redshirt exemption). The current season always counts. Six or
+  more seasons → 1, never 0.
+- Torvik's own class labels are only used for the first season. They're
+  unreliable after that (Torvik has no Grad label, and some players repeat or
+  skip a class), so a "Sr" can have 2–3 seasons left and a "Jr" 1.
+
+**Site effect:** the roster builder's default retention follows this column.
+Once written, ~640 2027 Seniors with seasons left default to "returning"
+instead of "graduating" (and ~8 Juniors in their last season flip the other
+way). Only for players with no saved retention or admin `player_status`.
+
+**Don't re-run `backfill_eligibility.py`** after this: it rewrites every row
+from the class label and would put qualifying players back on the 4-year
+scale. Values go stale every season: re-run `python
+compute_eligibility_remaining.py --year <season> --write` once the new
+season's CSV is in (not yet a `run_season_pipeline.py` step). Men's only:
+there's one season of women's data. Tests: `python
+test_eligibility_remaining.py` (Python-only, not part of `npm run build`).
+
 ---
 
 ## Men's vs women's basketball — the fork model
