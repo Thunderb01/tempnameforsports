@@ -16,9 +16,10 @@ import { exportRosterPDF }  from "@/lib/exportRoster";
 import { track }            from "@/lib/track";
 import { money, letterGrade, gradeColor } from "@/lib/display";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
+import { normalizeYear } from "@/lib/yearLookup";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
-import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING } from "@/lib/nilBudget";
+import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
 import {
   POSITIONS, DEFAULT_STARTER_COUNTS, positionsFor, positionLabel,
   slotWeight, assignToPositions, computeOptimalLineup, scoreRoster,
@@ -287,8 +288,9 @@ function btpPlayerScoreDisplay(p) {
   // and `_priorYearEval === false` short-circuits to `false`, zeroing market entirely.
   // Normalized to the legacy $3M-cap dollar scale so the budget-tier revamp
   // (high-major values doubled) doesn't double market's weight here — must
-  // match useRosterBoard's MARKET_SCORE_SCALE.
-  const market = (p.marketHigh || 0) * (LEGACY_PLAYER_CEILING / HM_PLAYER_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
+  // match useRosterBoard's MARKET_SCORE_SCALE. Rating scale, not price (NIL
+  // premium ramp -- see ratingScaleFor in @/lib/nilBudget).
+  const market = ratingDollars(p, p.marketHigh) * (LEGACY_PLAYER_CEILING / HM_PLAYER_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
   return sei * 0.50 + market * 0.15 + ath * 0.13 + ris * 0.08 + dds * 0.08 + cdi * 0.06;
 }
 
@@ -1296,7 +1298,9 @@ export function AppPage() {
         if (portalOnly && !availableIds.has(p.id)) return false;
         if (q && !p.name.toLowerCase().includes(q) && !(p.team || "").toLowerCase().includes(q)) return false;
         if (posFilter.length  && !positionsFor(p).some(pos => posFilter.includes(pos))) return false;
-        if (yearFilter.length && !yearFilter.includes(p.year)) return false;
+        // Stored years mix "Freshman" (Torvik imports) and "Fr" (admin edits);
+        // normalize, and count a redshirt code as its base class.
+        if (yearFilter.length && !yearFilter.includes((normalizeYear(p.year) || "").replace(/^RS /, ""))) return false;
         if (heightMin != null || heightMax != null) {
           const inches = playerHeightInches(p.height);
           if (inches == null) return false;
@@ -1655,7 +1659,7 @@ export function AppPage() {
                     value={posFilter} onChange={setPosFilter} width={130} />
                   {boardMode === "domestic" && (
                     <MultiSelectFilter label="years"
-                      options={["Fr", "RS Fr", "So", "RS So", "Jr", "RS Jr", "Sr", "RS Sr", "Grad", "5th Year"]}
+                      options={["Fr", "So", "Jr", "Sr"]}
                       value={yearFilter} onChange={setYearFilter} width={110} />
                   )}
                   <RangeFilter label="Ht"

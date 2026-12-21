@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
-import { money, nilRange, tierColor, projectedTier, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor, ceilingForPlayer } from "@/lib/nilBudget";
+import { money, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
+import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { useNilVisible } from "@/hooks/useNilVisible";
@@ -192,7 +192,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
               </div>
             )}
             {player.nilValuation > 0 && (() => {
-              const label = projectedTier(player.nilValuation, ceilingForPlayer(player, valueCeiling));
+              const label = projectedTierFor(player, valueCeiling);
               const color = tierColor(label);
               return (
                 <div style={{ marginTop: 6, display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, background: `${color}22`, color, border: `1px solid ${color}55` }}>

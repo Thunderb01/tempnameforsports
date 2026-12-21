@@ -157,6 +157,14 @@ def build_archive_rows(season, view_rows, tags_by_id):
         }
         for col in ARCHIVE_COLS:
             row[col] = r.get(col)
+        # Uncompressed NIL rating value (supabase/add_nil_rating_value.sql),
+        # so an archived season keeps the OVR it had live. Only when the view
+        # exposes it: women's never does, and writing an unknown column would
+        # fail the whole upsert.
+        if "nil_rating_value" in r:
+            row["nil_rating_value"] = r["nil_rating_value"]
+        if "nil_ovr_value" in r:  # supabase/add_nil_ovr_value.sql
+            row["nil_ovr_value"] = r["nil_ovr_value"]
         out.append(row)
     return out
 

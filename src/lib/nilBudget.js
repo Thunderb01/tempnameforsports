@@ -49,7 +49,12 @@ export const HM_PLAYER_CEILING      = NIL_TIERS.HM.team_budget * MAX_PLAYER_SHAR
 export const LEGACY_PLAYER_CEILING  = 3_000_000;
 export const FIRST_BUDGET_TIER_SEASON = 2027;
 
-/** Per-player dollar ceiling that a given sport/season's valuations were computed under. */
+/**
+ * Per-player dollar ceiling that a given sport/season's valuations were
+ * computed under. Men's Time Machine rows (historical_stats, pre-2027
+ * season_board_archive) re-valued in today's market carry nil_rating_value
+ * and switch to HM_PLAYER_CEILING per row in ceilingForPlayer() below.
+ */
 export function valueCeilingFor({ sport = "men", season = null } = {}) {
   if (String(sport).toLowerCase().startsWith("w")) return LEGACY_PLAYER_CEILING;
   if (season != null && Number(season) < FIRST_BUDGET_TIER_SEASON) return LEGACY_PLAYER_CEILING;
@@ -66,13 +71,61 @@ export function valueCeilingFor({ sport = "men", season = null } = {}) {
  * per row instead, so OVR and tier labels stay put until the pipeline
  * actually writes revamp-scale values, then switch over automatically.
  *
- * Archive rows (source "archive") never carry nil_cap_share; their scale is
- * decided by season in valueCeilingFor(), so `ceiling` is trusted as-is.
+ * Archive rows (source "archive": season_board_archive and historical_stats)
+ * never carry nil_cap_share. Their scale is the season's (valueCeilingFor),
+ * EXCEPT a row that carries nil_rating_value: that one was valued by the
+ * current formula -- archived 2027+, or a past season re-valued in today's
+ * market by import_historical.py / revalue_archive_nil.py -- so it's on the
+ * HM scale whatever its season. A past-season row those scripts haven't
+ * reached yet has no rating value and stays on the legacy scale.
  */
 export function ceilingForPlayer(player, ceiling = HM_PLAYER_CEILING) {
-  if (!player || player.source === "archive" || ceiling === LEGACY_PLAYER_CEILING) return ceiling;
+  if (!player) return ceiling;
+  if (player.source === "archive") {
+    const rating = Number(player.nilRatingValue ?? player.nil_rating_value);
+    return rating > 0 ? HM_PLAYER_CEILING : ceiling;
+  }
+  if (ceiling === LEGACY_PLAYER_CEILING) return ceiling;
   const share = player.nilCapShare ?? player.nil_cap_share;
   return share == null ? LEGACY_PLAYER_CEILING : ceiling;
+}
+
+/**
+ * Rating scale for one player: how far their NIL price was compressed by the
+ * premium ramp (data/nil_budget_tiers.json -> premium_ramp, torvik_metrics.py).
+ * Prices (nil_valuation, open_market_*, nil_cap_share) are compressed for
+ * everyone outside the top tier; ratings (OVR, projected-tier labels, the
+ * team-score market term) must NOT move with them, so they multiply the price
+ * by players.nil_rating_value / nil_valuation to get back the uncompressed
+ * value. 1 when the row has no rating value (women's, archive seasons before
+ * the column, custom/freshman players, rows the pipeline hasn't re-run).
+ * market_low/high scale linearly with nil_valuation, so one ratio fits all three.
+ */
+export function ratingScaleFor(player) {
+  const rating = Number(player?.nilRatingValue ?? player?.nil_rating_value);
+  const price  = Number(player?.nilValuation ?? player?.nil_valuation);
+  if (!(rating > 0) || !(price > 0)) return 1;
+  return rating / price;
+}
+
+/**
+ * OVR scale for one player (option B, 2026-12-15): OVR is rated on
+ * players.nil_ovr_value -- the player's high-major-equivalent value times
+ * their tier's ovr_level_factor (data/nil_budget_tiers.json) -- not on their
+ * own tier's dollar ceiling. Returns nil_ovr_value / nil_valuation so it
+ * applies to market high the same way ratingScaleFor does. Rows without an
+ * OVR value fall back to ratingScaleFor (the previous OVR basis).
+ */
+export function ovrScaleFor(player) {
+  const ovr   = Number(player?.nilOvrValue ?? player?.nil_ovr_value);
+  const price = Number(player?.nilValuation ?? player?.nil_valuation);
+  if (!(ovr > 0) || !(price > 0)) return ratingScaleFor(player);
+  return ovr / price;
+}
+
+/** A dollar amount off this player's row, put back on the rating scale (see ratingScaleFor). */
+export function ratingDollars(player, amount) {
+  return (Number(amount) || 0) * ratingScaleFor(player);
 }
 
 /** Multiply a legacy-calibrated dollar threshold onto the given ceiling's scale. */

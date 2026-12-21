@@ -12,15 +12,33 @@ each year is self-contained.
 
 CSV source (download once into data/):
     https://barttorvik.com/getadvstats.php?year=<YEAR>&csv=1  ->  data/trank_adv_<YEAR>.csv
-These are headerless but share the exact column order of data/trank_data_2026.csv,
-so we read them with names taken from that file's header.
+These are headerless; they're read through torvik_metrics.read_trank_csv(), like
+every other trank CSV read (see CLAUDE.md), never a bare pd.read_csv().
 
-Prereq: run supabase/historical.sql first.
+NIL is valued in TODAY's market: the live compute_nil_valuation() as-is
+(budget tiers + premium ramp, see CLAUDE.md "NIL budget tiers" / "Premium
+ramp"), so the Time Machine shows what a past player would be worth now.
+nil_valuation / open_market_* are the compressed price, nil_rating_value the
+uncompressed rating value the frontend rates OVR with. The tier comes from the
+conference the player actually played in that season (Torvik's `conf`), with
+retired codes mapped onto today's code for the same league (P10 -> P12).
+Metrics are NOT shrunk the way the live pipeline's are (decision 2026-12-15:
+historical metrics stay true within-season percentiles).
+
+Prereq: run supabase/historical.sql first (it adds nil_rating_value and
+nil_ovr_value, the OVR basis -- see CLAUDE.md "OVR is rated on a
+high-major-equivalent value").
 
 Usage:
     python import_historical.py --year 2012
     python import_historical.py --all                 # loops 2009–2025
     python import_historical.py --year 2015 --dry-run  # compute, print, no write
+    python import_historical.py --all --nil-only      # re-value NIL only; metrics untouched
+
+--nil-only rewrites just the NIL columns of rows already in historical_stats,
+and feeds the NIL formula the metrics STORED on those rows (what the Time
+Machine shows), so a metric formula that changed since the original import
+can't shift the displayed metrics or disagree with the NIL built on them.
 
 Env:
     SUPABASE_URL          https://xxxx.supabase.co
@@ -28,7 +46,6 @@ Env:
 """
 
 import argparse
-import csv
 import os
 import sys
 import threading
@@ -47,13 +64,12 @@ except ImportError:
 # Reuse the exact metric formulas + helpers from the live pipeline.
 from torvik_metrics import (
     compute_cdi, compute_dds, compute_sei, compute_ath, compute_ris,
-    compute_nil_valuation, normalise_pos, clamp,
+    compute_nil_valuation, normalise_pos, read_trank_csv,
 )
 
 SUPABASE_URL         = os.environ.get("SUPABASE_URL", "")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 
-HEADER_FILE = "data/trank_data_2026.csv"   # source of the column names
 FIRST_YEAR, LAST_YEAR = 2009, 2025
 BATCH = 1000   # rows per upsert request
 
@@ -68,22 +84,18 @@ def _upsert_chunk(chunk):
     _client().table("historical_stats").upsert(chunk, on_conflict="torvik_pid,year").execute()
     return len(chunk)
 
-# Columns that are text; everything else is coerced to numeric.
-TEXT_COLS = {"player_name", "team", "conf", "yr", "ht", "type", "role", "dob"}
+# Conference codes Barttorvik used for a league that has since been renamed.
+# NIL tiers (data/nil_budget_tiers.json) only know today's codes, so a retired
+# code would silently fall to the default (Low Major) tier. Only applied to the
+# copy of `conf` the NIL formula reads; the stored `conf` keeps Torvik's code.
+# Checked against every data/trank_adv_*.csv (2009-2025) and trank_data_2026:
+# P10 is the only retired code for a league the tier map lists (GWC, ind/Ind
+# are genuinely unlisted, so Low Major is right for them).
+RETIRED_CONF_CODES = {"P10": "P12"}   # Pac-10 -> Pac-12 (renamed 2011-12)
 
-
-def load_header():
-    with open(HEADER_FILE, newline="") as f:
-        return next(csv.reader(f))
-
-
-def read_year_csv(path, header):
-    df = pd.read_csv(path, header=None, names=header, dtype=str, keep_default_na=False)
-    # Coerce numeric columns (leave text columns alone).
-    for col in df.columns:
-        if col not in TEXT_COLS:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df
+METRIC_KEYS = ("sei", "ath", "ris", "dds", "cdi")
+NIL_KEYS = ("nil_valuation", "open_market_low", "open_market_high",
+            "projected_tier", "nil_rating_value", "nil_ovr_value")
 
 
 def prep(df):
@@ -98,6 +110,14 @@ def prep(df):
     return df
 
 
+def text(v):
+    """Stripped string, or None for blank/NaN (read_trank_csv leaves NaN in empty text cells)."""
+    if v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NA:
+        return None
+    v = str(v).strip()
+    return v or None
+
+
 def num(v):
     if v is None:
         return None
@@ -108,17 +128,58 @@ def num(v):
     return None if pd.isna(f) else f
 
 
-def build_rows(df, year):
+def compute_metrics(df):
     df = prep(df)
     df["_cdi"] = compute_cdi(df)
     df["_dds"] = compute_dds(df, use_torvik=True)
     df["_sei"] = compute_sei(df, use_torvik=True)
     df["_ath"] = compute_ath(df, use_torvik=True)
     df["_ris"] = compute_ris(df, use_torvik=True)
+    return df
 
-    # NIL valuation (production-based estimate) — reuses the exact live formula.
-    base_nil, mkt_low, mkt_high, proj_tier, _ = compute_nil_valuation(df)
-    df["_nil"], df["_mlow"], df["_mhigh"], df["_ptier"] = base_nil, mkt_low, mkt_high, proj_tier
+
+def apply_nil(df, stored_metrics=None):
+    """Value every row with the LIVE NIL formula (today's market).
+
+    stored_metrics: optional {torvik_pid: {sei, ath, ris, dds, cdi}} -- metrics
+    already on file for this season. Where present they replace the freshly
+    computed ones as NIL inputs, so the price matches the metrics on display.
+    """
+    if stored_metrics:
+        pids = pd.to_numeric(df["pid"], errors="coerce")
+        for k in METRIC_KEYS:
+            stored = pids.map(lambda p: (stored_metrics.get(int(p)) or {}).get(k) if pd.notna(p) else None)
+            stored = pd.to_numeric(stored, errors="coerce")
+            df[f"_{k}"] = stored.where(stored.notna(), df[f"_{k}"])
+
+    nil_df = df.copy()
+    nil_df["conf"] = nil_df["conf"].replace(RETIRED_CONF_CODES)
+    # Same reference pool the live pipeline passes (torvik_metrics.main):
+    # NIL's internal sub-score percentiles rank against Min_per >= 20 only,
+    # so low-minutes players can't distort anyone's score. The five BTP
+    # metrics fed in are NOT shrunk (historical metrics stay as they are).
+    qualified = df["Min_per"] >= 20
+    # (price, low, high, tier, W, cap_share, rating_value, ovr_value) -- update
+    # here if compute_nil_valuation's return grows again.
+    (df["_nil"], df["_mlow"], df["_mhigh"], df["_ptier"],
+     _w, _cap_share, df["_nil_rating"], df["_nil_ovr"]) = compute_nil_valuation(nil_df, reference_mask=qualified)
+    return df
+
+
+def nil_fields(r):
+    """The NIL columns for one row, as written to historical_stats / season_board_archive."""
+    return {
+        "nil_valuation":    round(num(r.get("_nil"))   or 0),
+        "open_market_low":  round(num(r.get("_mlow"))  or 0),
+        "open_market_high": round(num(r.get("_mhigh")) or 0),
+        "projected_tier":   r.get("_ptier") or None,
+        "nil_rating_value": round(num(r.get("_nil_rating")) or 0),
+        "nil_ovr_value":    round(num(r.get("_nil_ovr")) or 0),
+    }
+
+
+def build_rows(df, year, stored_metrics=None):
+    df = apply_nil(compute_metrics(df), stored_metrics)
 
     rows = []
     for _, r in df.iterrows():
@@ -127,7 +188,7 @@ def build_rows(df, year):
             pid = int(pid)
         except (TypeError, ValueError):
             continue  # need a stable Barttorvik pid to dedupe seasons
-        name = str(r.get("player_name") or "").strip()
+        name = text(r.get("player_name"))
         if not name:
             continue
 
@@ -136,12 +197,12 @@ def build_rows(df, year):
             "torvik_pid":  pid,
             "year":        int(year),
             "name":        name,
-            "team":        (str(r.get("team")).strip() or None),
-            "conf":        (str(r.get("conf")).strip() or None),
+            "team":        text(r.get("team")),
+            "conf":        text(r.get("conf")),
             "pos":         r.get("pos_bucket") or None,
-            "class_yr":    (str(r.get("yr")).strip() or None),
-            "height":      (str(r.get("ht")).strip() or None),
-            "hometown":    (str(r.get("type")).strip() or None),
+            "class_yr":    text(r.get("yr")),
+            "height":      text(r.get("ht")),
+            "hometown":    text(r.get("type")),
             "ppg":         num(r.get("pts")),
             "rpg":         num(r.get("treb")),
             "apg":         num(r.get("ast")),
@@ -151,10 +212,7 @@ def build_rows(df, year):
             "ris":         num(r.get("_ris")),
             "dds":         num(r.get("_dds")),
             "cdi":         num(r.get("_cdi")),
-            "nil_valuation":    (round(num(r.get("_nil"))   or 0)),
-            "open_market_low":  (round(num(r.get("_mlow"))  or 0)),
-            "open_market_high": (round(num(r.get("_mhigh")) or 0)),
-            "projected_tier":   (r.get("_ptier") or None),
+            **nil_fields(r),
             "torvik_usg":     num(r.get("usg")),
             "torvik_ts":      num(r.get("TS_per")),
             "torvik_efg":     num(r.get("eFG")),
@@ -172,20 +230,78 @@ def build_rows(df, year):
     return rows
 
 
-def process_year(year, csv_path, dry_run, workers):
+def fetch_stored_metrics(year):
+    """{torvik_pid: {sei, ath, ris, dds, cdi}} for every historical_stats row of this season."""
+    out, page = {}, 1000
+    while True:
+        res = (_client().table("historical_stats")
+               .select("torvik_pid," + ",".join(METRIC_KEYS))
+               .eq("year", year).range(len(out), len(out) + page - 1).execute())
+        for r in res.data or []:
+            if r.get("torvik_pid") is not None:
+                out[int(r["torvik_pid"])] = r
+        if len(res.data or []) < page:
+            return out
+
+
+def require_nil_rating_column():
+    """Writing today's prices without their rating / OVR values would put every
+    OVR on the wrong scale (the frontend only switches a row to today's scale
+    when it carries nil_rating_value), so refuse instead of writing half the data."""
+    try:
+        _client().table("historical_stats").select("nil_rating_value,nil_ovr_value").limit(1).execute()
+    except Exception as e:
+        sys.exit(f"historical_stats.nil_rating_value / nil_ovr_value missing ({e}). "
+                 f"Run supabase/historical.sql in the Supabase SQL Editor first.")
+
+
+def print_nil_summary(rows):
+    """Per-tier spread of the new values, so a dry run shows the scale at a glance."""
+    priced = sorted((r for r in rows if r["nil_rating_value"] > 0), key=lambda r: -r["nil_rating_value"])
+    if not priced:
+        print("    (no player has a NIL value)")
+        return
+    top = priced[0]
+    print(f"    NIL: {len(priced)} valued; top {top['name']} ({top['team']}, {top['conf']}): "
+          f"price ${top['nil_valuation']:,}, rating ${top['nil_rating_value']:,}")
+    for r in priced[:5]:
+        print(f"      {r['name']:<24} {str(r['conf']):<5} price ${r['nil_valuation']:>9,}  "
+              f"rating ${r['nil_rating_value']:>9,}  ovr ${r['nil_ovr_value']:>9,}  {r['projected_tier']}")
+
+
+def process_year(year, csv_path, dry_run, workers, nil_only=False):
     if not os.path.exists(csv_path):
         print(f"  x {year}: {csv_path} not found — skipping.")
         return
-    df = read_year_csv(csv_path, load_header())
-    rows = build_rows(df, year)
-    print(f"  {year}: {len(rows)} players -> historical_stats")
+    df = read_trank_csv(csv_path)
+
+    stored = None
+    if nil_only:
+        if SUPABASE_URL and SUPABASE_SERVICE_KEY:
+            stored = fetch_stored_metrics(year)
+            print(f"  {year}: {len(stored)} rows already in historical_stats")
+        elif dry_run:
+            print(f"  {year}: no Supabase credentials -- previewing NIL from freshly computed metrics")
+        if not dry_run and not stored:
+            print(f"  x {year}: no historical_stats rows to re-value -- run without --nil-only first.")
+            return
+
+    rows = build_rows(df, year, stored)
+    if nil_only and stored:
+        # Only rows already on file; never insert a metrics-less row.
+        rows = [{"torvik_pid": r["torvik_pid"], "year": r["year"], "name": r["name"],
+                 **{k: r[k] for k in NIL_KEYS}}
+                for r in rows if r["torvik_pid"] in stored]
+    print(f"  {year}: {len(rows)} players -> historical_stats{' (NIL columns only)' if nil_only else ''}")
 
     if dry_run:
-        for r in rows[:8]:
-            print(f"    {r['name']:<24} {r['team']:<18} {r['pos']:<5} "
-                  f"SEI {r['sei']:>3} ATH {r['ath']:>3} RIS {r['ris']:>3} DDS {r['dds']:>3} CDI {r['cdi']:>3}")
-        if len(rows) > 8:
-            print(f"    ... and {len(rows) - 8} more")
+        if not nil_only:
+            for r in rows[:8]:
+                print(f"    {r['name']:<24} {str(r['team']):<18} {r['pos']:<7} "
+                      f"SEI {r['sei']:>3} ATH {r['ath']:>3} RIS {r['ris']:>3} DDS {r['dds']:>3} CDI {r['cdi']:>3}")
+            if len(rows) > 8:
+                print(f"    ... and {len(rows) - 8} more")
+        print_nil_summary([{**r, "team": r.get("team"), "conf": r.get("conf")} for r in rows])
         return
 
     chunks = [rows[i:i + BATCH] for i in range(0, len(rows), BATCH)]
@@ -204,6 +320,8 @@ def main():
     p.add_argument("--all",  action="store_true", help=f"Loop {FIRST_YEAR}–{LAST_YEAR}.")
     p.add_argument("--csv",  help="Override CSV path (default data/trank_adv_<year>.csv).")
     p.add_argument("--dry-run", action="store_true", help="Compute + print, no writes.")
+    p.add_argument("--nil-only", action="store_true",
+                   help="Re-value NIL on rows already in historical_stats; metrics untouched.")
     p.add_argument("--workers", type=int, default=8, help="Concurrent upload workers (default 8).")
     args = p.parse_args()
 
@@ -212,12 +330,14 @@ def main():
 
     if not args.dry_run and (not SUPABASE_URL or not SUPABASE_SERVICE_KEY):
         sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY (or use --dry-run).")
+    if not args.dry_run:
+        require_nil_rating_column()
 
     years = range(FIRST_YEAR, LAST_YEAR + 1) if args.all else [args.year]
     print(f"Importing {len(list(years))} season(s){' [DRY-RUN]' if args.dry_run else ''}...")
     for y in years:
         path = args.csv if (args.csv and args.year) else f"data/trank_adv_{y}.csv"
-        process_year(y, path, args.dry_run, args.workers)
+        process_year(y, path, args.dry_run, args.workers, nil_only=args.nil_only)
 
 
 if __name__ == "__main__":

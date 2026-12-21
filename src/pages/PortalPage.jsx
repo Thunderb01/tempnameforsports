@@ -5,6 +5,7 @@ import { useAuth }     from "@/hooks/useAuth";
 import { getBoardCache } from "@/hooks/useRosterBoard";
 import { supabase }    from "@/lib/supabase";
 import { money, nilRange, projectedTier, tierColor } from "@/lib/display";
+import { ratingDollars } from "@/lib/nilBudget";
 
 const STATUS_CONFIG = {
   uncommitted: { label: "Available", color: "#4ade80", bg: "rgba(74,222,128,.12)"  },
@@ -97,6 +98,8 @@ export function PortalPage() {
               marketLow:    row.open_market_low  ?? 0,
               marketHigh:   row.open_market_high ?? 0,
               nilValuation: row.nil_valuation    ?? 0,
+              nilRatingValue: row.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
+              nilOvrValue:    row.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
               archetype: row.archetype ?? null,
               stats: {
                 ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,
@@ -272,7 +275,7 @@ export function PortalPage() {
                 {sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((t, i) => {
                   const p   = t.player;
                   const cfg = STATUS_CONFIG[t.status] || { label: t.status, color: "#64748b", bg: "transparent" };
-                  const tier = p ? projectedTier(p.marketHigh) : null;
+                  const tier = p ? projectedTier(ratingDollars(p, p.marketHigh)) : null;
                   return (
                     <tr
                       key={t.api_id ?? t.id ?? i}

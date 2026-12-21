@@ -240,8 +240,13 @@ def safe(val, default=None):
 
 
 def clamp(val, lo=0, hi=100):
-    """Clamp a computed metric to [lo, hi]. Returns None if val is None."""
-    if val is None:
+    """Clamp a computed metric to [lo, hi]. Returns None if val is None or NaN.
+
+    NaN used to fall through to max(lo, min(hi, nan)) == hi, i.e. a missing
+    input scored a perfect 100 -- e.g. every player's RIS once the season's
+    Sports-Reference totals were blank. Missing = unknown, never best.
+    """
+    if val is None or (isinstance(val, float) and val != val):
         return None
     return max(lo, min(hi, val))
 
@@ -1142,7 +1147,12 @@ def compute_ath(df, use_torvik=False, reference_mask=None):
         # DRB_per the same way every other sb_* access in this file does.
         df["_drb_per_per"] = percentrank_by_pos(df, "DRB_per", reference_mask=reference_mask)
     else:
-        df["_drb_per_per"] = percentrank_by_pos(df, "sb_drb_40", reference_mask=reference_mask)
+        # Per player: the stored per-40 percentile where there is one, else
+        # the Torvik DRB% percentile (both are within-position percentiles,
+        # so they mix cleanly). Unfilled, a season with no stored per-40
+        # rates gave every player a 0 here.
+        df["_drb_per_per"] = percentrank_by_pos(df, "sb_drb_40", reference_mask=reference_mask) \
+            .astype(float).fillna(percentrank_by_pos(df, "DRB_per", reference_mask=reference_mask).astype(float))
 
     # Fill NaN percentiles with 0 so players with no data (e.g. 0 dunks → 0/0 = NaN)
     # don't propagate NaN into component sums and inflate scores for others.
@@ -1243,9 +1253,14 @@ def compute_ris(df, use_torvik=False, reference_mask=None):
         # entirely under --dry-run -- see main()); guard each field and fall
         # back to the same Torvik-only formula the use_torvik branch above
         # uses, same pattern compute_dds's non-torvik branch already follows.
-        freethrow = (6 * (df["sb_tot_fta"] / (df["sb_tot_fga"] + 1))
-                     if "sb_tot_fta" in df.columns and "sb_tot_fga" in df.columns
-                     else 6 * df["FT_per"] / 100)
+        # Per-player fallback, in the same unit (FTA/FGA): Torvik's ftr is
+        # FTA per 100 FGA. Without the fillna, a player with no stored totals
+        # (every player, in a season the Sports-Reference scrape hasn't
+        # reached) got a NaN raw score.
+        _ft_fallback = (df["ftr"] / 100) if "ftr" in df.columns else df["FT_per"] / 100
+        freethrow = (6 * (df["sb_tot_fta"] / (df["sb_tot_fga"] + 1))).fillna(6 * _ft_fallback) \
+                     if "sb_tot_fta" in df.columns and "sb_tot_fga" in df.columns \
+                     else 6 * df["FT_per"] / 100
         orb = (1.2 * df["sb_orb_40"]).fillna(1.2 * df["ORB_per"]) if "sb_orb_40" in df.columns else 1.2 * df["ORB_per"]
         blk = (0.9 * df["sb_blk_40"]).fillna(0.9 * df["blk_per"]) if "sb_blk_40" in df.columns else 0.9 * df["blk_per"]
         drb = (0.4 * df["sb_drb_40"]).fillna(0.4 * df["DRB_per"]) if "sb_drb_40" in df.columns else 0.4 * df["DRB_per"]
@@ -1262,8 +1277,15 @@ def compute_nil_valuation(df, reference_mask=None):
     Total Score = SUMPRODUCT of percentile-ranked stats × weights   (W)
     cap         = max_player_share × tier team budget  (data/nil_budget_tiers.json)
     Base NIL    = MIN(cap, cap × W³ × (1 - (1 - V⁴)(1 - W)²)^1.5)
-    Final NIL   = Base NIL × Position Boost × Age Boost × 3PT Specialist Boost
+    Rating NIL  = Base NIL × Position Boost × Age Boost × 3PT Specialist Boost
+    Base value  = same, on the pre-revamp base curve (base_player_ceiling, base V)
+    Final NIL   = smoothstep blend: Base value below premium_ramp.w_start,
+                  Rating NIL above w_end (see the premium ramp below)
     Cap share   = Final NIL / tier team budget   (0 .. max_player_share)
+
+    Returns (final, market_low, market_high, projected_tier, W, cap_share,
+    rating_value, ovr_value). Projected tier is computed from rating_value;
+    ovr_value (HM-equivalent rating × ovr_level_factor) feeds only OVR.
     """
     # ── Stat weights — position-specific ─────────────────────────────────────
     GUARD_WEIGHTS = {
@@ -1460,8 +1482,15 @@ def compute_nil_valuation(df, reference_mask=None):
         except Exception:
             return None
     if "sb_height" in df.columns:
-        df["_height_in"] = df["sb_height"].apply(height_to_inches).astype(float)
-        _h_pos = percentrank_by_pos(df, "_height_in", scale=1, reference_mask=reference_mask)
+        # Stored height first, then the CSV's own ht, then the same neutral
+        # 0.5 the no-height branch below uses. A NaN here used to make the
+        # player's whole W -- and so their NIL -- NaN, and the write loop
+        # then skipped NIL, leaving a stale value on the row.
+        _ht = df["sb_height"]
+        if "ht" in df.columns:
+            _ht = _ht.where(_ht.notna() & (_ht.astype(str).str.strip() != ""), df["ht"])
+        df["_height_in"] = _ht.apply(height_to_inches).astype(float)
+        _h_pos = percentrank_by_pos(df, "_height_in", scale=1, reference_mask=reference_mask).astype(float).fillna(0.5)
         _h_all = pr(df["_height_in"])
     else:
         _h_pos = pd.Series(0.5, index=df.index)
@@ -1599,10 +1628,53 @@ def compute_nil_valuation(df, reference_mask=None):
     # Scale boost from 1.0 at threshold to 1.20 at 100% 3PA ratio
     specialist_boost = (1 + 0.20 * ((three_ratio - 0.70) / 0.30).clip(0, 1)).where(is_specialist, 1.0)
 
-    base_nil_final = (base_nil * pos_boost * yr_boost * specialist_boost).clip(lower=0, upper=conf_ceiling)
+    boosts = pos_boost * yr_boost * specialist_boost
+    # Full budget-tier value. NOT what players are priced at any more (see the
+    # premium ramp below) -- returned as the rating value, so OVR, projected
+    # tier and team-score market terms stay on the scale they had before the
+    # compression (players.nil_rating_value).
+    rating_value = (base_nil * boosts).clip(lower=0, upper=conf_ceiling)
+
+    # ── OVR value: high-major-equivalent rating × level discount (option B) ──
+    # OVR used to be rated on rating_value, i.e. capped by the player's own
+    # tier ceiling (a Mid Major star could never pass ~87). Instead: what the
+    # same W and boosts would be worth on the HM curve (HM ceiling and V),
+    # times the tier's ovr_level_factor (data/nil_budget_tiers.json). HM's
+    # factor is 1.0, so for HM rows this equals rating_value exactly and their
+    # OVR doesn't move. Dollars are untouched; this only feeds the OVR badge
+    # (players.nil_ovr_value, read by overallFor in src/lib/display.js).
+    _hm         = _tiers["HM"]
+    _hm_ceiling = _hm["team_budget"] * max_share
+    _hm_blend   = (1 - (1 - _hm["competition_factor"]**4) * (1 - W)**2) ** 1.5
+    _hm_value   = ((_hm_ceiling * W**3 * _hm_blend).clip(upper=_hm_ceiling) * boosts).clip(lower=0, upper=_hm_ceiling)
+    ovr_value   = _hm_value * nil_tier.map(lambda t: _tiers[t]["ovr_level_factor"])
+
+    # ── Premium ramp: compress the middle, keep the top (option B2) ──────────
+    # The budget-tier revamp scaled every player in a tier by the same factor
+    # (x2 at HM), but only the top of the market actually moved; values
+    # outside the top tier were accurate on the pre-revamp curve. So: the
+    # pre-revamp BASE curve (base_player_ceiling / base_competition_factor,
+    # same W^3 shape) below w_start, the full budget-tier value above w_end,
+    # and a smoothstep blend between. max() so a tier whose base curve sits
+    # ABOVE the budget-tier one (LM: $1.8M base vs $1.35M) never blends down
+    # toward the lower number as W rises; the final clip still holds every
+    # player to max_player_share of their tier budget.
+    _ramp        = NIL_BUDGET_TIERS["premium_ramp"]
+    base_ceiling = nil_tier.map(lambda t: _tiers[t]["base_player_ceiling"])
+    base_V       = nil_tier.map(lambda t: _tiers[t]["base_competition_factor"])
+    base_blend   = (1 - (1 - base_V**4) * (1 - W)**2) ** 1.5
+    base_curve   = (base_ceiling * W**3 * base_blend).clip(upper=base_ceiling)
+    base_value   = (base_curve * boosts).clip(lower=0, upper=base_ceiling)
+    _x           = ((W - _ramp["w_start"]) / (_ramp["w_end"] - _ramp["w_start"])).clip(0, 1)
+    premium_frac = _x * _x * (3 - 2 * _x)  # smoothstep: 0 at w_start, 1 at w_end
+    base_nil_final = (
+        (1 - premium_frac) * base_value + premium_frac * rating_value.where(rating_value >= base_value, base_value)
+    ).clip(lower=0, upper=conf_ceiling)
+
     # Share of a team budget this player commands (0 .. max_player_share).
     # Budget-independent, so the frontend can price the same player against
     # any team's projected NIL spend: value_to_team = share x team budget.
+    # Follows the compressed value: it's a price, not a rating.
     nil_cap_share = base_nil_final / team_budget
 
     # ── Minutes Volatility → Market Range ────────────────────────────────────
@@ -1634,9 +1706,11 @@ def compute_nil_valuation(df, reference_mask=None):
         if v >= hm_ceiling * 0.033: return "MM Role Player / LM All-Conference"
         return "LM Rotation"
 
-    projected_tier = base_nil_final.apply(assign_tier)
+    # From the rating value, not the compressed price: the label is a rating
+    # and must not drop just because the middle of the market was compressed.
+    projected_tier = rating_value.apply(assign_tier)
 
-    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share
+    return base_nil_final, market_low, market_high, projected_tier, total_score, nil_cap_share, rating_value, ovr_value
 
 
 
@@ -1715,6 +1789,12 @@ def main():
         print("Fetching player_stats from Supabase for merge …")
         _ps_rows, _page, _ps = [], 0, 1000
         while True:
+            # Only this run's season. Without the calendar_year filter every
+            # season came back and the merge below kept whichever row came
+            # first -- in practice the OLDEST one, so a returning player's
+            # 2027 metrics read 2026/2025 sb_tot_* totals (5,089 of 5,106
+            # returning players, confirmed 2026-12-15). Ordered by id so the
+            # pages are stable.
             _res = run_query(_db_tmp.table("player_stats") \
                           .select("player_id, ppg, apg, rpg, stl_40, blk_40, "
                                   "drb_40, orb_40, trb_40, ast_40, ast_tov, usg, "
@@ -1724,14 +1804,16 @@ def main():
                                   "tot_ft, tot_fta, tot_orb, tot_drb, tot_trb, "
                                   "tot_ast, tot_stl, tot_blk, tot_tov, tot_pf, tot_pts, "
                                   "school, conference") \
+                          .eq("calendar_year", args.year) \
+                          .order("id") \
                           .range(_page * _ps, (_page + 1) * _ps - 1))
             _ps_rows.extend(_res.data or [])
             if len(_res.data or []) < _ps:
                 break
             _page += 1
 
-        # Also need player name+team to join (torvik_pid is used further down
-        # to merge assisted_pct_rim/mid/three by pid rather than name/team)
+        # players rows: height/weight and torvik_pid for the pid-keyed merge
+        # below (also reused further down for assisted_pct_rim/mid/three)
         _pl_rows, _page = [], 0
         while True:
             _res = run_query(_db_tmp.table("players").select("id, name, current_team, height, weight, torvik_pid, positions") \
@@ -1749,40 +1831,36 @@ def main():
             for p in _pl_rows
             if p.get("torvik_pid") is not None
         }
+        # Keyed by torvik_pid, never by name+team (CLAUDE.md: pid-only
+        # identity). The name+team join this replaced found nothing whenever
+        # players.name was spelled differently from the CSV (nicknames,
+        # accents) or a row held a different person's pid (sibling mix-ups
+        # like Jake/Dax Hall): sb_height came back NaN, which turned that
+        # player's whole NIL into NaN, so the write loop skipped it and the
+        # row kept a stale valuation -- in one case the brother's.
+        # height/weight come from the players row even when it has no
+        # player_stats row for this season yet.
+        _ps_by_player = {r["player_id"]: r for r in _ps_rows}
         _sb_stats = []
-        for r in _ps_rows:
-            pl = _pl_map.get(r["player_id"], {})
-            if pl:
-                # Always use players.current_team as the team key, not
-                # player_stats.school -- the two can diverge (a team name
-                # edited on the player row after the fact, e.g.) and this
-                # keeps _sb_team consistent with whatever the player row
-                # itself says.
-                school = pl.get("current_team", "") or r.get("school", "")
-                _sb_stats.append({
-                    "_sb_name": norm_name(pl["name"]),
-                    "_sb_team": normalise_team(school),
-                    "sb_height": pl.get("height"),
-                    "sb_weight": pl.get("weight"),
-                    **{f"sb_{k}": v for k, v in r.items() if k != "player_id"}
-                })
+        for pl in _pl_rows:
+            if pl.get("torvik_pid") is None:
+                continue
+            r = _ps_by_player.get(pl["id"], {})
+            _sb_stats.append({
+                "_sb_pid": int(pl["torvik_pid"]),
+                "sb_height": pl.get("height"),
+                "sb_weight": pl.get("weight"),
+                **{f"sb_{k}": v for k, v in r.items() if k != "player_id"}
+            })
 
         if _sb_stats:
-            _sb_df = pd.DataFrame(_sb_stats).drop_duplicates(subset=["_sb_name", "_sb_team"])
-            df["_sb_name"] = df["player_name"].apply(norm_name)
-            df["_sb_team"] = df["team"].apply(normalise_team)
-            df = df.merge(_sb_df, on=["_sb_name", "_sb_team"], how="left")
-            # Show teams from Supabase that don't appear in Torvik CSV after normalisation
-            sb_teams  = set(_sb_df["_sb_team"].unique())
-            csv_teams = set(df["_sb_team"].unique())
-            unmatched_sb  = sb_teams - csv_teams
-            unmatched_csv = csv_teams - sb_teams
-            # if unmatched_sb:
-            #     print(f"  ⚠  Supabase teams with NO Torvik match: {sorted(unmatched_sb)}")
-            # if unmatched_csv:
-            #     print(f"  ⚠  Torvik CSV teams with NO Supabase match: {sorted(unmatched_csv)}")
-            df = df.drop(columns=["_sb_name", "_sb_team"])
-            print(f"  Merged {_sb_df.shape[0]} player_stats rows into df")
+            _sb_df = pd.DataFrame(_sb_stats).drop_duplicates(subset=["_sb_pid"])
+            _sb_df["_sb_pid"] = _sb_df["_sb_pid"].astype("Int64")
+            df["_sb_pid"] = pd.to_numeric(df["pid"], errors="coerce").astype("Int64")
+            df = df.merge(_sb_df, on="_sb_pid", how="left")
+            df = df.drop(columns=["_sb_pid"])
+            print(f"  Merged {len(_ps_by_player)} {args.year} player_stats rows "
+                  f"(+ height/weight for {_sb_df.shape[0]} players) into df by torvik_pid")
         else:
             print("  No player_stats rows fetched — skipping merge")
     # In dry-run mode, sb_* columns won't exist; formulas should guard with .get or fillna
@@ -1918,7 +1996,7 @@ def main():
     # still rank against qualified_mask so they can't be corrupted by a
     # low-minutes player's presence, but aren't individually re-shrunk —
     # their combined weight is small next to the five that already are.
-    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"] = compute_nil_valuation(df, reference_mask=qualified_mask)
+    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"], df["_nil_rating_value"], df["_nil_ovr_value"] = compute_nil_valuation(df, reference_mask=qualified_mask)
 
     # ── Specialist tags ───────────────────────────────────────────────────────
     _total_fga   = (df["twoPA"].fillna(0) + df["TPA"].fillna(0)).replace(0, float("nan"))
@@ -2013,6 +2091,50 @@ def main():
             print("  ⚠ players.nil_cap_share missing -- run supabase/add_nil_cap_share.sql; "
                   "skipping that column this run (nil_valuation still written).")
 
+    # Mid-tier compression (premium ramp, data/nil_budget_tiers.json) is only
+    # safe once the frontend can read the uncompressed rating value: OVR,
+    # projected tier and team-score market terms read players.nil_rating_value
+    # through vw_players, and without it they'd fall back to the compressed
+    # dollars and every mid-tier OVR would drop ~5-7 points. So probe BOTH the
+    # table and the view (supabase/add_nil_rating_value.sql has a manual view
+    # step) and, if either is missing, write the uncompressed values exactly
+    # as before this change. Historical runs are never compressed.
+    _compress_nil = False
+    if not args.dry_run and not args.historical:
+        try:
+            db.table("players").select("nil_rating_value").limit(1).execute()
+            db.table("vw_players").select("nil_rating_value").limit(1).execute()
+            _compress_nil = True
+        except Exception:
+            print("  ⚠ players.nil_rating_value (or its vw_players column) missing -- run "
+                  "supabase/add_nil_rating_value.sql; writing UNCOMPRESSED NIL this run "
+                  "(same values as before the premium ramp).")
+    elif args.dry_run and not args.historical:
+        _compress_nil = True  # dry run previews the compressed values
+    if not _compress_nil:
+        _uncompress = (df["_nil_rating_value"] / df["_nil"]).where(df["_nil"] > 0, 1.0)
+        for _c in ("_nil", "_nil_low", "_nil_high", "_nil_cap_share"):
+            df[_c] = df[_c] * _uncompress
+    else:
+        _q = qualified_mask & (df["_nil_rating_value"] > 0)
+        _ratio = (df.loc[_q, "_nil"] / df.loc[_q, "_nil_rating_value"])
+        print(f"  NIL premium ramp: {(_ratio < 0.999).sum()} of {_q.sum()} qualified players compressed "
+              f"(median value/rating {_ratio.median():.2f}); {(_ratio > 1.001).sum()} raised (base curve above "
+              f"budget-tier curve, e.g. Low Major).")
+
+    # players.nil_ovr_value (supabase/add_nil_ovr_value.sql, manual view step)
+    # feeds the OVR badge. Probe table and view like nil_rating_value above;
+    # without it the site keeps rating OVR on nil_rating_value, as before.
+    _has_ovr_col = False
+    if not args.dry_run and not args.historical:
+        try:
+            db.table("players").select("nil_ovr_value").limit(1).execute()
+            db.table("vw_players").select("nil_ovr_value").limit(1).execute()
+            _has_ovr_col = True
+        except Exception:
+            print("  ⚠ players.nil_ovr_value (or its vw_players column) missing -- run "
+                  "supabase/add_nil_ovr_value.sql; OVR stays on nil_rating_value this run.")
+
     # ── Process each row ──────────────────────────────────────────────────────
     matched        = 0
     created        = 0
@@ -2103,6 +2225,8 @@ def main():
         nil_low       = safe(df.at[idx, "_nil_low"])
         nil_high      = safe(df.at[idx, "_nil_high"])
         nil_cap_share = safe(df.at[idx, "_nil_cap_share"]) if "_nil_cap_share" in df.columns else None
+        nil_rating_value = safe(df.at[idx, "_nil_rating_value"]) if "_nil_rating_value" in df.columns else None
+        nil_ovr_value    = safe(df.at[idx, "_nil_ovr_value"])    if "_nil_ovr_value"    in df.columns else None
         tier          = str(df.at[idx, "_projected_tier"]) if "_projected_tier" in df.columns else None
         nil_perf_score = safe(df.at[idx, "_nil_perf_score"]) if "_nil_perf_score" in df.columns else None
         # is_3pt_specialist = bool(df.at[idx, "_specialist_3pt"]) if "_specialist_3pt" in df.columns else False
@@ -2230,6 +2354,13 @@ def main():
             # writing an unknown column would fail the whole row update.
             if nil_cap_share is not None and not args.skip_nil and _has_nil_cap_share_col:
                 player_patch["nil_cap_share"] = round(float(nil_cap_share), 6)
+            # Uncompressed budget-tier value, read by the frontend for OVR /
+            # projected tier / team-score market terms. Only once
+            # supabase/add_nil_rating_value.sql has run (_compress_nil implies it).
+            if nil_rating_value is not None and not args.skip_nil and _compress_nil:
+                player_patch["nil_rating_value"] = nil_rating_value
+            if nil_ovr_value is not None and not args.skip_nil and _has_ovr_col:
+                player_patch["nil_ovr_value"] = nil_ovr_value
             hometown = str(row.get("type", "")).strip()
             if hometown and hometown not in ("nan", ""):
                 player_patch["hometown"] = hometown

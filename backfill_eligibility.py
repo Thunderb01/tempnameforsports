@@ -7,6 +7,11 @@ Reads every player's current `year` value, maps it to:
 
 Then writes both back to the players table.
 
+WARNING: compute_eligibility_remaining.py sets eligibility_years on the 5-year
+rule (counted from Torvik history) for players whose data starts as a
+freshman. Running this script afterwards overwrites those values with the
+class-based ones. Don't, unless that's what you want.
+
 Prerequisites (run once in Supabase SQL Editor):
     ALTER TABLE public.players ADD COLUMN IF NOT EXISTS eligibility_years integer;
 

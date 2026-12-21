@@ -112,6 +112,40 @@ player_stats-repointing logic in detail; not duplicated here.) When
 rebuilding duplicate-cleanup tooling, extend this one or copy its
 grouping logic — don't resurrect a name+team pairing step.
 
+**The metrics pipelines' Supabase enrichment merge is pid-keyed and
+current-season-only too (2026-12-15).** `torvik_metrics.py`/
+`torvik_metrics_w.py` join stored `player_stats` (`sb_*` columns) and
+`players.height`/`weight` onto the CSV. That join used to be by normalised
+name + team, and it fetched every season. Two bugs came out of it:
+- A row whose stored name differs from the CSV's (nickname, accent, or a
+  sibling's pid on the row, as with Jake/Dax Hall) got no `sb_height`. That
+  made its NIL NaN, so the write loop skipped NIL and the row kept a stale
+  value. Tyus Thomas showed his brother Dedan's $1.45M valuation for weeks.
+- The merge kept the first row per name, usually the OLDEST season. So
+  5,089 of 5,106 returning players had 2027 CDI/RIS/ATH/SEI computed from
+  2026 or 2025 Sports-Reference totals, mixed with Torvik fallbacks for
+  everyone else.
+
+Now the merge keys on `torvik_pid` and filters `calendar_year = --year`. A
+missing stored height falls back to the CSV's `ht`, then to the neutral 0.5,
+so W can't go NaN on height. Don't reintroduce a name join or drop the
+season filter.
+
+Fixing the season exposed a NaN bug: 2027 `player_stats` rows have no
+Sports-Reference per-40 or total columns at all. RIS's free-throw term had
+no per-row fallback, so it went NaN, and `clamp()` turned NaN into **100**
+(`max(0, min(100, nan))`). The minutes shrink then made RIS mostly a
+function of minutes played. This already hit every player without stored
+totals (new players) before the season fix. Three changes followed:
+- `clamp()` now returns None for NaN, so a missing input is treated as
+  unknown.
+- RIS falls back per player to Torvik's `ftr` (FTA per 100 FGA). That's the
+  same unit as the stored FTA/FGA; FT% is not.
+- ATH's DRB percentile falls back per player to the Torvik DRB% percentile.
+
+Any new formula that reads an `sb_*` column needs a per-row fallback, not
+just a column-exists check.
+
 **Still name-matching, by necessity, not touched by the pass above:**
 `import_portal.py`/`mark_portal_players.py` (portal-announcement text has
 no `torvik_pid` to key off at all — an unavoidable limitation, not an
@@ -691,8 +725,9 @@ The pipeline probes for the column and skips it if the migration hasn't run.
 `projectedTier`, PortalRankings `grade()` and the Board's NIL filter ranges
 were calibrated to the legacy $3M cap; they now take a `ceiling` and rescale
 (`valueCeilingFor({ sport, season })`). Women's (`torvik_metrics_w.py` is
-still on the old formula) and men's archived seasons < 2027 stay on the legacy
-scale. **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
+still on the old formula) stays on the legacy scale; men's archived seasons
+< 2027 do too until re-valued in today's market (see "Time Machine is valued
+in today's market" below). **Live rows pick their scale per row** (`ceilingForPlayer()`): a row
 with no `nil_cap_share` hasn't been re-valued since the revamp, so it's still
 legacy-scale and is rated against $3M. This PR merged 2026-12-08, after the
 last pipeline run, so every live row was legacy while the UI divided by $6M,
@@ -704,6 +739,82 @@ read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRos
 `AppPage`'s `btpPlayerScoreDisplay`) normalize back to the legacy scale so
 market's weight against the BTP metrics didn't double. Team-needs/fit
 adjustment is deliberately not built yet.
+
+**Premium ramp: prices compressed outside the top tier, ratings unchanged
+(2026-12-15).** The revamp doubled every HM price, but only the top of the
+market actually moved; values outside it were right on the old curve. So
+`compute_nil_valuation` now prices on a blend (option "B2"): the pre-revamp
+**base curve** (`base_player_ceiling` / `base_competition_factor` per tier in
+`nil_budget_tiers.json`, same W³ shape) below `premium_ramp.w_start` (0.72),
+the full budget-tier value above `w_end` (0.88), smoothstep between. W is the
+NIL performance score (`player_stats.nil_perf_score`). LM's base ceiling
+($1.8M) is above its budget-tier one ($1.35M), so LM prices go *up* ~33%
+(max() keeps them from blending down as W rises; the tier cap still holds).
+- **Two numbers per player now.** Price = `nil_valuation`/`open_market_*`/
+  `nil_cap_share` (compressed; the roster builder prices with it). Rating =
+  `players.nil_rating_value`, the uncompressed budget-tier value
+  (`supabase/add_nil_rating_value.sql`, manual view step). **OVR,
+  projected-tier labels and team-score market terms must read the rating**,
+  via `ratingScaleFor(p)` / `ratingDollars(p, amount)` (`src/lib/nilBudget.js`)
+  and `projectedTierFor(p)` (`display.js`) — never `projectedTier(p.nilValuation)`
+  directly. One ratio (rating / price) covers low/high/value, since the market
+  range is linear in the value. Rows without a rating value get ratio 1.
+  The pipeline's own `projected_tier` is computed from the rating too.
+- **The pipeline won't compress until the migration has run**: it probes
+  `players.nil_rating_value` *and* `vw_players.nil_rating_value`, and if either
+  is missing writes the uncompressed values exactly as before. Historical runs
+  never compress. Any new rating-like consumer of NIL dollars must go through
+  `ratingDollars`, or it will silently drop mid-tier players by ~5–7 OVR.
+
+**OVR is rated on a high-major-equivalent value, not the tier's dollar
+ceiling (option B, 2026-12-15).** Rating OVR on `nil_rating_value` capped
+every tier below HM (MM could never pass ~87; Jake Hall, 27 PPG at New
+Mexico, sat at 81). Now `compute_nil_valuation` also returns `ovr_value` =
+what the same W and boosts are worth on the HM curve (HM ceiling and V) ×
+the tier's `ovr_level_factor` (HM 1.0 / HMM 0.85 / MM 0.70 / LM 0.55 in
+`nil_budget_tiers.json`), stored as `players.nil_ovr_value`
+(`supabase/add_nil_ovr_value.sql`, manual view step; pipeline probes
+table + view and skips it until both exist). `overallFor` reads it through
+`ovrScaleFor(p)` (falls back to `ratingScaleFor`). HM rows' OVR value equals
+their rating value, so HM OVRs are unchanged. **Only OVR uses it** —
+dollars, projected-tier labels and team-score market terms stay on
+price/rating. The level factor exists because W ranks everyone nationally:
+without it a Low Major star (W .85) would rate 97, level with the best HM
+player.
+
+**Time Machine is valued in today's market (2026-12-15, by request).** Past
+players show what they'd be worth now, not the legacy $3M-cap numbers.
+`import_historical.py` (historical_stats, 2009–2025) and
+`revalue_archive_nil.py` (men's `season_board_archive`, pre-2027 seasons)
+both run the live `compute_nil_valuation()` unchanged (tiers + ramp, with
+the same `Min_per >= 20` reference pool) and write the compressed price,
+`nil_rating_value` and `nil_ovr_value` (OVR basis, see "OVR is rated on a
+high-major-equivalent value" above) — the same three numbers a live row
+carries. Decisions, all by request:
+- **Tier = the conference that season's CSV lists**, not the team's
+  conference today. Retired codes map to today's code for the same league
+  (`RETIRED_CONF_CODES` in `import_historical.py`: `P10`→`P12`; without it
+  every Pac-10 player fell to Low Major). Re-check that map if a new
+  season's CSV brings a code the tier file doesn't know.
+- **Metrics are not touched or shrunk.** `--nil-only` rewrites only the NIL
+  columns of rows already on file and feeds NIL the metrics *stored* on
+  those rows, so the price matches the metrics the Time Machine shows even
+  where a metric formula changed since the original import.
+- **Scale is per row** (`ceilingForPlayer`): an archive/historical row with
+  `nil_rating_value` is rated on the $6M HM scale whatever its season; one
+  without it (not re-valued yet, women's, archive rows with no
+  `torvik_pid`) stays on its season's scale. So deploying the frontend
+  before or after running the scripts is safe. The legacy table's OVR
+  column sorts by rating (`_ovr`), not price.
+- Run order: `supabase/historical.sql` (adds `historical_stats.nil_rating_value`
+  and `nil_ovr_value`) and `supabase/add_nil_ovr_value.sql` (adds it to
+  `season_board_archive`), then `python import_historical.py --all --nil-only`
+  and `python revalue_archive_nil.py --season 2026 --write` (preview without
+  `--write` first). Both refuse to write if either column is missing.
+- They unpack `compute_nil_valuation`'s return through `apply_nil()` in
+  `import_historical.py`; when that function grows another value, update it
+  there (a stale 5-value unpack crashed the importer once the function
+  returned more).
 
 ---
 
@@ -754,6 +865,44 @@ without `--write` to see what it would assign.
   dunks on top — awaiting confirmation before changing production metrics.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
+
+### Eligibility (5-year rule) — written into `players.eligibility_years`
+
+Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the
+existing `players.eligibility_years` column ("Elig. Years Left" in Admin) on
+the 5-year rule, from the Torvik CSVs (`trank_adv_*` for 2009–2025,
+`trank_data_*` for 2026+, the same files `historical_stats` and
+`season_board_archive` were built from), matched to `players` by
+`torvik_pid` only. Rules, all by request:
+- **The column keeps its meaning: seasons left INCLUDING the current one.**
+  A current freshman = 5, a player in their last season = 1. The roster
+  builder (`useRosterBoard.js`) and `backfill_player_status.py` treat
+  `eligibility_years === 1` as graduating, so that logic stays correct.
+- **Only players whose first season in our data lists them as "Fr".** Anyone
+  else (JUCO/non-D1/international arrivals, rows without a `torvik_pid`) keeps
+  their old class-based value from `backfill_eligibility.py` (Fr 4 … Sr 1) or
+  NULL. So the column now mixes two scales. 3,088 of 4,179 players in the 2027
+  CSV qualified.
+- **Seasons actually played count, not seasons elapsed**: a season missing
+  from the data (redshirt, injury) is given back. Any appearance counts, even
+  ≤ 4 games (no redshirt exemption). The current season always counts. Six or
+  more seasons → 1, never 0.
+- Torvik's own class labels are only used for the first season. They're
+  unreliable after that (Torvik has no Grad label, and some players repeat or
+  skip a class), so a "Sr" can have 2–3 seasons left and a "Jr" 1.
+
+**Site effect:** the roster builder's default retention follows this column.
+Once written, ~640 2027 Seniors with seasons left default to "returning"
+instead of "graduating" (and ~8 Juniors in their last season flip the other
+way). Only for players with no saved retention or admin `player_status`.
+
+**Don't re-run `backfill_eligibility.py`** after this: it rewrites every row
+from the class label and would put qualifying players back on the 4-year
+scale. Values go stale every season: re-run `python
+compute_eligibility_remaining.py --year <season> --write` once the new
+season's CSV is in (not yet a `run_season_pipeline.py` step). Men's only:
+there's one season of women's data. Tests: `python
+test_eligibility_remaining.py` (Python-only, not part of `npm run build`).
 
 ---
 

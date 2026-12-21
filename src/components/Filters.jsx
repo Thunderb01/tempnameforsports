@@ -18,10 +18,17 @@ export function FilterField({ label, children }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // MultiSelectFilter
 // Dropdown with checkboxes. value is an array; empty array means "all".
+// `searchable` adds a type-to-narrow box at the top of the list — use it for
+// long option lists (e.g. every D1 team) where scrolling isn't practical.
+// Options may be strings or { value, label, group }; consecutive options
+// sharing a `group` render under a small header (e.g. teams by conference).
 // ─────────────────────────────────────────────────────────────────────────────
-export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel }) {
+export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel, searchable = false }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const wrapRef = useRef(null);
+
+  useEffect(() => { if (!open) setQuery(""); }, [open]);
 
   useEffect(() => {
     function handler(e) { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); }
@@ -68,13 +75,38 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
               borderBottom: "1px solid rgba(255,255,255,.06)",
             }}>✕ Clear ({value.length})</div>
           )}
-          {options.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 12, opacity: .4 }}>No options</div>
-          ) : options.map(opt => {
+          {searchable && (
+            <div style={{ padding: 8, borderBottom: "1px solid rgba(255,255,255,.06)", position: "sticky", top: 0, background: "#1a2233" }}>
+              <input className="input" type="search" autoFocus placeholder="Search…"
+                style={{ width: "100%", fontSize: 13 }}
+                value={query} onChange={e => setQuery(e.target.value)} />
+            </div>
+          )}
+          {(() => {
+            const q = query.trim().toLowerCase();
+            const shown = q
+              ? options.filter(opt => (typeof opt === "object" ? [opt.label, opt.value] : [opt])
+                  .some(t => String(t).toLowerCase().includes(q)))
+              : options;
+            if (shown.length === 0) {
+              return <div style={{ padding: 12, fontSize: 12, opacity: .4 }}>{q ? "No matches" : "No options"}</div>;
+            }
+            return shown.map((opt, i) => {
             const optVal = typeof opt === "object" ? opt.value : opt;
             const optLbl = typeof opt === "object" ? opt.label : opt;
+            const group  = typeof opt === "object" ? opt.group : undefined;
+            const prevGroup = i > 0 && typeof shown[i - 1] === "object" ? shown[i - 1].group : undefined;
+            const header = group != null && (i === 0 || group !== prevGroup) && (
+              <div style={{
+                padding: "8px 12px 4px", fontSize: 10, fontWeight: 700, textTransform: "uppercase",
+                letterSpacing: ".06em", opacity: .45,
+                borderTop: i === 0 ? undefined : "1px solid rgba(255,255,255,.06)",
+              }}>{group}</div>
+            );
             return (
-              <label key={optVal} style={{
+              <div key={optVal}>
+              {header}
+              <label style={{
                 display: "flex", alignItems: "center", gap: 8,
                 padding: "6px 12px", cursor: "pointer", fontSize: 13, userSelect: "none",
               }}
@@ -83,8 +115,10 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
                 <input type="checkbox" checked={value.includes(optVal)} onChange={() => toggle(optVal)} />
                 <span>{optLbl}</span>
               </label>
+              </div>
             );
-          })}
+            });
+          })()}
         </div>
       )}
     </div>
