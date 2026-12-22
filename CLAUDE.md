@@ -566,7 +566,10 @@ matching needed.
 
 Barttorvik tracks dunks as a category **separate** from rim (confirmed:
 dunk/rim counts don't overlap in this data), but the spec's "rim" bucket is
-explicitly "includes dunks" — `import_pbp_shot_assists.py` sums
+explicitly "includes dunks" (see "Dunks are counted twice in the rim
+bucket on purpose" under Archetypes v2 below: the non-overlap claim here
+turned out to be wrong, but the double weighting is intended) —
+`import_pbp_shot_assists.py` sums
 `dunk_made/missed/assisted` into the rim numbers before computing
 `assisted_pct_rim`; `torvik_metrics.py`'s `_shot_bucket_attempts()` sums the
 CSV's `rimmade+rimmiss` and `dunksmiss+dunksmade` the same way, so both
@@ -913,15 +916,31 @@ without `--write` to see what it would assign.
   position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
   rate-only. Changing this shifts every stored `shot_difficulty` on the
   next pipeline run.
-- **Open: dunks are probably double-counted in the rim bucket.** Checked
-  2026-12-02 against `data/trank_data_2026.csv`: rim + mid attempts == 2PA
-  for 98.6% of players with 5+ dunk attempts, and dunks ≤ rim for 100% — the
-  CSV's `rimmade`/`rimmade+rimmiss` already include dunks. The PBP JSON's rim
-  counts match the CSV's (median ratio 1.04), and adding PBP dunks overshoots
-  by ~22%. That contradicts the "dunk/rim counts don't overlap" note in the
-  Shot Difficulty section above. `assign_archetypes.derive_csv_stats` uses rim
-  as-is; `_shot_bucket_attempts` and `import_pbp_shot_assists.py` still add
-  dunks on top — awaiting confirmation before changing production metrics.
+- **Dunks are counted twice in the rim bucket on purpose — decided
+  2026-12-22, do not "fix".** A check on 2026-12-02 against
+  `data/trank_data_2026.csv` showed the CSV's `rimmade`/`rimmade+rimmiss`
+  already include dunks (rim + mid attempts == 2PA for 98.6% of players with
+  5+ dunk attempts; dunks ≤ rim for 100%), and the PBP JSON's rim counts
+  match the CSV's. So `_shot_bucket_attempts` and `import_pbp_shot_assists.py`
+  adding dunks on top weights dunks double in the rim bucket. That extra
+  weight is intended, by decision of the project owner. The "dunk/rim counts
+  don't overlap" wording in the Shot Difficulty section above is factually
+  wrong about the data, but the formulas built on it stay as they are.
+  `assign_archetypes.derive_csv_stats` uses rim as-is (no dunks added) for
+  rim share and at-rim FG%; leave that alone too.
+- **Card display is being redesigned before archetypes go live.**
+  `PlayerModal.jsx` (and `PlayerCard.jsx`, `BoardPage.jsx`, `PlayerFinder.jsx`)
+  show archetypes as colored pills, with each color read from the old
+  `archetype_defs` table and a `#38bdf8` fallback. Clearing that table
+  (`clear_mens_archetypes.sql`) therefore turns every badge the same blue.
+  The owner doesn't want the pill style kept, so the v2 labels need a new
+  display, with its colors defined outside `archetype_defs`, built before or
+  together with the go-live. Shot Difficulty / Adjusted SEI / Shot Creation
+  are stored on `player_stats` but not shown anywhere in `src/` yet.
+- **Status (2026-12-22):** the `supabase/archetypes_v2.sql` columns exist in
+  Supabase, and the 2027 PBP assisted-share data is loaded. Remaining before
+  go-live: preview with `assign_archetypes.py` (no `--write`), the new card
+  display, then clear `archetype_defs`, `--write`, and `--sync-board`.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
