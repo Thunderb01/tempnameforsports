@@ -849,8 +849,13 @@ Start here before building archetypes or checking stats.
     Examples: Tommy Humphries (St. Thomas), CJ Parker (Old Dominion),
     Howard Eisley Jr. (Michigan). The one-time repair pass described at the
     top of this file would fix them. Not done.
-  - 11 PBP players have no `players` row for the same reason and get no
+  - 2 PBP players have no `players` row for the same reason and get no
     assisted shares.
+  - Final state after the Dec 22 run: 5,180 players on the board, each with
+    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,324 have
+    `assisted_pct_rim`; the rest made no rim shots, so it's null by design.
+    No repeated `torvik_pid`, no repeated `(player_id, calendar_year)`, and
+    `team_players` has 5,180 rows.
 - **Running the pipeline from a Claude Code cloud session** needs the
   `tempnameforsports` environment, which can reach Supabase and has its key.
   The `Default` environment can't. Long runs hit dropped connections
