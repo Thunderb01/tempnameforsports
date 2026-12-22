@@ -568,16 +568,22 @@ def sync_team_players_from_db(db, dry_run):
     print("Fetching on_board players (id, name, current_team, year) …")
     players, page, page_size = [], 0, 1000
     while True:
+        # .order("id") is required: paging with .range() and no ORDER BY lets
+        # Postgres return a row on two pages and skip another, which crashed
+        # the insert below on a duplicate (team, player_id) in Dec 2026.
         res = db.table("players").select("id, name, current_team, year") \
-                .eq("on_board", True).range(page * page_size, (page + 1) * page_size - 1).execute()
+                .eq("on_board", True).order("id") \
+                .range(page * page_size, (page + 1) * page_size - 1).execute()
         players.extend(res.data or [])
         if len(res.data or []) < page_size:
             break
         page += 1
-    rows = [
-        {"team": p["current_team"], "player_id": p["id"], "name": p["name"], "year": p.get("year")}
-        for p in players if p.get("current_team")
-    ]
+    seen, rows = set(), []
+    for p in players:
+        if not p.get("current_team") or p["id"] in seen:
+            continue
+        seen.add(p["id"])
+        rows.append({"team": p["current_team"], "player_id": p["id"], "name": p["name"], "year": p.get("year")})
     no_team = len(players) - len(rows)
     print(f"  {len(players)} on_board players, {len(rows)} with a current_team to sync"
           f"{f' ({no_team} skipped, no current_team)' if no_team else ''}")
