@@ -87,7 +87,7 @@ def main():
         page, page_size = 0, 1000
         while True:
             res = db.table("players").select("id,name,current_team") \
-                .range(page * page_size, (page + 1) * page_size - 1).execute()
+                .order("id").range(page * page_size, (page + 1) * page_size - 1).execute()
             rows.extend(res.data)
             if len(res.data) < page_size:
                 break

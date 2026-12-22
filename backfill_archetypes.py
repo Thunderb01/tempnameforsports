@@ -285,7 +285,7 @@ def fetch_all_players(sb, view="vw_players", players_table="players", with_arche
     while True:
         res = sb.table(view) \
                 .select("id, name, primary_position, ppg, rpg, apg, 3p_pct, sei, ath, ris, dds, cdi") \
-                .range(offset, offset + page_size - 1) \
+                .order("id").range(offset, offset + page_size - 1) \
                 .execute()
         batch = res.data or []
         rows.extend(batch)
@@ -298,7 +298,7 @@ def fetch_all_players(sb, view="vw_players", players_table="players", with_arche
             arch_rows, offset = [], 0
             while True:
                 res = sb.table(players_table).select("id, archetype, archetype_overwrite") \
-                        .range(offset, offset + page_size - 1).execute()
+                        .order("id").range(offset, offset + page_size - 1).execute()
                 batch = res.data or []
                 arch_rows.extend(batch)
                 if len(batch) < page_size:

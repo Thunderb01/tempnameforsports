@@ -102,7 +102,7 @@ def normalise(s):
 def fetch_db_teams(sb):
     rows, page, PAGE = [], 0, 1000
     while True:
-        res = sb.table("teams").select("name").range(page * PAGE, (page + 1) * PAGE - 1).execute()
+        res = sb.table("teams").select("name").order("name").range(page * PAGE, (page + 1) * PAGE - 1).execute()
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < PAGE:

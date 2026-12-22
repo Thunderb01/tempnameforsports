@@ -374,7 +374,7 @@ def load_profiles(db, league=None):
         )
         if league:
             q = q.eq("league", league)
-        res = q.range(page * page_size, (page + 1) * page_size - 1).execute()
+        res = q.order("id").range(page * page_size, (page + 1) * page_size - 1).execute()
         rows.extend(res.data or [])
         if len(res.data or []) < page_size:
             break
@@ -392,7 +392,7 @@ def load_stats(db, league=None, season=None):
             q = q.eq("league", league)
         if season:
             q = q.eq("season", season)
-        res = q.range(page * page_size, (page + 1) * page_size - 1).execute()
+        res = q.order("id").range(page * page_size, (page + 1) * page_size - 1).execute()
         rows.extend(res.data or [])
         if len(res.data or []) < page_size:
             break
@@ -413,7 +413,7 @@ def load_splits(db, league=None):
             )
             if league:
                 q = q.eq("league", league)
-            res = q.range(page * page_size, (page + 1) * page_size - 1).execute()
+            res = q.order("id").range(page * page_size, (page + 1) * page_size - 1).execute()
             rows.extend(res.data or [])
             if len(res.data or []) < page_size:
                 break

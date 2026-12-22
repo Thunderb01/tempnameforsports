@@ -70,7 +70,7 @@ def main():
     page_size = 1000
     while True:
         res = db.table("players").select("id, name") \
-                .range(page * page_size, (page + 1) * page_size - 1) \
+                .order("id").range(page * page_size, (page + 1) * page_size - 1) \
                 .execute()
         batch = res.data or []
         rows.extend(batch)

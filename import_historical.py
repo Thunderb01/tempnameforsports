@@ -232,11 +232,14 @@ def build_rows(df, year, stored_metrics=None):
 
 def fetch_stored_metrics(year):
     """{torvik_pid: {sei, ath, ris, dds, cdi}} for every historical_stats row of this season."""
-    out, page = {}, 1000
+    # Offset by rows fetched, not len(out): rows without a torvik_pid never
+    # land in `out`, so len(out) would lag and re-read (or loop on) a page.
+    out, page, offset = {}, 1000, 0
     while True:
         res = (_client().table("historical_stats")
                .select("torvik_pid," + ",".join(METRIC_KEYS))
-               .eq("year", year).range(len(out), len(out) + page - 1).execute())
+               .eq("year", year).order("id").range(offset, offset + page - 1).execute())
+        offset += len(res.data or [])
         for r in res.data or []:
             if r.get("torvik_pid") is not None:
                 out[int(r["torvik_pid"])] = r

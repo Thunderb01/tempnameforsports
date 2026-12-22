@@ -205,7 +205,7 @@ def fetch_db_teams(sb) -> list[dict]:
     rows, page, PAGE = [], 0, 1000
     while True:
         res = sb.table("teams").select("name, espn_id, logo_url") \
-                .range(page * PAGE, (page + 1) * PAGE - 1).execute()
+                .order("name").range(page * PAGE, (page + 1) * PAGE - 1).execute()
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < PAGE:

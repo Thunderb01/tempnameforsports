@@ -120,7 +120,7 @@ def fetch_all_players(sb):
     while True:
         res = sb.table("players") \
                 .select("id, name, year, eligibility_years") \
-                .range(offset, offset + page_size - 1) \
+                .order("id").range(offset, offset + page_size - 1) \
                 .execute()
         batch = res.data or []
         all_rows.extend(batch)

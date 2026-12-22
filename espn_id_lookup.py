@@ -218,7 +218,7 @@ def fetch_all_supabase_players(sb, table, skip_existing):
     page, page_size = 0, 1000
     while True:
         q = sb.table(table).select("id, name, current_team, espn_id") \
-              .range(page * page_size, (page + 1) * page_size - 1)
+              .order("id").range(page * page_size, (page + 1) * page_size - 1)
         if skip_existing:
             q = q.is_("espn_id", "null")
         resp = q.execute()

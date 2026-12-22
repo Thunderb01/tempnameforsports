@@ -573,11 +573,12 @@ def repair_positions_from_prior_role(db, csv_path, dry_run):
     rows, page, page_size = [], 0, 1000
     while True:
         res = run_query(db.table("players").select("id, torvik_pid, positions, name, current_team") \
-                .range(page * page_size, (page + 1) * page_size - 1))
+                .order("id").range(page * page_size, (page + 1) * page_size - 1))
         rows.extend(res.data or [])
         if len(res.data or []) < page_size:
             break
         page += 1
+    rows = list({r["id"]: r for r in rows}.values())  # defensive de-dup by id
     print(f"  {len(rows)} total rows")
 
     corrupted = [p for p in rows if _is_corrupted_positions(p.get("positions"))]
@@ -659,11 +660,12 @@ def repair_departed_on_board(db, current_csv_path, dry_run):
     rows, page, page_size = [], 0, 1000
     while True:
         res = run_query(db.table("players").select("id, torvik_pid, name, current_team") \
-                .eq("on_board", True).range(page * page_size, (page + 1) * page_size - 1))
+                .eq("on_board", True).order("id").range(page * page_size, (page + 1) * page_size - 1))
         rows.extend(res.data or [])
         if len(res.data or []) < page_size:
             break
         page += 1
+    rows = list({r["id"]: r for r in rows}.values())  # defensive de-dup by id
     print(f"  {len(rows)} on_board=true row(s)")
 
     updates = [r for r in rows if r.get("torvik_pid") is not None and r["torvik_pid"] not in current_pids]
@@ -1817,11 +1819,12 @@ def main():
         _pl_rows, _page = [], 0
         while True:
             _res = run_query(_db_tmp.table("players").select("id, name, current_team, height, weight, torvik_pid, positions") \
-                          .range(_page * _ps, (_page + 1) * _ps - 1))
+                          .order("id").range(_page * _ps, (_page + 1) * _ps - 1))
             _pl_rows.extend(_res.data or [])
             if len(_res.data or []) < _ps:
                 break
             _page += 1
+        _pl_rows = list({p["id"]: p for p in _pl_rows}.values())  # defensive de-dup by id
 
         _pl_map = {p["id"]: p for p in _pl_rows}
         # torvik_pid -> already-known five-position eligibility set, for the
@@ -1885,7 +1888,7 @@ def main():
                 _res = run_query(db.table("player_stats") \
                           .select("player_id, assisted_pct_rim, assisted_pct_mid, assisted_pct_three") \
                           .eq("calendar_year", args.year) \
-                          .range(_page * 1000, (_page + 1) * 1000 - 1))
+                          .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
                 _assist_rows.extend(_res.data or [])
                 if len(_res.data or []) < 1000:
                     break
@@ -2010,11 +2013,12 @@ def main():
         page, page_size = 0, 1000
         while True:
             res = run_query(db.table("players").select("id, name, current_team, height, nil_valuation, torvik_pid") \
-                    .range(page * page_size, (page + 1) * page_size - 1))
+                    .order("id").range(page * page_size, (page + 1) * page_size - 1))
             players.extend(res.data)
             if len(res.data) < page_size:
                 break
             page += 1
+        players = list({p["id"]: p for p in players}.values())  # defensive de-dup by id
 
         print(f"  {len(players)} players in Supabase")
 
@@ -2047,11 +2051,12 @@ def main():
         _sr_rows, _page = [], 0
         while True:
             _sr = run_query(db.table("player_stats").select("id, player_id, calendar_year, cdi") \
-                    .range(_page * 1000, (_page + 1) * 1000 - 1))
+                    .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
             _sr_rows.extend(_sr.data or [])
             if len(_sr.data or []) < 1000:
                 break
             _page += 1
+        _sr_rows = list({r["id"]: r for r in _sr_rows}.values())  # defensive de-dup by id
         stats_lookup = {
             (r["player_id"], r["calendar_year"]): r["id"]
             for r in _sr_rows

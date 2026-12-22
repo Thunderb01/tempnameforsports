@@ -209,23 +209,28 @@ def bucket_for(csv_row, positions, metrics):
 
 
 # ── Supabase I/O ──────────────────────────────────────────────────────────────
-def fetch_all(db, table, select, eq=None, page=1000):
+def fetch_all(db, table, select, eq=None, page=1000, order="id"):
+    # `order` must name a unique column: .range() paging with no ORDER BY can
+    # return a row twice and skip another (see CLAUDE.md, 2027 season data).
     from db_retry import run_query
     rows, offset = [], 0
     while True:
         q = db.table(table).select(select)
         for k, v in (eq or {}).items():
             q = q.eq(k, v)
-        batch = run_query(q.range(offset, offset + page - 1)).data or []
+        batch = run_query(q.order(order).range(offset, offset + page - 1)).data or []
         rows.extend(batch)
         if len(batch) < page:
+            # Defensive: drop any row a page boundary returned twice.
+            if rows and order in rows[0]:
+                rows = list({r[order]: r for r in rows}.values())
             return rows
         offset += page
 
 
 def load_param_overrides(db, table):
     try:
-        rows = fetch_all(db, table, "key, value")
+        rows = fetch_all(db, table, "key, value", order="key")
     except Exception as e:
         print(f"  ⚠ Could not read {table} ({e}) — using built-in DEFAULT_PARAMS. "
               f"Run supabase/archetypes_v2.sql to create it.")
