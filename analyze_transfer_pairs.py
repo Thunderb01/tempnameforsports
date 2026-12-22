@@ -69,7 +69,7 @@ def fetch_all_historical(sb):
     while True:
         res = (sb.table("historical_stats")
                  .select(COLUMNS)
-                 .range(page * PAGE, (page + 1) * PAGE - 1)
+                 .order("id").range(page * PAGE, (page + 1) * PAGE - 1)
                  .execute())
         batch = res.data or []
         rows.extend(batch)

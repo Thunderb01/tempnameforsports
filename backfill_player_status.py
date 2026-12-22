@@ -51,7 +51,7 @@ def paginate(sb, table, select, **filters):
         q = sb.table(table).select(select)
         for col, val in filters.items():
             q = q.eq(col, val)
-        res = q.range(offset, offset + page_size - 1).execute()
+        res = q.order("id").range(offset, offset + page_size - 1).execute()
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < page_size:
@@ -66,7 +66,7 @@ def fetch_players(sb):
     while True:
         res = (sb.table("vw_players")
                .select("id, name, current_team, year")
-               .range(offset, offset + page_size - 1)
+               .order("id").range(offset, offset + page_size - 1)
                .execute())
         batch = res.data or []
         rows.extend(batch)
@@ -79,7 +79,7 @@ def fetch_players(sb):
     while True:
         res = (sb.table("players")
                .select("id, eligibility_years, player_status")
-               .range(offset, offset + page_size - 1)
+               .order("id").range(offset, offset + page_size - 1)
                .execute())
         batch = res.data or []
         extra_rows.extend(batch)
@@ -100,7 +100,7 @@ def fetch_portal_ids(sb):
         res = (sb.table("portal_transfers")
                .select("player_id")
                .gte("season_year", PORTAL_SEASON_MIN)
-               .range(offset, offset + page_size - 1)
+               .order("id").range(offset, offset + page_size - 1)
                .execute())
         batch = res.data or []
         rows.extend(batch)

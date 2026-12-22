@@ -58,7 +58,7 @@ def load_players():
     while True:
         res = supabase.table("players") \
             .select("id, name, current_team, player_status") \
-            .range(page * PAGE, (page + 1) * PAGE - 1) \
+            .order("id").range(page * PAGE, (page + 1) * PAGE - 1) \
             .execute()
         all_rows.extend(res.data or [])
         if len(res.data or []) < PAGE:

@@ -104,7 +104,7 @@ def parse_args():
 def fetch_all(sb, table, columns, filters=None):
     rows, page = [], 0
     while True:
-        q = sb.table(table).select(columns).range(page * PAGE, (page + 1) * PAGE - 1)
+        q = sb.table(table).select(columns).order("id").range(page * PAGE, (page + 1) * PAGE - 1)
         if filters:
             for apply_filter in filters:
                 q = apply_filter(q)
@@ -114,6 +114,9 @@ def fetch_all(sb, table, columns, filters=None):
         if len(batch) < PAGE:
             break
         page += 1
+    # Defensive: drop any row a page boundary returned twice.
+    if rows and "id" in rows[0]:
+        rows = list({r["id"]: r for r in rows}.values())
     return rows
 
 

@@ -132,7 +132,7 @@ def fetch_players(db):
     rows, start = [], 0
     while True:
         res = run_query(db.table("players").select(f"id, name, current_team, torvik_pid, on_board, {COLUMN}")
-                        .range(start, start + 999))
+                        .order("id").range(start, start + 999))
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < 1000:

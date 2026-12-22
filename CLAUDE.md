@@ -866,12 +866,14 @@ Start here before building archetypes or checking stats.
 - **`scraper_to_supabase.py --sync-team-players-from-db` paged `players`
   without `ORDER BY`** (fixed 2026-12-22), so Postgres returned a row twice
   and skipped others. The rebuild crashed on a duplicate `(team, player_id)`
-  after deleting the table, leaving 181 players off team rosters. Any new
-  `.range()` pagination loop must `.order()` on a unique column. Several
-  existing loops in `torvik_metrics.py`/`torvik_metrics_w.py`/
-  `import_pbp_shot_assists.py` still don't, including the `pid_lookup` and
-  `(player_id, calendar_year)` stats lookups, where a skipped row could create
-  a duplicate. No duplicates were found after the Dec 22 run.
+  after deleting the table, leaving 181 players off team rosters. **Every
+  `.range()` pagination loop must `.order()` on a unique column** (`id`, or
+  `name` for `teams`, `key` for `archetype_params`). All loops in the repo's
+  Python scripts were fixed the same day; the ones that build an identity
+  lookup (`pid_lookup`, the `(player_id, calendar_year)` stats lookup, the
+  generic `fetch_all()` helpers) also de-duplicate by id. Supabase was
+  checked afterwards: no repeated `torvik_pid` in `players`/`w_players`, no
+  repeated `(player_id, calendar_year)` in `player_stats`/`w_player_stats`.
 
 ### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live
 
