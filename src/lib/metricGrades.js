@@ -98,6 +98,28 @@ export function metricGrade(index, bucket, key, val) {
   return { label: letterGrade(pct), pct };
 }
 
+/**
+ * Whether a season's player_stats row belongs in that season's grade pool.
+ *
+ * The live (newest) season ranks only players on the board right now. Its
+ * player_stats can also hold rows for players who aren't on this season's
+ * board: on 2026-12-22, 2,024 of 7,204 rows for 2027, about 1,186 of them
+ * never shrunk (CDI up to 99.9) and left over from an earlier run. Ranking
+ * against those pushed every current player's grade down. A past season
+ * keeps everyone with a row: departed players really played that season,
+ * and `on_board` describes today's board, not theirs.
+ *
+ * @param player     the players / w_players row ({ on_board }), or undefined
+ * @param year       the season being graded
+ * @param liveSeason the newest calendar_year on file; null when unknown,
+ *                   which keeps every row (the old behavior)
+ */
+export function inSeasonGradePool(player, year, liveSeason) {
+  if (!player) return false;
+  if (liveSeason == null || Number(year) !== Number(liveSeason)) return true;
+  return player.on_board !== false;
+}
+
 // First season whose stored metrics went through shrink_toward_average()
 // (added 2026-11-13, during the 2026-27 season = calendar_year 2027). Earlier
 // seasons' metrics are plain percentiles, which letterGrade() already grades

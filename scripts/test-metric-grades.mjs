@@ -2,7 +2,7 @@
 // Run: node scripts/test-metric-grades.mjs (also part of `npm run build`).
 import {
   buildGradeIndex, percentileOf, metricGrade, graderFor, MIN_PEER_POOL, GRADED_METRICS,
-  percentileGradeSeason, FIRST_SHRUNK_SEASON,
+  percentileGradeSeason, FIRST_SHRUNK_SEASON, inSeasonGradePool,
 } from "../src/lib/metricGrades.js";
 import { letterGrade } from "../src/lib/display.js";
 
@@ -86,4 +86,27 @@ check("live overall", percentileGradeSeason({ overall: true }), "overall");
 check("no row", percentileGradeSeason({}), null);
 
 console.log(failures ? `\n${failures} FAILED` : "\nAll metric-grade tests passed.");
+console.log("── inSeasonGradePool ──");
+check("live season: on-board player kept", inSeasonGradePool({ on_board: true }, 2027, 2027), true);
+check("live season: departed player dropped", inSeasonGradePool({ on_board: false }, 2027, 2027), false);
+check("live season: on_board missing counts as on board", inSeasonGradePool({}, 2027, 2027), true);
+check("past season: departed player kept", inSeasonGradePool({ on_board: false }, 2027, 2028), true);
+check("live season unknown: departed player kept (old behavior)", inSeasonGradePool({ on_board: false }, 2027, null), true);
+check("no players row: dropped", inSeasonGradePool(undefined, 2027, 2027), false);
+check("year as string still matches", inSeasonGradePool({ on_board: false }, "2027", 2027), false);
+
+// The real failure: unshrunk departed rows (up to 99.9) in the live pool push
+// the best on-board player (shrunk max ~89.6) out of the top grade.
+{
+  const onBoard = Array.from({ length: 100 }, (_, i) => ({ on_board: true, cdi: 40 + i * 0.5 }));   // 40 .. 89.5
+  const departed = Array.from({ length: 40 }, (_, i) => ({ on_board: false, cdi: 60 + i }));        // 60 .. 99
+  const all = [...onBoard, ...departed];
+  const idx = rows => buildGradeIndex(rows, { bucketOf: () => "Guard" });
+  const best = 89.5;
+  const before = metricGrade(idx(all), "Guard", "cdi", best);
+  const after = metricGrade(idx(all.filter(r => inSeasonGradePool(r, 2027, 2027))), "Guard", "cdi", best);
+  check("best on-board player: A+ once departed rows are filtered", after.label, "A+");
+  check("best on-board player: below A+ with departed rows in the pool", before.label !== "A+", true);
+}
+
 process.exit(failures ? 1 : 0);
