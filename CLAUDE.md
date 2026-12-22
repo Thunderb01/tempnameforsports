@@ -859,10 +859,14 @@ Start here before building archetypes or checking stats.
 - **Running the pipeline from a Claude Code cloud session** needs the
   `tempnameforsports` environment, which can reach Supabase and has its key.
   The `Default` environment can't. Long runs hit dropped connections
-  (`httpx.ReadError`), and `db_retry.run_query` / postgrest don't retry
-  updates. The Dec 22 run got through with a session-only `sitecustomize.py`
-  that let postgrest retry PATCH. Every pipeline update is an idempotent
-  write by `id`, so if a run dies midway, rerunning it is safe.
+  (`httpx.ReadError`) every few thousand requests. `db_retry.run_query`
+  retries those for updates (PATCH) only, since every pipeline update sets
+  fixed values on a row by `id` and resending it is harmless. Inserts (POST)
+  are not retried on a read error, so a lost response can't duplicate a row.
+  Route every write through `run_query`, never a bare `.execute()`, and keep
+  any new `.update()` idempotent. (The Dec 22 run predates this and used a
+  session-only `sitecustomize.py` patch instead.) If a run still dies
+  midway, rerunning it is safe. Tests: `python test_db_retry.py`.
 - **`scraper_to_supabase.py --sync-team-players-from-db` paged `players`
   without `ORDER BY`** (fixed 2026-12-22), so Postgres returned a row twice
   and skipped others. The rebuild crashed on a duplicate `(team, player_id)`

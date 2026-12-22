@@ -59,6 +59,8 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
+from db_retry import run_query
+
 SUPABASE_URL         = os.environ.get("SUPABASE_URL", "")
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 
@@ -145,7 +147,7 @@ def fetch_all(sb, table, columns, filters=None):
         if filters:
             for apply_filter in filters:
                 q = apply_filter(q)
-        res = q.execute()
+        res = run_query(q)
         batch = res.data or []
         rows.extend(batch)
         if len(batch) < PAGE:
@@ -228,14 +230,14 @@ def main():
 
     written = 0
     for stats_id, vals in updates:
-        sb.table(cfg["stats_table"]).update(vals).eq("id", stats_id).execute()
+        run_query(sb.table(cfg["stats_table"]).update(vals).eq("id", stats_id))
         written += 1
         if written % 500 == 0:
             print(f"  ... {written}/{len(updates)} updated")
 
     created = 0
     for chunk in chunked(inserts, CHUNK):
-        sb.table(cfg["stats_table"]).insert(chunk).execute()
+        run_query(sb.table(cfg["stats_table"]).insert(chunk))
         created += len(chunk)
         if created % 500 == 0:
             print(f"  ... {created}/{len(inserts)} inserted")
