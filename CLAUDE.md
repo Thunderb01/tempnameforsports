@@ -818,6 +818,56 @@ carries. Decisions, all by request:
 
 ---
 
+### 2027 season data: what's loaded, and where (last refresh 2026-12-22)
+
+Start here before building archetypes or checking stats.
+- **Source files in the repo**, both pulled from Barttorvik on the same day
+  and matched by `torvik_pid`:
+  - `data/torvik_2027.csv`: advanced stats, 5,190 players, with the header
+    added by `parse_trank_response()`. This is the live CSV.
+    `data/trank_data_2027.csv` is a stale Nov 8 precursor: never pass it to
+    `run_season_pipeline.py`. Its board-cleanup step would take ~950
+    current players off the board.
+  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,917
+    players. The raw made/missed/assisted counts per zone (rim, mid, three,
+    dunk) exist **only in this file**. The database stores just the derived
+    percentages.
+- **In Supabase**, the 2027 `player_stats` rows have `assisted_pct_rim/_mid/
+  _three` from `import_pbp_shot_assists.py`, plus `shot_difficulty`,
+  `adjusted_sei` and `shot_creation`, computed from those by
+  `torvik_metrics.py` in the same run. So the archetype prerequisite "PBP
+  assisted-share data in Supabase" (see Archetypes v2 below) is met for
+  2027. The old `archetype_defs` still need clearing before going live.
+- **Known gaps in this load:**
+  - The CSV is missing one game per pair for Villanova vs Saint Joseph's and
+    UNLV vs Washington St. The PBP file has both games, so 32 players are
+    one game off between the two files. The export had no date filter, so
+    this is Barttorvik-side.
+  - 10 CSV players can't be created and stay off the board. Each has an old
+    no-`torvik_pid` row from `scraper_to_supabase.py` (source `program`)
+    that blocks the insert via `UNIQUE (name, current_team, source)`.
+    Examples: Tommy Humphries (St. Thomas), CJ Parker (Old Dominion),
+    Howard Eisley Jr. (Michigan). The one-time repair pass described at the
+    top of this file would fix them. Not done.
+  - 11 PBP players have no `players` row for the same reason and get no
+    assisted shares.
+- **Running the pipeline from a Claude Code cloud session** needs the
+  `tempnameforsports` environment, which can reach Supabase and has its key.
+  The `Default` environment can't. Long runs hit dropped connections
+  (`httpx.ReadError`), and `db_retry.run_query` / postgrest don't retry
+  updates. The Dec 22 run got through with a session-only `sitecustomize.py`
+  that let postgrest retry PATCH. Every pipeline update is an idempotent
+  write by `id`, so if a run dies midway, rerunning it is safe.
+- **`scraper_to_supabase.py --sync-team-players-from-db` paged `players`
+  without `ORDER BY`** (fixed 2026-12-22), so Postgres returned a row twice
+  and skipped others. The rebuild crashed on a duplicate `(team, player_id)`
+  after deleting the table, leaving 181 players off team rosters. Any new
+  `.range()` pagination loop must `.order()` on a unique column. Several
+  existing loops in `torvik_metrics.py`/`torvik_metrics_w.py`/
+  `import_pbp_shot_assists.py` still don't, including the `pid_lookup` and
+  `(player_id, calendar_year)` stats lookups, where a skipped row could create
+  a duplicate. No duplicates were found after the Dec 22 run.
+
 ### Player Archetypes v2 (Player Archetype Definitions, Draft v1) — built, NOT live
 
 A rule-based replacement for the old admin-editable `archetype_defs` min/max
