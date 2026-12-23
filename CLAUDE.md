@@ -937,6 +937,18 @@ without `--write` to see what it would assign.
   Admin → Archetypes → Recompute would overwrite it from the old defs.
   Coach-fit grouping (spec section 10) must group on `archetype_base`, not
   the Elite-prefixed `archetype`.
+- **Composites are ranked within position before the rules apply (2027 on,
+  2026-12-23, by request).** Shrunk metrics top out near 90, so the 90/95
+  star cutoffs were unreachable. `archetypes.rank_within_position()` turns
+  each composite into a mid-rank percentile within Guard/Wing/Forward/Big
+  (pool ≥ `MIN_PEER_POOL` 25, else raw), the same way `metricGrades.js`
+  grades card letters. Seasons before `FIRST_SHRUNK_SEASON` (2027) aren't
+  re-ranked. `archetype_inputs` stores the ranks the rules read, plus each
+  stored metric as `<metric>_score`.
+- **The live season classifies on-board players only**, like
+  `inSeasonGradePool()`: 2027 skips 2,024 off-board stats rows, which would
+  otherwise get labels and distort the ranking. Default CSV is
+  `data/torvik_<year>.csv`, falling back to `data/trank_data_<year>.csv`.
 - **Shot Difficulty is now rate × volume** (spec section 4): the existing
   rate times bucket-weighted unassisted makes per game, ranked within
   position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
@@ -963,10 +975,13 @@ without `--write` to see what it would assign.
   display, with its colors defined outside `archetype_defs`, built before or
   together with the go-live. Shot Difficulty / Adjusted SEI / Shot Creation
   are stored on `player_stats` but not shown anywhere in `src/` yet.
-- **Status (2026-12-22):** the `supabase/archetypes_v2.sql` columns exist in
-  Supabase, and the 2027 PBP assisted-share data is loaded. Remaining before
-  go-live: preview with `assign_archetypes.py` (no `--write`), the new card
-  display, then clear `archetype_defs`, `--write`, and `--sync-board`.
+- **Status (2026-12-23):** every Supabase prerequisite is done: the
+  `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
+  loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
+  board shows no archetypes right now). The pipeline re-ran 2026-12-23 with
+  stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
+  identical). Remaining before go-live: preview, the new card display, then
+  `--write` and `--sync-board`.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 

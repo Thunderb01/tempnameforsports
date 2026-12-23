@@ -16,9 +16,15 @@ THIS IS NOT LIVE YET. Two prerequisites, per the spec owner:
      Shot Difficulty is blank and every rule that reads it is "not met".
 Until then, run it without --write to see what it WOULD assign.
 
+For the live (newest) season only on-board players are classified;
+off-board players' stats rows for it are skipped.
+
 Where each input comes from (INPUT_SOURCES below -- the one place to change
 when a data location is confirmed):
-  - sei/ath/ris/dds/cdi/shot_difficulty: player_stats row for --year
+  - sei/ath/ris/dds/cdi/shot_difficulty: player_stats row for --year. From
+    2027 (archetypes.FIRST_SHRUNK_SEASON) these are shrunk toward 50, so each
+    is re-ranked within Guard/Wing/Forward/Big first
+    (archetypes.rank_within_position), like the card letter grades.
   - usg, ast_to, three_pct: player_stats (usg, ast_tov, torvik_3p_pct)
   - tpa_pg, blk_40, rim_share, rim_fg_pct: derived from the season's Torvik
     CSV (--csv), joined on torvik_pid. Supabase stores none of these as-is
@@ -36,7 +42,7 @@ supabase/archetypes_v2.sql once in the Supabase SQL Editor.
 
 Usage:
     python assign_archetypes.py --year 2026                         # report only
-    python assign_archetypes.py --year 2026 --csv data/trank_data_2026.csv
+    python assign_archetypes.py --year 2027 --csv data/torvik_2027.csv
     python assign_archetypes.py --year 2026 --preview-csv out.csv   # per-player dump
     python assign_archetypes.py --year 2026 --write                 # store on player_stats
     python assign_archetypes.py --year 2026 --write --sync-board    # + players.archetype
@@ -70,7 +76,9 @@ SPORTS = {
         "stats": "player_stats",
         "params": "archetype_params",
         "old_defs": "archetype_defs",
-        "default_csv": "data/trank_data_{year}.csv",
+        # torvik_<year>.csv is the live file from 2027 on; trank_data_<year>.csv
+        # holds earlier seasons (and a stale Nov 8 precursor for 2027).
+        "default_csv": ["data/torvik_{year}.csv", "data/trank_data_{year}.csv"],
         "metrics_module": "torvik_metrics",
     },
     "womens": {
@@ -78,7 +86,7 @@ SPORTS = {
         "stats": "w_player_stats",
         "params": "w_archetype_params",
         "old_defs": "w_archetype_defs",
-        "default_csv": "data/trank_ncaaw_{year}.csv",
+        "default_csv": ["data/trank_ncaaw_{year}.csv"],
         "metrics_module": "torvik_metrics_w",
     },
 }
@@ -228,6 +236,15 @@ def fetch_all(db, table, select, eq=None, page=1000, order="id"):
         offset += page
 
 
+def run_query_newest_season(db, table):
+    """Newest calendar_year in the stats table, or None."""
+    from db_retry import run_query
+    rows = run_query(db.table(table).select("calendar_year")
+                     .not_.is_("calendar_year", "null")
+                     .order("calendar_year", desc=True).limit(1)).data or []
+    return int(rows[0]["calendar_year"]) if rows else None
+
+
 def load_param_overrides(db, table):
     try:
         rows = fetch_all(db, table, "key, value", order="key")
@@ -299,8 +316,8 @@ def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--year", type=int, help="calendar_year of the season to classify")
     p.add_argument("--womens", action="store_true", help="w_players / w_player_stats / w_archetype_params")
-    p.add_argument("--csv", help="Torvik trank CSV for the season (default: data/trank_data_<year>.csv, "
-                                 "women's: data/trank_ncaaw_<year>.csv)")
+    p.add_argument("--csv", help="Torvik trank CSV for the season (default: data/torvik_<year>.csv, "
+                                 "else data/trank_data_<year>.csv; women's: data/trank_ncaaw_<year>.csv)")
     p.add_argument("--preview-csv", help="Write every player's inputs + assignment to this CSV")
     p.add_argument("--write", action="store_true", help="Store results on the season's stats rows")
     p.add_argument("--sync-board", action="store_true",
@@ -335,7 +352,9 @@ def main():
     n_over = sum(1 for k, v in params.items() if v != A.DEFAULT_PARAMS[k])
     print(f"Parameters: {len(params)} ({n_over} overridden from {sport['params']})")
 
-    csv_path = args.csv or sport["default_csv"].format(year=args.year)
+    csv_path = args.csv or next(
+        (c.format(year=args.year) for c in sport["default_csv"] if os.path.exists(c.format(year=args.year))),
+        sport["default_csv"][0].format(year=args.year))
     csv_by_pid = {}
     if os.path.exists(csv_path):
         csv_by_pid = load_csv_by_pid(csv_path, metrics)
@@ -351,37 +370,67 @@ def main():
     print(f"  {len(stats_rows)} stats rows")
 
     print(f"Fetching {sport['players']} …")
-    players = fetch_all(db, sport["players"], "id, name, current_team, torvik_pid, positions, archetype_override")
+    players = fetch_all(db, sport["players"], "id, name, current_team, torvik_pid, positions, archetype_override, on_board")
     print(f"  {len(players)} players")
 
-    records, n_no_bucket, n_no_stats = [], 0, 0
+    # The live (newest) season only classifies players on the board. Its
+    # stats table also holds rows for players who have since left the board,
+    # some never shrunk (left over from an earlier run); they'd get labels
+    # nobody sees and would distort the within-position ranking below. Past
+    # seasons keep everyone, since departed players really played them.
+    # Same rule as inSeasonGradePool() in src/lib/metricGrades.js.
+    newest = run_query_newest_season(db, sport["stats"])
+    live_only = newest is not None and args.year == newest
+    if live_only:
+        print(f"  {args.year} is the live season: classifying on-board players only")
+
+    pending, n_no_bucket, n_no_stats, n_off_board = [], 0, 0, 0
     for p in players:
         stats = stats_by_player.get(p["id"])
         if not stats:
             n_no_stats += 1
             continue
+        if live_only and p.get("on_board") is False:
+            n_off_board += 1
+            continue
         pid = _num(p.get("torvik_pid"))
         csv_row = csv_by_pid.get(int(pid)) if pid is not None else None
         bucket = bucket_for(csv_row, p.get("positions"), metrics)
-        inputs = gather_inputs(stats, csv_row)
-        result = A.classify(inputs, bucket, params)
-        if result is None:
+        if A.group_for_bucket(bucket) is None:
             n_no_bucket += 1
             continue
-        records.append({"player": p, "stats_id": stats["id"], "bucket": bucket,
-                        "inputs": inputs, "result": result})
+        pending.append({"player": p, "stats_id": stats["id"], "bucket": bucket,
+                        "scores": gather_inputs(stats, csv_row)})
 
+    # Shrunk seasons: re-rank the composites within position before the
+    # percentile cutoffs apply (see archetypes.rank_within_position).
+    if args.year >= A.FIRST_SHRUNK_SEASON:
+        print(f"  Ranking composites within position ({args.year} metrics are shrunk toward 50)")
+        ranked = A.rank_within_position([(r["bucket"], r["scores"]) for r in pending])
+    else:
+        ranked = [r["scores"] for r in pending]
+
+    records = []
+    for r, inputs in zip(pending, ranked):
+        r["inputs"] = inputs
+        r["result"] = A.classify(inputs, r["bucket"], params)
+        records.append(r)
+
+    if n_off_board:
+        print(f"  skipped {n_off_board} off-board players with {args.year} stats rows")
     print_report(records, n_no_bucket, n_no_stats)
 
     if args.preview_csv:
-        fields = ["name", "team", "bucket", "group", "label", "base", "elite", "count95", "count90"] + A.ALL_INPUTS
+        fields = (["name", "team", "bucket", "group", "label", "base", "elite", "count95", "count90"]
+                  + A.ALL_INPUTS + [f"{k}_score" for k in A.COMPOSITES])
         with open(args.preview_csv, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()
             for r in records:
                 w.writerow({"name": r["player"].get("name"), "team": r["player"].get("current_team"),
                             "bucket": r["bucket"], **{k: r["result"][k] for k in
-                            ("group", "label", "base", "elite", "count95", "count90")}, **r["inputs"]})
+                            ("group", "label", "base", "elite", "count95", "count90")}, **r["inputs"],
+                            **{f"{k}_score": r["scores"].get(k) for k in A.COMPOSITES}})
         print(f"Preview written to {args.preview_csv}")
 
     if not args.write:
@@ -413,7 +462,12 @@ def main():
             # Exact inputs this label was decided from, so a later
             # re-tune or a "why is X a Stretch Big" question can be
             # answered without re-deriving the CSV.
-            "archetype_inputs":   json.loads(json.dumps({k: _clean(v) for k, v in r["inputs"].items()})),
+            # The composites here are the within-position ranks the rules
+            # read; "<metric>_score" keeps the stored (shrunk) metric beside it.
+            "archetype_inputs":   json.loads(json.dumps({
+                **{k: _clean(v) for k, v in r["inputs"].items()},
+                **{f"{k}_score": _clean(r["scores"].get(k)) for k in A.COMPOSITES},
+            })),
         }).eq("id", r["stats_id"]))
         if args.sync_board and r["player"].get("archetype_override") is None:
             run_query(db.table(sport["players"]).update({
