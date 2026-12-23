@@ -435,6 +435,15 @@ fixed on the display side instead:
   `*_overall` blends on the view, and inline-only stats (`calendar_year`
   null) rank against the current view. `PlayerComparison` builds its index
   straight from `allPlayers`.
+- **The live season's pool is on-board players only** (fixed 2026-12-22,
+  `inSeasonGradePool()`). The newest `calendar_year` in `player_stats` is
+  treated as the live season, and its pool drops rows whose player has
+  `on_board = false`. 2027 had 2,024 such rows out of 7,204, about 1,186 of
+  them never shrunk (CDI up to 99.9), left over from an earlier run. They
+  held the top grades out of reach: only 2% of on-board grades were A+
+  instead of the scale's 5%. A past season keeps every row, since departed
+  players really played that season. The stale rows themselves are still in
+  `player_stats`; deleting them is a separate, undecided step.
 - **`letterGrade()` itself is unchanged and still correct for inputs that are
   already uniform percentiles**: AppPage/womens AppPage team grades (from rank)
   and the roster-aggregated `SkillProfile` (no `gradeFor` prop) keep using it

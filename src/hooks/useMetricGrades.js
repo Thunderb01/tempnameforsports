@@ -8,7 +8,9 @@
 // cache, shared across every modal open):
 //   season = <calendar_year>  → that season's player_stats / w_player_stats
 //                               rows, so a past season is graded against its
-//                               own peers, not this season's.
+//                               own peers, not this season's. The newest
+//                               season keeps only players on the board
+//                               (inSeasonGradePool in metricGrades.js).
 //   season = "current"        → current-season metrics on vw_players /
 //                               vw_w_players (players with no player_stats
 //                               row, e.g. team_freshmen, fall back here).
@@ -23,7 +25,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { buildGradeIndex, GRADED_METRICS } from "@/lib/metricGrades";
+import { buildGradeIndex, GRADED_METRICS, inSeasonGradePool } from "@/lib/metricGrades";
 import { legacyBucketFor } from "@/lib/positions";
 
 const TABLES = {
@@ -72,9 +74,26 @@ function loadPositions(sport) {
   return cached(`${sport}:positions`, async () => {
     const rows = await fetchAll(() => supabase
       .from(t.players)
-      .select("id,positions,primary_position")
+      .select("id,positions,primary_position,on_board")
       .order("id"));
     return new Map(rows.map(r => [r.id, r]));
+  });
+}
+
+// Newest calendar_year in the stats table: the live season, whose pool is
+// limited to players on the board. null if the lookup fails, which keeps
+// every row in the pool.
+function loadLiveSeason(sport) {
+  const t = TABLES[sport];
+  return cached(`${sport}:liveSeason`, async () => {
+    const { data, error } = await supabase
+      .from(t.stats)
+      .select("calendar_year")
+      .not("calendar_year", "is", null)
+      .order("calendar_year", { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    return data?.[0]?.calendar_year ?? null;
   });
 }
 
@@ -92,17 +111,18 @@ export function loadGradeIndex(sport, season) {
   const year = Number(season);
   if (!Number.isFinite(year)) return Promise.resolve(null);
   return cached(`${t}:index:${year}`, async () => {
-    const [stats, positions] = await Promise.all([
+    const [stats, positions, liveSeason] = await Promise.all([
       fetchAll(() => supabase
         .from(TABLES[t].stats)
         .select(["player_id", ...GRADED_METRICS].join(","))
         .eq("calendar_year", year)
         .order("player_id")),
       loadPositions(t),
+      loadLiveSeason(t),
     ]);
     if (!positions) return null;
     return buildGradeIndex(
-      stats.filter(s => positions.has(s.player_id)),
+      stats.filter(s => inSeasonGradePool(positions.get(s.player_id), year, liveSeason)),
       { bucketOf: s => legacyBucketFor(positions.get(s.player_id)) },
     );
   });
