@@ -759,6 +759,14 @@ OVERALL_RATING_WEIGHTS = {
 }
 
 
+# Columns the overall blend reads from each prior season's stats row. The
+# history query selects exactly these, so the fetch and the blend can't drift
+# apart again: until 2026-12-23 the query selected only `cdi`, so every
+# other *_overall (dds/sei/ath/ris/nil) silently fell back to the current
+# season alone.
+OVERALL_HISTORY_COLUMNS = ("cdi", "dds", "sei", "ath", "ris", "nil_valuation")
+
+
 def compute_overall_rating(values):
     """Blend a player's current-season value with however many prior
     seasons exist, current season first. values[0] is this season;
@@ -2058,7 +2066,7 @@ def main():
         # Build stats lookup: (player_id, calendar_year) → stats row id (paginated)
         _sr_rows, _page = [], 0
         while True:
-            _sr = run_query(db.table("player_stats").select("id, player_id, calendar_year, cdi") \
+            _sr = run_query(db.table("player_stats").select("id, player_id, calendar_year, " + ", ".join(OVERALL_HISTORY_COLUMNS)) \
                     .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
             _sr_rows.extend(_sr.data or [])
             if len(_sr.data or []) < 1000:
@@ -2081,8 +2089,7 @@ def main():
         _history_by_player = {}
         for r in _sr_rows:
             _history_by_player.setdefault(r["player_id"], {})[r["calendar_year"]] = {
-                "cdi": r.get("cdi"), "dds": r.get("dds"), "sei": r.get("sei"),
-                "ath": r.get("ath"), "ris": r.get("ris"), "nil_valuation": r.get("nil_valuation"),
+                k: r.get(k) for k in OVERALL_HISTORY_COLUMNS
             }
     else:
         pid_lookup            = {}

@@ -531,6 +531,14 @@ actually computed" convention as every other optional field in this loop.
 `nil_valuation_overall` is gated behind the same `nil is not None and not
 args.skip_nil` check the rest of NIL already uses.
 
+**Only CDI was actually blended until 2026-12-23.** The history query
+selected just `cdi`, so `dds`/`sei`/`ath`/`ris`/`nil_valuation_overall`
+fell back to the current season alone for every returning player (all 3,069
+on the 2027 board). The query now selects `OVERALL_HISTORY_COLUMNS` (both
+files), the same tuple the blend reads, so the two can't drift apart.
+`nil_valuation_overall` still equals the current season: no prior season has
+a stored `player_stats.nil_valuation` yet.
+
 **Known accepted imprecision**: a season's stored `cdi`/`dds`/etc. was
 computed under whatever formula version was live that season — blending a
 prior season's number with this season's under the current formula mixes
