@@ -978,9 +978,10 @@ without `--write` to see what it would assign.
 - **Status (2026-12-23):** every Supabase prerequisite is done: the
   `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
   loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
-  board shows no archetypes right now). Remaining before go-live: re-run the
-  season pipeline (stored DDS predates the stops-per-40 fix), preview, the
-  new card display, then `--write` and `--sync-board`.
+  board shows no archetypes right now). The pipeline re-ran 2026-12-23 with
+  stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
+  identical). Remaining before go-live: preview, the new card display, then
+  `--write` and `--sync-board`.
 - Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
