@@ -13,15 +13,18 @@
 // number shown and the pipeline are both unchanged.
 //
 // Peer groups are the Full Board / metric 4-bucket split (Guard/Wing/Forward/
-// Big via legacyBucketFor()), the same groups the metrics are computed in.
+// Big), the groups the metrics are computed in: metricBucketFor(), which is
+// NOT quite the Full Board display bucket.
 //
 // Pure, with no Supabase import, so scripts/test-metric-grades.mjs can run it
 // under plain node. Population loading lives in src/hooks/useMetricGrades.js.
 
 import { letterGrade } from "./display.js";
-import { legacyBucketFor } from "./positions.js";
+import { metricBucketFor } from "./positions.js";
 
 export const GRADED_METRICS = ["sei", "ath", "ris", "dds", "cdi"];
+// Men's-only shot metrics (player_stats from 2027 on), graded the same way.
+export const SHOT_METRICS = ["adjusted_sei", "shot_creation", "shot_difficulty"];
 
 // A peer group smaller than this is too thin to rank against: fall back to
 // grading the raw score (the old behavior) rather than handing out A+ for
@@ -37,12 +40,12 @@ function isNum(v) {
  *
  * @param rows      any iterable of row objects
  * @param opts.bucketOf (row) => "Guard"|"Wing"|"Forward"|"Big"|undefined.
- *                  Defaults to legacyBucketFor(row) (reads positions /
+ *                  Defaults to metricBucketFor(row) (reads positions /
  *                  primary_position / pos).
  * @param opts.valuesOf (row) => { sei, ath, ris, dds, cdi }. Defaults to the
  *                  row itself.
  */
-export function buildGradeIndex(rows, { bucketOf = legacyBucketFor, valuesOf = r => r } = {}) {
+export function buildGradeIndex(rows, { bucketOf = metricBucketFor, valuesOf = r => r } = {}) {
   const index = {};
   for (const row of rows || []) {
     if (!row) continue;
@@ -51,7 +54,7 @@ export function buildGradeIndex(rows, { bucketOf = legacyBucketFor, valuesOf = r
     const vals = valuesOf(row);
     if (!vals) continue;
     const b = (index[bucket] ??= {});
-    for (const key of GRADED_METRICS) {
+    for (const key of [...GRADED_METRICS, ...SHOT_METRICS]) {
       if (isNum(vals[key])) (b[key] ??= []).push(Number(vals[key]));
     }
   }
@@ -144,6 +147,6 @@ export function percentileGradeSeason({ archiveSeason = null, overall = false, r
 
 /** Convenience: a (key, val) => label grader bound to one player's bucket. */
 export function graderFor(index, player) {
-  const bucket = player ? legacyBucketFor(player) : undefined;
+  const bucket = player ? metricBucketFor(player) : undefined;
   return (key, val) => metricGrade(index, bucket, key, val).label;
 }

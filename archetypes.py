@@ -52,7 +52,8 @@ from collections import defaultdict
 
 # ── Canonical input names ─────────────────────────────────────────────────────
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
-RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct"]
+# off_ball_shooter: 0 = no, 1 = qualifies, 2 = proven elite (off_ball_shooting.py).
+RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter"]
 ALL_INPUTS = COMPOSITES + RAW_STATS
 
 # The five composites the star counts run over. Shot Difficulty is excluded
@@ -79,6 +80,7 @@ RULES = {
         ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
         ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
         ("all_around_star",    "All-Around Star Guard",   [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
         ("scoring_guard",      "Scoring Guard",           [("usg", ">", 22), ("any", [("sei", ">=", 65), ("shot_difficulty", ">=", 70)])]),
         ("rim_pressure",       "Rim-Pressure Guard",      [("ris", ">=", 70), ("rim_share", ">=", 0.30)]),
@@ -89,6 +91,7 @@ RULES = {
     "wing": [
         ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
         ("all_around_star",    "All-Around Star Wing",    [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
         ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
         ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
@@ -101,6 +104,7 @@ RULES = {
     "forward": [
         ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
         ("all_around_star",    "All-Around Star Forward", [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("off_ball_shooter",   "Off-Ball Shooting Forward", [("off_ball_shooter", ">=", 1)]),
         ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
         # Inside-Out and Interior come before Shot-Creating: they're the more
         # specific high-usage profiles, and Shot-Creating otherwise took 127
@@ -159,6 +163,9 @@ ELITE_COMPOSITES = {
     "Hub Big":                ("cdi", "ris"),
     "Rim Runner":             ("ris", "ath"),
 }
+
+# Their Elite prefix comes from off_ball_shooter == 2, not a composite pair.
+OFF_BALL_SHOOTER_LABELS = {"Off-Ball Shooter", "Off-Ball Shooting Forward"}
 
 _OP_NAMES = {">=": "min", ">": "gt", "<=": "max", "<": "lt"}
 _OPS = {
@@ -332,6 +339,9 @@ def classify(inputs, bucket, params=None):
         a, b = (values.get(k) for k in pair)
         bar = p["elite.threshold"]
         elite = a is not None and b is not None and a >= bar and b >= bar
+    elif base in OFF_BALL_SHOOTER_LABELS:
+        # Elite = the same proven group that gets the NIL bonus.
+        elite = values["off_ball_shooter"] >= 2
 
     return {
         "group": group,

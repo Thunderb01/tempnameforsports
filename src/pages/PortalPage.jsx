@@ -6,7 +6,8 @@ import { getBoardCache } from "@/hooks/useRosterBoard";
 import { supabase }    from "@/lib/supabase";
 import { getTeamConference } from "@/lib/teamLookup";
 import { money, nilRange, projectedTier, tierColor } from "@/lib/display";
-import { ratingDollars } from "@/lib/nilBudget";
+import { ratingDollars, nilFieldsFromRow } from "@/lib/nilBudget";
+import { shotMetricsFromRow } from "@/lib/skillMetrics";
 
 const STATUS_CONFIG = {
   uncommitted: { label: "Available", color: "#4ade80", bg: "rgba(74,222,128,.12)"  },
@@ -93,21 +94,19 @@ export function PortalPage() {
               team:         row.current_team,
               conf:         getTeamConference(row.current_team) ?? row.conference ?? null,
               pos:          row.primary_position,
+              positions:    row.positions ?? null,
               year:         row.year,
               height:       row.height   ?? null,
               hometown:     row.hometown ?? null,
               espn_id:      row.espn_id  ?? null,
-              marketLow:    row.open_market_low  ?? 0,
-              marketHigh:   row.open_market_high ?? 0,
-              nilValuation: row.nil_valuation    ?? 0,
-              nilRatingValue: row.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
-              nilOvrValue:    row.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
+              ...nilFieldsFromRow(row),
               archetype: row.archetype ?? null,
               stats: {
                 ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,
                 ast_tov: row.ast_tov, fg_pct: row.fg_pct, "3p_pct": row["3p_pct"],
                 ft_pct: row.ft_pct, sei: row.sei, ath: row.ath,
                 ris: row.ris, dds: row.dds, cdi: row.cdi,
+                ...shotMetricsFromRow(row),
                 calendar_year: row.calendar_year,
               },
             };

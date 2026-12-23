@@ -129,6 +129,22 @@ export function legacyBucketFor(player) {
 }
 
 /**
+ * The Guard/Wing/Forward/Big group a player's METRICS were computed in
+ * (torvik_metrics.py normalise_pos), for letter grades. Differs from
+ * legacyBucketFor(), the board's display grouping, for two Torvik roles:
+ *   Wing G    -> ["SG","SF"]: shown as Guard, scored as Wing
+ *   Stretch 4 -> ["PF"]:      shown as Big,   scored as Forward
+ * Grading them by the display bucket ranked ~1,400 players against a group
+ * they weren't scored in.
+ */
+export function metricBucketFor(player) {
+  const list = positionsFor(player);
+  if (list.length === 2 && list[0] === "SG" && list[1] === "SF") return "Wing";
+  if (list.length === 1 && list[0] === "PF") return "Forward";
+  return legacyBucketFor(player);
+}
+
+/**
  * Weight a player contributes based on their rank within their position group:
  * starters full value, the next three off the bench a fifth, deeper depth
  * nearly nothing.

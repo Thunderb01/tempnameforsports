@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { letterGrade, gradeColor } from "@/lib/display";
+import { ADJ_SCORING_LABEL, scoringKey } from "@/lib/skillMetrics";
 
 // Shared 5-axis BTP skill pentagon. Used by the player card (one player's stats)
 // and the Roster Strength view (a roster-aggregated profile). `stats` is keyed
@@ -17,7 +19,44 @@ export const PENTAGON_METRICS = [
   { key: "cdi", label: "Playmaking",         desc: "Driven by AST%, TO%, and positional weighting." },
 ];
 
-export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor }) {
+// The player card (`shotProfile`) swaps the scoring side for Adjusted Scoring
+// Efficiency when the season has it, and that row opens a shot profile. The
+// shot metrics never change the chart's shape: it stays five-sided.
+const ADJ_METRICS = [
+  { key: "adjusted_sei", label: ADJ_SCORING_LABEL, desc: "Scoring Efficiency, moved up or down by up to 10% for how hard the player's shots are." },
+  ...PENTAGON_METRICS.slice(1),
+];
+const SHOT_PROFILE = [
+  { key: "shot_creation",   label: "Shot Creation",   desc: "Share of made shots that were unassisted." },
+  { key: "shot_difficulty", label: "Shot Difficulty", desc: "How hard and self-made the shots are, times how many self-made baskets a game." },
+];
+
+function MetricLabel({ label, desc, width, children }) {
+  const show = display => e => { const tip = e.currentTarget.querySelector(".metric-tip"); if (tip) tip.style.display = display; };
+  return (
+    <div style={{ width, fontSize: 12, color: "rgba(255,255,255,.6)", flexShrink: 0, position: "relative", cursor: "inherit", whiteSpace: "nowrap" }}
+      onMouseEnter={show("block")} onMouseLeave={show("none")}>
+      {label}{children}
+      <div className="metric-tip" style={{
+        display: "none", position: "absolute", left: 0, bottom: "calc(100% + 6px)",
+        background: "#1e2d45", border: "1px solid rgba(255,255,255,.35)",
+        borderRadius: 6, padding: "8px 11px", fontSize: 11, lineHeight: 1.6,
+        width: 220, whiteSpace: "normal", wordBreak: "break-word",
+        color: "#fff", zIndex: 10,
+        boxShadow: "0 4px 20px rgba(0,0,0,.9)", pointerEvents: "none",
+      }}>
+        <div style={{ fontWeight: 700, marginBottom: 4, color: "#fff" }}>{label}</div>
+        <div style={{ opacity: .85 }}>{desc}</div>
+      </div>
+    </div>
+  );
+}
+
+export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor, shotProfile = false }) {
+  const [shotsOpen, setShotsOpen] = useState(false);
+  const adjusted   = shotProfile && scoringKey(stats) === "adjusted_sei";
+  const metrics    = adjusted ? ADJ_METRICS : PENTAGON_METRICS;
+  const labelWidth = adjusted ? 152 : 90;
   const cx = 100, cy = 98, r = 58;
   const n = 5;
   const angles = Array.from({ length: n }, (_, i) => (i * 2 * Math.PI / n) - Math.PI / 2);
@@ -27,10 +66,27 @@ export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor }) {
   }
 
   const playerPoints = angles.map((a, i) => {
-    const val = stats?.[PENTAGON_METRICS[i].key];
+    const val = stats?.[metrics[i].key];
     const scale = val != null ? Math.min(Math.max(val / 100, 0), 1) : 0;
     return `${cx + scale * r * Math.cos(a)},${cy + scale * r * Math.sin(a)}`;
   }).join(" ");
+
+  function row({ key, label, desc }, width, chevron = null) {
+    const val = stats?.[key];
+    const grade = val == null ? "—" : gradeFor ? gradeFor(key, val) : letterGrade(val);
+    const pct = val != null ? Math.min(Math.max(val / 100, 0), 1) * 100 : 0;
+    const color = gradeColor(grade);
+    return (
+      <div key={key} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%" }}>
+        <MetricLabel label={label} desc={desc} width={width}>{chevron}</MetricLabel>
+        <div style={{ flex: 1, height: 6, background: "rgba(255,255,255,.08)", borderRadius: 3, overflow: "hidden" }}>
+          <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: 3, transition: "width .4s ease" }} />
+        </div>
+        <div style={{ width: 32, fontSize: 11, opacity: .5, textAlign: "left", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>{val != null ? Math.round(val) : "—"}</div>
+        <div style={{ width: 32, fontSize: 12, fontWeight: 700, color, textAlign: "left", flexShrink: 0 }}>{grade}</div>
+      </div>
+    );
+  }
 
   // accent color → translucent fill
   const fill = `${accent}40`;
@@ -54,7 +110,7 @@ export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor }) {
           return (
             <text key={i} x={x} y={y} textAnchor="middle" dominantBaseline="middle"
               fill="rgba(255,255,255,.5)" fontSize="9" fontWeight="500">
-              {PENTAGON_METRICS[i].label}
+              {metrics[i].label}
             </text>
           );
         })}
@@ -62,37 +118,22 @@ export function SkillProfile({ stats, accent = "#5b9cf6", gradeFor }) {
 
       {/* Bars + grades */}
       <div style={{ flex: 1, minWidth: 160, display: "flex", flexDirection: "column", gap: 10 }}>
-        {PENTAGON_METRICS.map(({ key, label, desc }) => {
-          const val = stats?.[key];
-          const grade = val == null ? "—" : gradeFor ? gradeFor(key, val) : letterGrade(val);
-          const pct = val != null ? Math.min(Math.max(val / 100, 0), 1) * 100 : 0;
-          const color = gradeColor(grade);
-          return (
-            <div key={key} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ width: 90, fontSize: 12, color: "rgba(255,255,255,.6)", flexShrink: 0, position: "relative", cursor: "default", whiteSpace: "nowrap" }}
-                onMouseEnter={e => { const tip = e.currentTarget.querySelector(".metric-tip"); if (tip) tip.style.display = "block"; }}
-                onMouseLeave={e => { const tip = e.currentTarget.querySelector(".metric-tip"); if (tip) tip.style.display = "none"; }}>
-                {label}
-                <div className="metric-tip" style={{
-                  display: "none", position: "absolute", left: 0, bottom: "calc(100% + 6px)",
-                  background: "#1e2d45", border: "1px solid rgba(255,255,255,.35)",
-                  borderRadius: 6, padding: "8px 11px", fontSize: 11, lineHeight: 1.6,
-                  width: 220, whiteSpace: "normal", wordBreak: "break-word",
-                  color: "#fff", zIndex: 10,
-                  boxShadow: "0 4px 20px rgba(0,0,0,.9)", pointerEvents: "none",
-                }}>
-                  <div style={{ fontWeight: 700, marginBottom: 4, color: "#fff" }}>{label}</div>
-                  <div style={{ opacity: .85 }}>{desc}</div>
+        {metrics.map(m => m.key !== "adjusted_sei" ? row(m, labelWidth) : (
+          <div key={m.key}>
+            <button type="button" aria-expanded={shotsOpen} onClick={() => setShotsOpen(o => !o)}
+              style={{ display: "block", width: "100%", padding: 0, border: 0, background: "none", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}>
+              {row(m, labelWidth, <span aria-hidden="true" style={{ marginLeft: 6, fontSize: 10 }}>{shotsOpen ? "▲" : "▼"}</span>)}
+            </button>
+            {shotsOpen && (
+              <div style={{ margin: "10px 0 2px", paddingLeft: 12, borderLeft: `2px solid ${accent}80`, display: "flex", flexDirection: "column", gap: 10 }}>
+                {SHOT_PROFILE.map(sm => row(sm, labelWidth - 14))}
+                <div style={{ fontSize: 11, opacity: .5, lineHeight: 1.5 }}>
+                  Shot type, not shot quality: a low grade means teammates set up the shots.
                 </div>
               </div>
-              <div style={{ flex: 1, height: 6, background: "rgba(255,255,255,.08)", borderRadius: 3, overflow: "hidden" }}>
-                <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: 3, transition: "width .4s ease" }} />
-              </div>
-              <div style={{ width: 32, fontSize: 11, opacity: .5, textAlign: "left", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>{val != null ? Math.round(val) : "—"}</div>
-              <div style={{ width: 32, fontSize: 12, fontWeight: 700, color, textAlign: "left", flexShrink: 0 }}>{grade}</div>
-            </div>
-          );
-        })}
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );

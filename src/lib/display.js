@@ -2,7 +2,7 @@
 // Shared display/formatting utilities used across pages and components.
 // Import what you need: import { money, projectedTier, ... } from "@/lib/display";
 
-import { HM_PLAYER_CEILING, scaleLegacyDollars, ceilingForPlayer, ratingDollars, ovrScaleFor } from "./nilBudget.js"; // relative, not @/: plain-node tests import this file
+import { HM_RATING_CEILING, scaleLegacyDollars, ceilingForPlayer, ratingDollars, ovrScaleFor } from "./nilBudget.js"; // relative, not @/: plain-node tests import this file
 
 // ── Currency ──────────────────────────────────────────────────────────────────
 export function money(n) {
@@ -26,10 +26,10 @@ export function nilRange(low, high) {
 // (value ≤ 0) so callers can show "—"/"N/A" instead of a misleading floor rating.
 //
 // `ceiling` is the per-player dollar cap the value was computed under: the
-// high-major ceiling (30% × $20M) for men's current season by default; pass
+// high-major rating ceiling (30% × $20M) for men's current season by default; pass
 // valueCeilingFor({ sport, season }) from @/lib/nilBudget for women's or an
 // archived pre-revamp season, which are still on the legacy $3M scale.
-export function overallRating(value, ceiling = HM_PLAYER_CEILING) {
+export function overallRating(value, ceiling = HM_RATING_CEILING) {
   const v = Math.max(0, Number(value) || 0);
   if (v <= 0) return null;
   const FLOOR = 60, CEIL = 99;
@@ -37,7 +37,7 @@ export function overallRating(value, ceiling = HM_PLAYER_CEILING) {
 }
 
 // Pick the best available calculated value off a player-shaped object and rate it.
-export function overallFor(p, ceiling = HM_PLAYER_CEILING) {
+export function overallFor(p, ceiling = HM_RATING_CEILING) {
   if (!p) return null;
   const v = p.marketHigh ?? p.open_market_high ?? p.nilValuation ?? p.nil_valuation ?? 0;
   // Rated on the high-major-equivalent OVR value (nil_ovr_value, option B --
@@ -51,7 +51,7 @@ export function overallFor(p, ceiling = HM_PLAYER_CEILING) {
 // rating value, on that row's dollar scale. Use this rather than calling
 // projectedTier(p.nilValuation, ...) directly, which would label the
 // compressed price.
-export function projectedTierFor(p, ceiling = HM_PLAYER_CEILING) {
+export function projectedTierFor(p, ceiling = HM_RATING_CEILING) {
   if (!p) return null;
   const v = p.nilValuation ?? p.nil_valuation ?? 0;
   return projectedTier(ratingDollars(p, v), ceilingForPlayer(p, ceiling));
@@ -133,7 +133,7 @@ export const PROJECTED_TIER_OPTIONS = [
 // is populated by that script.
 // Thresholds are written on the legacy $3M-cap scale and rescaled to `ceiling`
 // (see overallRating above for what to pass).
-export function projectedTier(v, ceiling = HM_PLAYER_CEILING) {
+export function projectedTier(v, ceiling = HM_RATING_CEILING) {
   v = Number(v) || 0;
   const t = amt => scaleLegacyDollars(amt, ceiling);
   if (v >= t(2_000_000)) return "HM All-American / Pre-Draft";

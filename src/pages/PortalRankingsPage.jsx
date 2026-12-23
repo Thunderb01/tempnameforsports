@@ -5,7 +5,7 @@ import { supabase }   from "@/lib/supabase";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue } from "@/lib/display";
 import { getTeamConference } from "@/lib/teamLookup";
-import { valueCeilingFor, scaleLegacyDollars, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
+import { valueCeilingFor, scaleLegacyDollars, HM_RATING_CEILING, ratingDollars, nilFieldsFromRow } from "@/lib/nilBudget";
 import { POSITIONS, DEFAULT_STARTER_COUNTS, assignToPositions, positionLabel } from "@/lib/positions";
 
 // ── Previous BTP scoring formula (kept for reference) ─────────────────────
@@ -75,7 +75,7 @@ function scoreTeam(players) {
 // Individual player grade — calibrated to single-player NIL market value
 // Cutoffs are on the legacy $3M-cap scale, rescaled to `ceiling` (the per-
 // player cap this sport's values were computed under -- see @/lib/nilBudget).
-function grade(nilValue, ceiling = HM_PLAYER_CEILING) {
+function grade(nilValue, ceiling = HM_RATING_CEILING) {
   const v = (Number(nilValue) || 0) / scaleLegacyDollars(1, ceiling);
   if (v >= 2_000_000) return { label: "A+", color: "#4ade80" };  // HM All-American / Pre-Draft
   if (v >= 1_600_000) return { label: "A",  color: "#4ade80" };  // HM All-Conference (high)
@@ -124,15 +124,11 @@ function toModalPlayer(p) {
     year:         p.year ?? null,
     height:       p.height   ?? null,
     hometown:     p.hometown ?? null,
-    marketLow:    p.open_market_low  ?? 0,
-    marketHigh:   p.open_market_high ?? 0,
-    nilValuation: p.nil_valuation    ?? 0,
-    nilRatingValue: p.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
-    nilOvrValue:    p.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
+    ...nilFieldsFromRow(p),
   };
 }
 
-function TeamExpandRow({ r, colCount, onOpenModal, valueCeiling = HM_PLAYER_CEILING }) {
+function TeamExpandRow({ r, colCount, onOpenModal, valueCeiling = HM_RATING_CEILING }) {
   const sortedPlayers = useMemo(() => {
     // Sort by the position each player was actually assigned to, so the list
     // order matches the position groups rendered above it.
@@ -252,7 +248,7 @@ export function PortalRankingsPage({ sport = "men" }) {
       // view step has run (ratingHigh() then just uses the price, as before).
       // Same for nil_ovr_value (supabase/add_nil_ovr_value.sql): try the
       // richest column list first and drop the newest column on each failure.
-      const tries = isWomens ? [COLS] : [`${COLS}, nil_rating_value, nil_ovr_value`, `${COLS}, nil_rating_value`, COLS];
+      const tries = isWomens ? [COLS] : [`${COLS}, nil_rating_value, nil_ovr_value, nil_cap_share`, `${COLS}, nil_rating_value, nil_ovr_value`, `${COLS}, nil_rating_value`, COLS];
       let players, error;
       for (const cols of tries) {
         ({ data: players, error } = await fetchCommits(cols));

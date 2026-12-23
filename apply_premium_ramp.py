@@ -61,6 +61,11 @@ MAX_SHARE = CFG["max_player_share"]
 RAMP = CFG["premium_ramp"]
 
 
+def rating_ceiling(tier):
+    """Per-player ceiling RATINGS are measured on (torvik_metrics.rating_team_budget)."""
+    return (CFG["rating_team_budget"] if tier == "HM" else TIERS[tier]["team_budget"]) * MAX_SHARE
+
+
 def curve(w, v):
     """W^3 x (1 - (1 - V^4)(1 - W)^2)^1.5 -- the shape compute_nil_valuation uses."""
     return w ** 3 * (1 - (1 - v ** 4) * (1 - w) ** 2) ** 1.5
@@ -74,7 +79,7 @@ def tier_for_budget(budget):
 def ovr_value(w, boosts, tier):
     """HM-equivalent rating x the tier's ovr_level_factor (compute_nil_valuation's ovr_value)."""
     hm = TIERS["HM"]
-    hm_ceiling = hm["team_budget"] * MAX_SHARE
+    hm_ceiling = rating_ceiling("HM")
     hm_value = min(max(min(hm_ceiling * curve(w, hm["competition_factor"]), hm_ceiling) * boosts, 0.0), hm_ceiling)
     return hm_value * TIERS[tier]["ovr_level_factor"]
 
@@ -83,14 +88,15 @@ def ramp_price(w, rating, tier):
     """Compressed price for one player: same math as compute_nil_valuation."""
     t = TIERS[tier]
     ceiling = t["team_budget"] * MAX_SHARE
-    full = ceiling * curve(w, t["competition_factor"])
-    boosts = rating / full if full > 0 else 1.0
+    full_rating = rating_ceiling(tier) * curve(w, t["competition_factor"])
+    boosts = rating / full_rating if full_rating > 0 else 1.0
+    full = min(rating * ceiling / rating_ceiling(tier), ceiling)  # same value, at the real budget
     base_ceiling = t["base_player_ceiling"]
     base_curve = min(base_ceiling * curve(w, t["base_competition_factor"]), base_ceiling)
     base_value = min(max(base_curve * boosts, 0.0), base_ceiling)
     x = min(max((w - RAMP["w_start"]) / (RAMP["w_end"] - RAMP["w_start"]), 0.0), 1.0)
     s = x * x * (3 - 2 * x)
-    price = (1 - s) * base_value + s * max(rating, base_value)
+    price = (1 - s) * base_value + s * max(full, base_value)
     return min(max(price, 0.0), ceiling), boosts
 
 
@@ -170,7 +176,7 @@ def main():
         rating = float(p["nil_rating_value"] or price_now)
         w = float(st["nil_perf_score"])
         price, boosts = ramp_price(w, rating, tier)
-        clipped = rating >= TIERS[tier]["team_budget"] * MAX_SHARE * 0.999
+        clipped = rating >= rating_ceiling(tier) * 0.999
         if not clipped and not 0.9 <= boosts <= 1.5:
             odd.append((p["name"], p["current_team"], tier, round(w, 4), round(boosts, 3)))
         scale = price / price_now

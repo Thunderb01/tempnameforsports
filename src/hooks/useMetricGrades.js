@@ -25,8 +25,8 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { buildGradeIndex, GRADED_METRICS, inSeasonGradePool } from "@/lib/metricGrades";
-import { legacyBucketFor } from "@/lib/positions";
+import { buildGradeIndex, GRADED_METRICS, SHOT_METRICS, inSeasonGradePool } from "@/lib/metricGrades";
+import { metricBucketFor } from "@/lib/positions";
 
 const TABLES = {
   mens:   { view: "vw_players",   players: "players",   stats: "player_stats"   },
@@ -114,7 +114,7 @@ export function loadGradeIndex(sport, season) {
     const [stats, positions, liveSeason] = await Promise.all([
       fetchAll(() => supabase
         .from(TABLES[t].stats)
-        .select(["player_id", ...GRADED_METRICS].join(","))
+        .select(["player_id", ...GRADED_METRICS, ...(t === "mens" ? SHOT_METRICS : [])].join(","))
         .eq("calendar_year", year)
         .order("player_id")),
       loadPositions(t),
@@ -123,7 +123,7 @@ export function loadGradeIndex(sport, season) {
     if (!positions) return null;
     return buildGradeIndex(
       stats.filter(s => inSeasonGradePool(positions.get(s.player_id), year, liveSeason)),
-      { bucketOf: s => legacyBucketFor(positions.get(s.player_id)) },
+      { bucketOf: s => metricBucketFor(positions.get(s.player_id)) },
     );
   });
 }

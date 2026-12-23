@@ -8,6 +8,8 @@ import { TeamAutocomplete }   from "@/components/TeamAutocomplete";
 import { supabase }        from "@/lib/supabase";
 import { exportRosterPDF }  from "@/lib/exportRoster";
 import { money }            from "@/lib/display";
+import { currentTeamBudget, nilFieldsFromRow } from "@/lib/nilBudget";
+import { getTeamConference } from "@/lib/teamLookup";
 
 function fmtDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -249,7 +251,7 @@ export function RosterSandboxPage() {
     if (rosterMeta?.nil_budget || rosterMeta?.roster_size) {
       board.commitSettings({
         ...board.state.settings,
-        ...(rosterMeta.nil_budget  ? { nilTotal:     rosterMeta.nil_budget }  : {}),
+        ...(rosterMeta.nil_budget  ? { nilTotal:     currentTeamBudget(rosterMeta.nil_budget, getTeamConference(activeTeam)) }  : {}),
         ...(rosterMeta.roster_size ? { scholarships: rosterMeta.roster_size } : {}),
         ...(rosterMeta.nil_max_pct ? { maxPct:       rosterMeta.nil_max_pct } : {}),
       });
@@ -261,8 +263,7 @@ export function RosterSandboxPage() {
       year:       row.players.year,
       height:     row.players.height   ?? null,
       hometown:   row.players.hometown ?? null,
-      marketLow:  row.players.open_market_low  ?? 0,
-      marketHigh: row.players.open_market_high ?? 0,
+      ...nilFieldsFromRow(row.players),
       stats:      { ...(row.players.player_stats?.[0] || {}) },
       _type:      row.player_type === "transfer" ? "Transfer In"
                 : row.player_type === "undecided" ? "Undecided" : "Returning",

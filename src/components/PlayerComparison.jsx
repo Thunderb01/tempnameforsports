@@ -3,6 +3,7 @@ import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
 import { money, nilRange, letterGrade, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
+import { skillValue, scoringKey, scoringLabelFor } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
 // One color per slot — consistent across the whole comparison
@@ -20,7 +21,7 @@ const STAT_ROWS = [
 ];
 
 const METRIC_ROWS = [
-  { label: "Scoring Efficiency", key: "sei", get: p => p.stats?.sei },
+  { label: "Scoring Efficiency", key: "sei", get: p => skillValue(p.stats, "sei") },
   { label: "Athleticism",        key: "ath", get: p => p.stats?.ath },
   { label: "Rim Impact",         key: "ris", get: p => p.stats?.ris },
   { label: "Defending",          key: "dds", get: p => p.stats?.dds },
@@ -133,13 +134,14 @@ function MetricSidebar({ players, slotIds, gradeIndex }) {
 
   function playerPoints(p) {
     return angles.map((a, i) => {
-      const val = p?.stats?.[METRIC_ROWS[i].key];
+      const val = skillValue(p?.stats, METRIC_ROWS[i].key);
       const scale = val != null ? Math.min(Math.max(val / 100, 0), 1) : 0;
       return `${cx + scale * r * Math.cos(a)},${cy + scale * r * Math.sin(a)}`;
     }).join(" ");
   }
 
   const activePlayers = players.filter(Boolean);
+  const scoringLabel = scoringLabelFor(activePlayers);
 
   return (
     <div style={{
@@ -176,7 +178,7 @@ function MetricSidebar({ players, slotIds, gradeIndex }) {
               x={cx + lr * Math.cos(a)} y={cy + lr * Math.sin(a)}
               textAnchor="middle" dominantBaseline="middle"
               fill="rgba(255,255,255,.5)" fontSize="9" fontWeight="500">
-              {METRIC_ROWS[i].label}
+              {i === 0 ? scoringLabel : METRIC_ROWS[i].label}
             </text>
           );
         })}
@@ -200,7 +202,7 @@ function MetricSidebar({ players, slotIds, gradeIndex }) {
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
         {METRIC_ROWS.map(row => (
           <div key={row.key}>
-            <div style={{ fontSize: 10, opacity: .38, marginBottom: 4, fontWeight: 600 }}>{row.label}</div>
+            <div style={{ fontSize: 10, opacity: .38, marginBottom: 4, fontWeight: 600 }}>{row.key === "sei" ? scoringLabel : row.label}</div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               {players.map((p, i) => {
                 if (!p) return null;
@@ -209,7 +211,7 @@ function MetricSidebar({ players, slotIds, gradeIndex }) {
                 const val = row.get(p);
                 // Percentile within position group across the whole board, not
                 // the raw score (capped near 90 by minutes shrinkage).
-                const grade = gradeIndex ? graderFor(gradeIndex, p)(row.key, val) : letterGrade(val);
+                const grade = gradeIndex ? graderFor(gradeIndex, p)(row.key === "sei" ? scoringKey(p.stats) : row.key, val) : letterGrade(val);
                 return (
                   <div key={p.id} style={{ color, fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                     {val != null ? `${Math.round(val)} ${grade}` : <span style={{ opacity: .25 }}>—</span>}

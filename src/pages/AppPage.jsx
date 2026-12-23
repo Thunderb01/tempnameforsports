@@ -19,7 +19,7 @@ import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight,
 import { normalizeYear } from "@/lib/yearLookup";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
-import { teamBudgetForConference, LEGACY_PLAYER_CEILING, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
+import { teamBudgetForConference, currentTeamBudget, nilFieldsFromRow, LEGACY_PLAYER_CEILING, HM_RATING_CEILING, ratingDollars } from "@/lib/nilBudget";
 import {
   POSITIONS, DEFAULT_STARTER_COUNTS, positionsFor, positionLabel,
   slotWeight, assignToPositions, computeOptimalLineup, scoreRoster,
@@ -290,7 +290,7 @@ function btpPlayerScoreDisplay(p) {
   // (high-major values doubled) doesn't double market's weight here — must
   // match useRosterBoard's MARKET_SCORE_SCALE. Rating scale, not price (NIL
   // premium ramp -- see ratingScaleFor in @/lib/nilBudget).
-  const market = ratingDollars(p, p.marketHigh) * (LEGACY_PLAYER_CEILING / HM_PLAYER_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
+  const market = ratingDollars(p, p.marketHigh) * (LEGACY_PLAYER_CEILING / HM_RATING_CEILING) * ((p._priorYearEval || isPriorYearEval(p)) ? 0.8 : 1.0);
   return sei * 0.50 + market * 0.15 + ath * 0.13 + ris * 0.08 + dds * 0.08 + cdi * 0.06;
 }
 
@@ -1400,7 +1400,7 @@ export function AppPage() {
   function handleSettingChange(key, value) {
     let next = { ...board.state.settings, [key]: key === "program" ? value : Number(value) };
     // Picking a program defaults the NIL budget to its conference tier
-    // (HM $20M / high MM $12M / MM $8M / LM $4.5M — data/nil_budget_tiers.json).
+    // (HM $15M / high MM $12M / MM $8M / LM $4.5M — data/nil_budget_tiers.json).
     // Replaces the old 3-level teams.level lookup.
     if (key === "program" && value) {
       next = { ...next, nilTotal: teamBudgetForConference(getTeamConference(value)) };
@@ -1465,13 +1465,13 @@ export function AppPage() {
     if (error) { alert("Load failed: " + error.message); return; }
 
     if (rosterMeta?.nil_budget || rosterMeta?.roster_size) {
-      board.commitSettings({ ...board.state.settings, ...(rosterMeta.nil_budget ? { nilTotal: rosterMeta.nil_budget } : {}), ...(rosterMeta.roster_size ? { scholarships: rosterMeta.roster_size } : {}), ...(rosterMeta.nil_max_pct ? { maxPct: rosterMeta.nil_max_pct } : {}) });
+      board.commitSettings({ ...board.state.settings, ...(rosterMeta.nil_budget ? { nilTotal: currentTeamBudget(rosterMeta.nil_budget, getTeamConference(activeTeam)) } : {}), ...(rosterMeta.roster_size ? { scholarships: rosterMeta.roster_size } : {}), ...(rosterMeta.nil_max_pct ? { maxPct: rosterMeta.nil_max_pct } : {}) });
     }
 
     const players = (data || []).map(row => ({
       ...row.players, pos: row.players.primary_position, year: row.players.year,
       height: row.players.height ?? null, hometown: row.players.hometown ?? null,
-      marketLow: row.players.open_market_low ?? 0, marketHigh: row.players.open_market_high ?? 0,
+      ...nilFieldsFromRow(row.players),
       stats: { ...(row.players.player_stats?.[0] || {}) },
       _typeKey: row.player_type, nilOffer: row.nil_offer, _status: row.status, _shortlisted: row.shortlisted,
     }));

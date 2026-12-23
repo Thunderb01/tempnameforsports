@@ -487,6 +487,25 @@ fixed on the display side instead:
   once ranked against a compressed pool. A raw 70 must never read as an A
   outside the live board's shrunk seasons.
 
+- **Grading group = the group the metric was scored in** (`metricBucketFor()`
+  in `positions.js`, 2026-12-23), not the board's display bucket. Wing G
+  (`["SG","SF"]`) displays as Guard but is scored as Wing, and Stretch 4
+  (`["PF"]`) displays as Big but is scored as Forward; about 1,400 players were
+  graded against the wrong group. `legacyBucketFor()` is still the display one.
+
+### Adjusted Scoring Efficiency on the site (2026-12-23)
+
+`src/lib/skillMetrics.js` decides which scoring number is shown. Men's rows
+with `adjusted_sei` (2027 on) show it as "Adj. Scoring Efficiency" on the player
+card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
+women's and the career blend keep the original. On the card that row opens a
+shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
+board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
+Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns
+and Player Finder priorities (default Off), hidden where a board has no data
+(`hasShotProfile()`: women's, Time Machine). **Display only**: NIL, OVR and roster/team
+scores still use `sei`, by decision.
+
 ### Overall (multi-season) rating — a proven track record carries weight
 
 By request (2026-11-13): a returning player's displayed rating blends their
@@ -755,7 +774,7 @@ variant, not implemented as default behavior.
 
 `data/nil_budget_tiers.json` is the single source of truth, read by
 `torvik_metrics.py` (valuation) and `src/lib/nilBudget.js` (frontend). Four
-tiers by conference: HM $20M (ACC/B10/B12/SEC/BE), HMM $12M (A10/MWC/WCC/
+tiers by conference: HM $15M (was $20M until 2026-12-23, see below) (ACC/B10/B12/SEC/BE), HMM $12M (A10/MWC/WCC/
 Amer/P12), MM $8M (MVC/CUSA/SB/MAC/CAA/Horz/WAC/BW/Ivy/SC — a proposed split),
 LM $4.5M (everything else). No player is valued above `max_player_share`
 (30%) of their tier's budget — this replaced the old flat `$3M × V` cap.
@@ -786,6 +805,37 @@ read half-scale until the pipeline re-runs. Roster-score `market` terms (`useRos
 `AppPage`'s `btpPlayerScoreDisplay`) normalize back to the legacy scale so
 market's weight against the BTP metrics didn't double. Team-needs/fit
 adjustment is deliberately not built yet.
+
+**High-major teams max out at $15M, and ratings have their own budget
+(2026-12-23, by request).** HM `team_budget` is $15M, so no HM price passes
+$4.5M (30%). Only the top moves: below `w_start` prices come from
+`base_player_ceiling` ($3M HM), which was deliberately left alone, as were the
+other tiers. OVR, projected tier and team scores are measured on
+`rating_team_budget` ($20M) instead (`rating_team_budget()` in
+`torvik_metrics.py`, `HM_RATING_CEILING` in `nilBudget.js`), so changing what
+teams can spend never moves an OVR. Don't tie the two back together: rows
+written before a budget change would be rated on the wrong scale until the next
+pipeline run. `currentTeamBudget()` moves roster builds saved on the old $20M
+default to $15M; any other saved amount is kept. Time Machine rows keep the $20M
+prices until `import_historical.py --nil-only` / `revalue_archive_nil.py` are
+re-run.
+
+**Proven elite off-ball shooters get a NIL bonus (2026-12-23, by request).**
+W mostly rewards creating, defending and rim play, so an elite catch-and-shoot
+player priced like a bench piece (Momcilovic: $0.63M). `off_ball_shooting.py`
+decides who qualifies (volume, 75%+ assisted threes, 3P% proven over up to three
+seasons) and who is elite; cutoffs are in `nil_budget_tiers.json` ->
+`off_ball_shooter`. The bonus is added to **W**, so price and OVR move together:
+40% of the gap up to last season's `nil_perf_score` plus up to 0.06 for
+strength, fading out between W .65 and .80 so priced-up stars get nothing. 12
+players on the 2027 board, 10 of them raised. It only runs in a live pipeline
+run (needs stored assisted shares and last season's score), never `--dry-run`,
+`--historical` or the Time Machine. Two bigger versions were rejected for
+raising everyone (McNeil to $4.3M). Men's only.
+
+**Map NIL columns with `nilFieldsFromRow(row)`** (`src/lib/nilBudget.js`)
+wherever a page builds a player object by hand. Pages that listed the fields
+themselves left some out, which silently changed that page's OVR.
 
 **Premium ramp: prices compressed outside the top tier, ratings unchanged
 (2026-12-15).** The revamp doubled every HM price, but only the top of the
@@ -979,6 +1029,17 @@ without `--write` to see what it would assign.
   position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
   rate-only. Changing this shifts every stored `shot_difficulty` on the
   next pipeline run.
+- **Shot weights changed from the spec (2026-12-23, by request, men's
+  only).** An assisted three now loses 50% of its weight instead of 60%, and
+  the midrange weight went from 0.6 to 0.8 (equal to rim). The old values
+  rated catch-and-shoot threes as easy shots (Momcilovic: 95% of made threes
+  assisted, Adjusted SEI 62, now 73). The two go together: the lower three
+  penalty alone pushes midrange creators down. 12 variants are compared in
+  `exports/shot_difficulty_test.xlsx`. Shot Creation keeps the original
+  weights (`SHOT_CREATION_BUCKET_WEIGHT`), and so does
+  `torvik_metrics_w.py`. About 40% of rotation players still hit the ±10%
+  clamp; ±20% was tested and left out because it cuts assisted finishers
+  hard. Stored values change on the next pipeline run.
 - **Dunks are counted twice in the rim bucket on purpose — decided
   2026-12-22, do not "fix".** A check on 2026-12-02 against
   `data/trank_data_2026.csv` showed the CSV's `rimmade`/`rimmade+rimmiss`
@@ -999,7 +1060,7 @@ without `--write` to see what it would assign.
   The owner doesn't want the pill style kept, so the v2 labels need a new
   display, with its colors defined outside `archetype_defs`, built before or
   together with the go-live. Shot Difficulty / Adjusted SEI / Shot Creation
-  are stored on `player_stats` but not shown anywhere in `src/` yet.
+  are shown on the card's scoring row (see Adjusted Scoring Efficiency above).
 - **Status (2026-12-23):** every Supabase prerequisite is done: the
   `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
   loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
@@ -1007,7 +1068,11 @@ without `--write` to see what it would assign.
   stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
   identical). Remaining before go-live: preview, the new card display, then
   `--write` and `--sync-board`.
-- Tests: `python test_archetypes.py` (includes the spec's Shot Difficulty
+- **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
+  (2026-12-23, by request), checked right after the star labels and shared with
+  the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is
+  0/1/2; 2 = proven elite, which gives the Elite prefix. Bigs keep Stretch Big.
+- Tests: `python test_off_ball_shooting.py`, `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
 ### Eligibility (5-year rule) — written into `players.eligibility_years`

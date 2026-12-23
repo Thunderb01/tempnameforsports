@@ -4,6 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { supabase }    from "@/lib/supabase";
 import { getTeamConference } from "@/lib/teamLookup";
 import { renderArticleBody } from "@/lib/renderArticle";
+import { nilFieldsFromRow } from "@/lib/nilBudget";
 
 // vw_players row → the shape PlayerModal expects (mirrors PortalRankingsPage.toModalPlayer).
 function toModalPlayer(p) {
@@ -17,9 +18,8 @@ function toModalPlayer(p) {
     year:         p.year             ?? null,
     height:       p.height           ?? null,
     hometown:     p.hometown         ?? null,
-    marketLow:    p.open_market_low  ?? 0,
-    marketHigh:   p.open_market_high ?? 0,
-    nilValuation: p.nil_valuation    ?? 0,
+    positions:    p.positions        ?? null,
+    ...nilFieldsFromRow(p),
   };
 }
 
@@ -53,7 +53,7 @@ export function NewsPage() {
   const openPlayer = useCallback(async (id) => {
     const { data, error } = await supabase
       .from("vw_players")
-      .select("id, name, espn_id, current_team, conference, primary_position, year, height, hometown, open_market_low, open_market_high, nil_valuation")
+      .select("id, name, espn_id, current_team, conference, primary_position, positions, year, height, hometown, open_market_low, open_market_high, nil_valuation, nil_cap_share, nil_rating_value, nil_ovr_value")
       .eq("id", id)
       .maybeSingle();
     if (error || !data) { alert("Player not found."); return; }

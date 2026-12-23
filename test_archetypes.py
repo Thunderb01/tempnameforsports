@@ -164,6 +164,15 @@ check(R.derive_csv_stats({"GP": 0, "TPA": 4})["tpa_pg"] is None, "0 GP -> missin
 g = R.gather_inputs({"torvik_3p_pct": None, "3p_pct": 36.0, "usg": None}, {"usg": 19})
 check(abs(g["three_pct"] - 0.36) < 1e-9 and g["usg"] == 19, "source fallback chain + scaling")
 
+# ── Off-Ball Shooter (2026-12-23) ────────────────────────────────────────────
+for grp in ("Guard", "Wing", "Forward"):
+    r = A.classify({"off_ball_shooter": 1, "dds": 80, "three_pct": .4, "tpa_pg": 6, "usg": 18}, grp)
+    check(r["base"] == ("Off-Ball Shooting Forward" if grp == "Forward" else "Off-Ball Shooter") and not r["elite"], f"{grp}: off-ball shooter before 3&D/stretch")
+r = A.classify({"off_ball_shooter": 2}, "Forward")
+check(r["label"] == "Elite Off-Ball Shooting Forward", "proven elite shooters get the Elite prefix")
+check(A.classify({"off_ball_shooter": 0}, "Wing")["base"] == "Role Wing", "0 is not a shooter")
+check(A.classify({"off_ball_shooter": 2, "tpa_pg": 6, "three_pct": .4}, "Big")["base"] == "Stretch Big", "bigs keep Stretch Big")
+
 # ── Shot Difficulty: spec section 4 worked example + volume ───────────────────
 try:
     import pandas as pd
@@ -184,15 +193,16 @@ if pd is not None:
     })
     df.loc[1, "GP"] = 2   # same diet, half the per-game creation
     pct, modifier = TM.compute_shot_difficulty(df)
-    check(abs(df.at[0, "_shot_difficulty_raw"] - 0.5503) < 1e-3, "worked example rate = 0.55")
-    vol = 2 * 0.2 * 1.0 + 2 * 0.4 * 0.8 + 1 * 1.0 * 0.6
+    check(abs(df.at[0, "_shot_difficulty_raw"] - 0.6078) < 1e-3, "worked example rate = 0.61 (spec's 0.55 predates the 2026-12-23 weights)")
+    vol = 2 * 0.2 * 1.0 + 2 * 0.4 * 0.8 + 1 * 1.0 * 0.8
     check(abs(df.at[0, "_shot_difficulty_volume"] - vol) < 1e-9, "volume = weighted unassisted makes/game")
     check(abs(df.at[1, "_shot_difficulty_volume"] - vol / 2) < 1e-9, "volume is per game")
     check(pct[0] > pct[1], "same rate, more volume -> higher Shot Difficulty")
     check(modifier[0] == modifier[1], "Adjusted SEI modifier stays rate-only")
 
     import torvik_metrics_w as TMW
-    pct_w, _ = TMW.compute_shot_difficulty(df.copy())
-    check(list(pct_w) == list(pct), "women's Shot Difficulty matches men's")
+    df_w = df.copy()
+    TMW.compute_shot_difficulty(df_w)
+    check(abs(df_w.at[0, "_shot_difficulty_raw"] - 0.5503) < 1e-3, "women's keeps the spec weights (worked example rate = 0.55)")
 
 print(f"test_archetypes.py: {PASSED} checks passed")

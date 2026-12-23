@@ -114,6 +114,7 @@ INPUT_SOURCES = {
     "blk_40":          ("csv", "blk_40"),
     "rim_share":       ("csv", "rim_share"),
     "rim_fg_pct":      ("csv", "rim_fg_pct"),
+    "off_ball_shooter": ("csv", "off_ball_shooter"),  # added by add_off_ball_shooters
 }
 
 STATS_COLUMNS = sorted({
@@ -183,6 +184,20 @@ def load_csv_by_pid(path, metrics):
             continue
         out[int(pid)] = derive_csv_stats(row)
     return out
+
+
+def add_off_ball_shooters(csv_by_pid, path, metrics, year, assisted_by_pid):
+    """Set off_ball_shooter (0 / 1 / 2 = proven elite) on each CSV row, using
+    the same rule as the NIL bonus (off_ball_shooting.py). Men's only."""
+    import pandas as pd
+    from off_ball_shooting import load_prior_threes, off_ball_shooters
+    df = metrics.read_trank_csv(path)
+    df = df[pd.to_numeric(df["pid"], errors="coerce").notna()].drop_duplicates("pid").reset_index(drop=True)
+    assisted = pd.Series([assisted_by_pid.get(int(p)) for p in df["pid"]], index=df.index, dtype="float64")
+    obs = off_ball_shooters(df, assisted, load_prior_threes(year, metrics.read_trank_csv),
+                            df["Min_per"] >= 20, metrics.NIL_BUDGET_TIERS["off_ball_shooter"])
+    for pid, q, e in zip(df["pid"], obs["qualifies"], obs["elite"]):
+        csv_by_pid[int(pid)]["off_ball_shooter"] = 2 if e else 1 if q else 0
 
 
 # ── Input assembly ────────────────────────────────────────────────────────────
@@ -364,7 +379,7 @@ def main():
               f"will be missing for everyone (pass --csv).")
 
     print(f"Fetching {sport['stats']} for {args.year} …")
-    select_cols = ", ".join(["id", "player_id"] + STATS_COLUMNS)
+    select_cols = ", ".join(["id", "player_id"] + STATS_COLUMNS + ([] if args.womens else ["assisted_pct_three"]))
     stats_rows = fetch_all(db, sport["stats"], select_cols, eq={"calendar_year": args.year})
     stats_by_player = {r["player_id"]: r for r in stats_rows}
     print(f"  {len(stats_rows)} stats rows")
@@ -372,6 +387,11 @@ def main():
     print(f"Fetching {sport['players']} …")
     players = fetch_all(db, sport["players"], "id, name, current_team, torvik_pid, positions, archetype_override, on_board")
     print(f"  {len(players)} players")
+
+    if csv_by_pid and not args.womens:
+        assisted = {int(p["torvik_pid"]): _num((stats_by_player.get(p["id"]) or {}).get("assisted_pct_three"))
+                    for p in players if p.get("torvik_pid") is not None}
+        add_off_ball_shooters(csv_by_pid, csv_path, metrics, args.year, assisted)
 
     # The live (newest) season only classifies players on the board. Its
     # stats table also holds rows for players who have since left the board,
