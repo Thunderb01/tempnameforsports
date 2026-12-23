@@ -3,6 +3,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { track } from "@/lib/track";
 import { money, nilRange, gradeColorFromVal as gradeColor, bucketPosition } from "@/lib/display";
 import { POSITIONS, positionsFor, positionLabel } from "@/lib/positions";
+import { skillValue, scoringLabelFor } from "@/lib/skillMetrics";
 
 // BtP skill metrics shown in the finder
 const METRICS = [
@@ -64,7 +65,7 @@ function classifyArchetype(rawPos, stats) {
 }
 
 function metricVec(stats) {
-  return METRICS.map(m => stats?.[m.key] ?? 0);
+  return METRICS.map(m => skillValue(stats, m.key) ?? 0);
 }
 
 export function PlayerFinder({ board, returningPlayers, retentionById, onClose, initialMode = "need", initialReplaceId = "", onRosterAdd }) {
@@ -73,6 +74,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
     return () => { document.body.style.overflow = ""; };
   }, []);
 
+  const scoringLabel = scoringLabelFor(board.state.board);
   const [mode, setMode]           = useState(initialMode); // "need" | "replace"
   const [posFilter, setPosFilter] = useState("All");
   const [maxNil, setMaxNil]       = useState(board.state.settings.nilTotal ?? 3000000);
@@ -112,7 +114,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
       scored = pool.map(p => {
         const score = METRICS.reduce((s, m) => {
           const w = priorities[m.key] || 0;
-          return s + w * (p.stats?.[m.key] ?? 0);
+          return s + w * (skillValue(p.stats, m.key) ?? 0);
         }, 0) / totalWeight;
         return { ...p, _score: score, _pct: null };
       });
@@ -217,10 +219,10 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
                     )}
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                       {METRICS.map(m => {
-                        const val = replacePlayer.stats?.[m.key];
+                        const val = skillValue(replacePlayer.stats, m.key);
                         return (
                           <div key={m.key} style={{ fontSize: 11 }}>
-                            <span style={{ opacity: .4 }}>{m.label}: </span>
+                            <span style={{ opacity: .4 }}>{m.key === "sei" ? scoringLabel : m.label}: </span>
                             <span style={{ fontWeight: 700, color: gradeColor(val) }}>{val != null ? Math.round(val) : "—"}</span>
                           </div>
                         );
@@ -261,7 +263,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {METRICS.map(({ key, label }) => (
                     <div key={key} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={{ width: 150, fontSize: 12, opacity: .7 }}>{label}</div>
+                      <div style={{ width: 150, fontSize: 12, opacity: .7 }}>{key === "sei" ? scoringLabel : label}</div>
                       <div style={{ display: "flex", gap: 4 }}>
                         {PRIORITY_OPTIONS.map(opt => (
                           <button key={opt.value} onClick={() => setPriorities(p => ({ ...p, [key]: opt.value }))} style={{
@@ -354,7 +356,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
                       {/* Row 2: metrics + NIL */}
                       <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8, paddingLeft: 32 }}>
                         {METRICS.map(m => {
-                          const val = p.stats?.[m.key];
+                          const val = skillValue(p.stats, m.key);
                           return (
                             <div key={m.key} style={{ fontSize: 11, textAlign: "center" }}>
                               <div style={{ opacity: .35, marginBottom: 1 }}>{m.label.split(" ")[0]}</div>

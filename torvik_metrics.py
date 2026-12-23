@@ -92,6 +92,7 @@ except ImportError:
     sys.exit("Run: pip install supabase")
 
 from db_retry import run_query
+from off_ball_shooting import load_prior_threes, nil_score_bonus, off_ball_shooters
 
 try:
     from match_utils import norm_name
@@ -105,8 +106,10 @@ SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 # ── NIL budget tiers ───────────────────────────────────────────────────────────
 # data/nil_budget_tiers.json is the single source of truth, shared with the
 # frontend (src/lib/nilBudget.js). A player's valuation is capped at
-# max_player_share of their conference tier's TEAM budget (e.g. 30% of $20M
-# for a high-major) instead of a flat per-player dollar cap.
+# max_player_share of their conference tier's TEAM budget (e.g. 30% of $15M
+# for a high-major) instead of a flat per-player dollar cap. Ratings (OVR,
+# projected tier) use rating_team_budget instead, so a budget change moves
+# prices only.
 def _load_nil_budget_tiers():
     import json
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "nil_budget_tiers.json")
@@ -119,6 +122,14 @@ NIL_BUDGET_TIERS = _load_nil_budget_tiers()
 def nil_tier_for_conf(conf):
     """Conference code (Torvik/team_conferences.csv spelling) -> tier key."""
     return NIL_BUDGET_TIERS["conferences"].get(str(conf).strip(), NIL_BUDGET_TIERS["default_tier"])
+
+
+def rating_team_budget(tier):
+    """Team budget a tier's RATINGS are measured on (see rating_team_budget in
+    data/nil_budget_tiers.json). Only high-major's differs from its real one."""
+    if tier == "HM":
+        return NIL_BUDGET_TIERS["rating_team_budget"]
+    return NIL_BUDGET_TIERS["tiers"][tier]["team_budget"]
 
 
 def parse_args():
@@ -1309,7 +1320,8 @@ def compute_nil_valuation(df, reference_mask=None):
     Rating NIL  = Base NIL × Position Boost × Age Boost × 3PT Specialist Boost
     Base value  = same, on the pre-revamp base curve (base_player_ceiling, base V)
     Final NIL   = smoothstep blend: Base value below premium_ramp.w_start,
-                  Rating NIL above w_end (see the premium ramp below)
+                  the full budget value above w_end (see the premium ramp below)
+    Rating NIL is measured on rating_team_budget, prices on team_budget.
     Cap share   = Final NIL / tier team budget   (0 .. max_player_share)
 
     Returns (final, market_low, market_high, projected_tier, W, cap_share,
@@ -1618,18 +1630,30 @@ def compute_nil_valuation(df, reference_mask=None):
 
     total_score = (stat_scores + scout_scores + btp_scores).clip(0, 1)  # W
 
+    # ── Proven elite off-ball shooters ──────────────────────────────────────
+    # The weights above mostly reward creating, defending and rim play, so an
+    # elite catch-and-shoot player scored like a bench piece. main() sets this
+    # column (off_ball_shooting.py); without it (Time Machine runs, --dry-run)
+    # nobody gets a bonus. It raises W itself, so price and OVR move together.
+    if "_shooter_prior_w" in df.columns:
+        _obs_cfg = NIL_BUDGET_TIERS["off_ball_shooter"]
+        _shooters = pd.DataFrame({"elite": df["_shooter_elite"], "strength": df["_shooter_strength"]})
+        total_score = (total_score + nil_score_bonus(total_score, _shooters, df["_shooter_prior_w"], _obs_cfg)).clip(0, 1)
+
     # ── NIL budget tier (V + per-player ceiling) ────────────────────────────
     # Tier, team budget and competition factor V all come from
     # data/nil_budget_tiers.json (shared with src/lib/nilBudget.js). The
     # per-player ceiling is max_player_share of the tier's TEAM budget —
-    # e.g. 30% x $20M = $6M for a high-major, 30% x $4.5M = $1.35M for a
-    # low-major — replacing the old flat $3M x V cap.
+    # e.g. 30% x $15M = $4.5M for a high-major, 30% x $4.5M = $1.35M for a
+    # low-major — replacing the old flat $3M x V cap. rating_ceiling is the
+    # same thing on the rating budget ($20M HM): see rating_team_budget().
     _tiers     = NIL_BUDGET_TIERS["tiers"]
     max_share  = NIL_BUDGET_TIERS["max_player_share"]
     nil_tier   = df["conf"].map(nil_tier_for_conf)
     conf_adj   = nil_tier.map(lambda t: _tiers[t]["competition_factor"])  # V
     team_budget  = nil_tier.map(lambda t: _tiers[t]["team_budget"])
     conf_ceiling = team_budget * max_share  # per-player effective cap
+    rating_ceiling = nil_tier.map(rating_team_budget) * max_share
 
     # ── Base NIL = MIN(ceiling, ceiling × W³ × (1 - (1-V⁴)(1-W)²)^1.5) ──────
     W = total_score
@@ -1662,7 +1686,9 @@ def compute_nil_valuation(df, reference_mask=None):
     # premium ramp below) -- returned as the rating value, so OVR, projected
     # tier and team-score market terms stay on the scale they had before the
     # compression (players.nil_rating_value).
-    rating_value = (base_nil * boosts).clip(lower=0, upper=conf_ceiling)
+    rating_base  = (rating_ceiling * W**3 * blend).clip(upper=rating_ceiling)
+    rating_value = (rating_base * boosts).clip(lower=0, upper=rating_ceiling)
+    full_value   = (base_nil * boosts).clip(lower=0, upper=conf_ceiling)  # same, at the real budget
 
     # ── OVR value: high-major-equivalent rating × level discount (option B) ──
     # OVR used to be rated on rating_value, i.e. capped by the player's own
@@ -1673,7 +1699,7 @@ def compute_nil_valuation(df, reference_mask=None):
     # OVR doesn't move. Dollars are untouched; this only feeds the OVR badge
     # (players.nil_ovr_value, read by overallFor in src/lib/display.js).
     _hm         = _tiers["HM"]
-    _hm_ceiling = _hm["team_budget"] * max_share
+    _hm_ceiling = rating_team_budget("HM") * max_share
     _hm_blend   = (1 - (1 - _hm["competition_factor"]**4) * (1 - W)**2) ** 1.5
     _hm_value   = ((_hm_ceiling * W**3 * _hm_blend).clip(upper=_hm_ceiling) * boosts).clip(lower=0, upper=_hm_ceiling)
     ovr_value   = _hm_value * nil_tier.map(lambda t: _tiers[t]["ovr_level_factor"])
@@ -1697,7 +1723,7 @@ def compute_nil_valuation(df, reference_mask=None):
     _x           = ((W - _ramp["w_start"]) / (_ramp["w_end"] - _ramp["w_start"])).clip(0, 1)
     premium_frac = _x * _x * (3 - 2 * _x)  # smoothstep: 0 at w_start, 1 at w_end
     base_nil_final = (
-        (1 - premium_frac) * base_value + premium_frac * rating_value.where(rating_value >= base_value, base_value)
+        (1 - premium_frac) * base_value + premium_frac * full_value.where(full_value >= base_value, base_value)
     ).clip(lower=0, upper=conf_ceiling)
 
     # Share of a team budget this player commands (0 .. max_player_share).
@@ -1726,7 +1752,7 @@ def compute_nil_valuation(df, reference_mask=None):
     # Thresholds are fractions of the high-major per-player ceiling (they
     # were $2.2M/$1.5M/$1.0M/$400K/$100K against the old flat $3M cap), so
     # the labels track the budget config instead of a hard-coded dollar scale.
-    hm_ceiling = _tiers["HM"]["team_budget"] * max_share
+    hm_ceiling = rating_team_budget("HM") * max_share
     def assign_tier(v):
         if v >= hm_ceiling * 0.733: return "HM All-American / Pre-Draft"
         if v >= hm_ceiling * 0.500: return "HM All-Conference"
@@ -2026,6 +2052,32 @@ def main():
     # still rank against qualified_mask so they can't be corrupted by a
     # low-minutes player's presence, but aren't individually re-shrunk —
     # their combined weight is small next to the five that already are.
+    #
+    # Proven elite off-ball shooters get a bonus on their NIL score (see
+    # off_ball_shooting.py). Needs this season's assisted shares and last
+    # season's stored NIL score, so it only runs with a database, and never
+    # for --historical (past seasons stay on the plain formula).
+    if not args.dry_run and not getattr(args, "historical", False) and "assisted_pct_three" in df.columns:
+        _prior_w, _page = {}, 0
+        while True:
+            _res = run_query(db.table("player_stats").select("id, player_id, nil_perf_score") \
+                      .eq("calendar_year", args.year - 1).not_.is_("nil_perf_score", "null") \
+                      .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
+            for r in _res.data or []:
+                _pid = (_pl_map.get(r["player_id"]) or {}).get("torvik_pid")
+                if _pid is not None:
+                    _prior_w[int(_pid)] = r["nil_perf_score"]
+            if len(_res.data or []) < 1000:
+                break
+            _page += 1
+        _obs = off_ball_shooters(df, df["assisted_pct_three"], load_prior_threes(args.year, read_trank_csv),
+                                 qualified_mask, NIL_BUDGET_TIERS["off_ball_shooter"])
+        df["_shooter_elite"]    = _obs["elite"]
+        df["_shooter_strength"] = _obs["strength"]
+        df["_shooter_prior_w"]  = [_prior_w.get(int(p)) if pd.notna(p) else None for p in df["pid"]]
+        print(f"  Off-ball shooters: {int(_obs['qualifies'].sum())} qualify, {int(_obs['elite'].sum())} "
+              f"proven elite (NIL bonus): {', '.join(sorted(df.loc[_obs['elite'], 'player_name']))}")
+
     df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"], df["_nil_cap_share"], df["_nil_rating_value"], df["_nil_ovr_value"] = compute_nil_valuation(df, reference_mask=qualified_mask)
 
     # ── Specialist tags ───────────────────────────────────────────────────────

@@ -10,7 +10,8 @@ import { supabase }        from "@/lib/supabase";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
+import { valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
+import { skillValue, scoringLabelFor } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
@@ -65,8 +66,8 @@ const COLS = [
   { label: "Hometown",  title: "Hometown", group: "Player", get: p => p.hometown || "—", text: true },
   ...METRICS.map(m => ({
     label: m.short, title: m.label, group: "Beyond the Portal Metrics", metric: m.key,
-    get: p => { const v = metricNum(p.stats?.[m.key]); return v == null ? "—" : Math.round(v); },
-    sortValue: p => metricNum(p.stats?.[m.key]),
+    get: p => { const v = skillValue(p.stats, m.key); return v == null ? "—" : Math.round(v); },
+    sortValue: p => skillValue(p.stats, m.key),
   })),
   ...STATS.map(st => ({
     label: st.label, title: st.title, group: "Stats", stat: st.key,
@@ -107,11 +108,7 @@ function mapArchiveRow(row) {
     height:             row.height   ?? null,
     hometown:           row.hometown ?? null,
     espn_id:            row.espn_id  ?? null,
-    marketLow:          row.open_market_low ?? 0,
-    marketHigh:         row.open_market_high ?? 0,
-    nilValuation:       row.nil_valuation    ?? 0,
-    nilRatingValue:     row.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
-    nilOvrValue:        row.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
+    ...nilFieldsFromRow(row),
     archetype:          row.archetype  ?? null,
     archetypes:         row.archetypes ?? null,
     player_status:      row.player_status      ?? null,
@@ -218,7 +215,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [archetypeColors,  setArchetypeColors]  = useState({});
   const [archetypesById,   setArchetypesById]   = useState({});
   const [nilVisible] = useNilVisible();
-  const cols = useMemo(() => COLS.filter(c => nilVisible || !c.nilOnly), [nilVisible]);
+  // The scoring column shows Adjusted Scoring Efficiency where rows have it.
+  const scoringLabel = scoringLabelFor(archiveMode ? null : board.state.board);
+  const allCols = useMemo(() => COLS.map(c => (c.metric === "sei" ? { ...c, title: scoringLabel } : c)), [scoringLabel]);
+  const cols = useMemo(() => allCols.filter(c => nilVisible || !c.nilOnly), [allCols, nilVisible]);
   // Board players only carry these four classes. A stray redshirt code from
   // a manual admin edit ("RS Fr") still matches its base class.
   const YEAR_OPTIONS = ["Fr", "So", "Jr", "Sr"];
@@ -241,7 +241,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   // enforced bounds) — a starting point for players unfamiliar with the
   // metric's scale, same idea as showing a default in a dropdown.
   const ADVC_FIELDS = [
-    { key: "sei",        label: "Scoring Efficiency", src: "metric", lo: 0,  hi: 100 },
+    { key: "sei",        label: scoringLabel, src: "metric", lo: 0,  hi: 100 },
     { key: "ath",        label: "Athleticism",        src: "metric", lo: 0,  hi: 100 },
     { key: "ris",        label: "Rim Impact",         src: "metric", lo: 0,  hi: 100 },
     { key: "dds",        label: "Defending",          src: "metric", lo: 0,  hi: 100 },
@@ -497,7 +497,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         if (!portalSet.has(p.id)) return false;
       }
       for (const f of ADVC_FIELDS) {
-        const val = f.src === "player" ? p[f.key] : p.stats?.[f.key];
+        const val = f.src === "player" ? p[f.key] : f.src === "metric" ? skillValue(p.stats, f.key) : p.stats?.[f.key];
         const { min, max } = advcFilters[f.key];
         if (min !== "" && (val == null || Number(val) < Number(min))) return false;
         if (max !== "" && (val == null || Number(val) > Number(max))) return false;
@@ -508,7 +508,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
-    const col = sortKey ? COLS.find(c => c.label === sortKey) : DEFAULT_SORT_COL;
+    const col = sortKey ? allCols.find(c => c.label === sortKey) : DEFAULT_SORT_COL;
     if (!col) return filtered;
     // Players with no value for the sort column always go to the bottom,
     // whichever direction — otherwise "—" rows sort to the top of high→low.
@@ -560,7 +560,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       setSortDir(d => (d === "asc" ? "desc" : "asc"));
     } else {
       setSortKey(label);
-      setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
+      setSortDir(allCols.find(c => c.label === label)?.text ? "asc" : "desc");
     }
   }
 
@@ -623,11 +623,11 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     setAdvcFilters(emptyAdvc());
   }
 
-  const sortCol = COLS.find(c => c.label === sortKey);
+  const sortCol = allCols.find(c => c.label === sortKey);
   function pickSort(label) {
     if (!label) { setSortKey(null); setSortDir("desc"); return; }
     setSortKey(label);
-    setSortDir(COLS.find(c => c.label === label)?.text ? "asc" : "desc");
+    setSortDir(allCols.find(c => c.label === label)?.text ? "asc" : "desc");
   }
 
   // Height min/max as dropdowns. A min above the max (or vice versa) just
@@ -780,7 +780,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                     {SORT_GROUPS.map(g => {
                       // NIL columns aren't Sort by options, but one picked from a
                       // table header still has to show here as the current sort.
-                      const opts = COLS.filter(c => c.group === g && (!c.nilOnly || c.label === sortKey));
+                      const opts = allCols.filter(c => c.group === g && (!c.nilOnly || c.label === sortKey));
                       return opts.length ? (
                         <optgroup key={g} label={g}>
                           {opts.map(c => <option key={c.label} value={c.label}>{c.title}</option>)}

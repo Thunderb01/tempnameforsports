@@ -4,6 +4,7 @@ import {
   buildGradeIndex, percentileOf, metricGrade, graderFor, MIN_PEER_POOL, GRADED_METRICS,
   percentileGradeSeason, FIRST_SHRUNK_SEASON, inSeasonGradePool,
 } from "../src/lib/metricGrades.js";
+import { skillValue, scoringKey, scoringLabelFor } from "../src/lib/skillMetrics.js";
 import { letterGrade } from "../src/lib/display.js";
 
 let failures = 0;
@@ -52,6 +53,20 @@ check("percentile grader: best player is A+", metricGrade(idx, "Guard", "sei", m
 check("percentile grader: worst player is F",
   metricGrade(idx, "Guard", "sei", Math.min(...guards.map(g => g.sei))).label, "F");
 check("pct is returned", round(metricGrade(idx, "Guard", "sei", maxShrunk).pct) > 99, true);
+
+console.log("\n── graded in the group the metric was scored in ──");
+const wingG = Array.from({ length: 30 }, (_, i) => ({ positions: ["SG", "SF"], sei: 40 + i, shot_difficulty: 40 + i }));
+const stretch4 = Array.from({ length: 30 }, (_, i) => ({ positions: ["PF"], sei: 40 + i }));
+const scored = buildGradeIndex([...wingG, ...stretch4]);
+check("Wing G -> Wing, Stretch 4 -> Forward", Object.keys(scored).sort(), ["Forward", "Wing"]);
+check("grader uses the same group", graderFor(scored, { positions: ["SG", "SF"] })("sei", 69), "A+");
+check("shot metrics are graded too", graderFor(scored, { positions: ["SG", "SF"] })("shot_difficulty", 69), "A+");
+
+console.log("\n── adjusted scoring display ──");
+check("adjusted wins when present", skillValue({ sei: 70, adjusted_sei: 75 }, "sei"), 75);
+check("falls back to sei", [scoringKey({ sei: 70, adjusted_sei: null }), skillValue({ sei: 70 }, "sei")], ["sei", 70]);
+check("missing stays missing", skillValue(undefined, "sei"), null);
+check("label follows the data", [scoringLabelFor([{ stats: { adjusted_sei: 60 } }]), scoringLabelFor([{ stats: { sei: 60 } }])], ["Adj. Scoring Efficiency", "Scoring Efficiency"]);
 
 console.log("\n── position buckets are separate pools ──");
 const bigs = Array.from({ length: 50 }, (_, i) => ({ positions: ["C"], ris: 40 + i * 0.2 })); // 40..49.8

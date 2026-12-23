@@ -351,7 +351,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 Insufficient playing time to generate a skill profile.
               </div>
             ) : (
-              <SkillProfile stats={stats[profileIdx]} gradeFor={gradeFor} />
+              <SkillProfile stats={stats[profileIdx]} gradeFor={gradeFor} shotProfile={season == null} />
             )}
           </div>
 

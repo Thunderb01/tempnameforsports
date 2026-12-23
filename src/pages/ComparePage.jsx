@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { SiteHeader }       from "@/components/SiteHeader";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { supabase }         from "@/lib/supabase";
+import { nilFieldsFromRow } from "@/lib/nilBudget";
+import { shotMetricsFromRow } from "@/lib/skillMetrics";
 import { getBoardCache, setBoardCache } from "@/hooks/useRosterBoard";
 
 export function ComparePage() {
@@ -41,11 +43,7 @@ export function ComparePage() {
         ...p,
         team:         p.current_team,
         pos:          p.primary_position,
-        marketLow:    p.open_market_low  ?? 0,
-        marketHigh:   p.open_market_high ?? 0,
-        nilValuation: p.nil_valuation    ?? 0,
-        nilRatingValue: p.nil_rating_value ?? null, // uncompressed NIL (premium ramp) -- see ratingScaleFor in @/lib/nilBudget
-        nilOvrValue:    p.nil_ovr_value ?? null, // OVR basis (option B) -- see ovrScaleFor in @/lib/nilBudget
+        ...nilFieldsFromRow(p),
         stats: {
           ppg:          p.ppg,
           rpg:          p.rpg,
@@ -60,6 +58,7 @@ export function ComparePage() {
           ris:          p.ris,
           dds:          p.dds,
           cdi:          p.cdi,
+          ...shotMetricsFromRow(p),
           calendar_year: p.calendar_year,
         },
       }));

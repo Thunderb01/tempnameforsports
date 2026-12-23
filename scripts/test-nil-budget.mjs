@@ -1,9 +1,9 @@
 // Tests for src/lib/nilBudget.js -- run via `npm run test:nil-budget` (part of `npm run build`).
 import {
   MAX_PLAYER_SHARE, NIL_TIERS, nilTierForConference, teamBudgetForConference,
-  playerCeilingForConference, HM_PLAYER_CEILING, LEGACY_PLAYER_CEILING,
+  playerCeilingForConference, HM_RATING_CEILING, LEGACY_PLAYER_CEILING,
   valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
-  ratingScaleFor, ratingDollars, ovrScaleFor,
+  ratingScaleFor, ratingDollars, ovrScaleFor, nilFieldsFromRow, currentTeamBudget,
 } from "../src/lib/nilBudget.js";
 import { overallFor, overallRating, projectedTier, projectedTierFor } from "../src/lib/display.js";
 
@@ -17,7 +17,7 @@ function check(name, actual, expected) {
 
 console.log("── tiers ──");
 check("max share", MAX_PLAYER_SHARE, 0.30);
-check("HM budget",  NIL_TIERS.HM.team_budget,  20_000_000);
+check("HM budget",  NIL_TIERS.HM.team_budget,  15_000_000);
 check("HMM budget", NIL_TIERS.HMM.team_budget, 12_000_000);
 check("MM budget",  NIL_TIERS.MM.team_budget,   8_000_000);
 check("LM budget",  NIL_TIERS.LM.team_budget,   4_500_000);
@@ -30,18 +30,18 @@ check("SWAC -> LM", nilTierForConference("SWAC"), "LM");
 check("unknown -> LM", nilTierForConference("???"), "LM");
 check("null -> LM", nilTierForConference(null), "LM");
 check("trims", nilTierForConference(" B10 "), "HM");
-check("budget B12", teamBudgetForConference("B12"), 20_000_000);
-check("HM player ceiling", playerCeilingForConference("ACC"), 6_000_000);
+check("budget B12", teamBudgetForConference("B12"), 15_000_000);
+check("HM player ceiling", playerCeilingForConference("ACC"), 4_500_000);
 check("LM player ceiling", playerCeilingForConference("NEC"), 1_350_000);
 
 console.log("── display scale ──");
-check("HM_PLAYER_CEILING", HM_PLAYER_CEILING, 6_000_000);
-check("men current", valueCeilingFor({ sport: "men" }), HM_PLAYER_CEILING);
-check("default", valueCeilingFor(), HM_PLAYER_CEILING);
+check("HM_RATING_CEILING", HM_RATING_CEILING, 6_000_000);
+check("men current", valueCeilingFor({ sport: "men" }), HM_RATING_CEILING);
+check("default", valueCeilingFor(), HM_RATING_CEILING);
 check("women", valueCeilingFor({ sport: "women" }), LEGACY_PLAYER_CEILING);
 check("womens", valueCeilingFor({ sport: "womens" }), LEGACY_PLAYER_CEILING);
 check("men 2026 archive", valueCeilingFor({ sport: "men", season: 2026 }), LEGACY_PLAYER_CEILING);
-check("men 2027 archive", valueCeilingFor({ sport: "men", season: 2027 }), HM_PLAYER_CEILING);
+check("men 2027 archive", valueCeilingFor({ sport: "men", season: 2027 }), HM_RATING_CEILING);
 check("scale 2M to men", scaleLegacyDollars(2_000_000), 4_000_000);
 check("scale 2M legacy", scaleLegacyDollars(2_000_000, LEGACY_PLAYER_CEILING), 2_000_000);
 
@@ -59,8 +59,8 @@ check("no budget -> null", valueForTeamBudget({ nilCapShare: 0.1 }, 0), null);
 // because legacy-scale values were rated against the $6M HM ceiling).
 check("no share -> legacy ceiling", ceilingForPlayer({ nilCapShare: null }), LEGACY_PLAYER_CEILING);
 check("raw row, no share -> legacy ceiling", ceilingForPlayer({ nil_valuation: 1 }), LEGACY_PLAYER_CEILING);
-check("share present -> HM ceiling", ceilingForPlayer({ nilCapShare: 0.2 }), HM_PLAYER_CEILING);
-check("archive row trusts season ceiling", ceilingForPlayer({ source: "archive" }, HM_PLAYER_CEILING), HM_PLAYER_CEILING);
+check("share present -> HM ceiling", ceilingForPlayer({ nilCapShare: 0.2 }), HM_RATING_CEILING);
+check("archive row trusts season ceiling", ceilingForPlayer({ source: "archive" }, HM_RATING_CEILING), HM_RATING_CEILING);
 check("legacy ceiling passes through", ceilingForPlayer({ nilCapShare: 0.2 }, LEGACY_PLAYER_CEILING), LEGACY_PLAYER_CEILING);
 const legacyTop = { marketHigh: 2_670_000, nilCapShare: null };
 check("legacy-scale top player keeps pre-revamp OVR (97, not 86)", overallFor(legacyTop), 97);
@@ -111,20 +111,29 @@ check("tier label ignores OVR value", projectedTierFor({ ...jake, nilOvrValue: 5
 // without it (not re-valued yet, or women's) keeps the season's scale.
 console.log("── Time Machine scale ──");
 const legacyCeil2015 = valueCeilingFor({ season: 2015 });
-check("historical re-valued -> HM ceiling", ceilingForPlayer({ source: "archive", nilRatingValue: 1_800_000 }, legacyCeil2015), HM_PLAYER_CEILING);
+check("historical re-valued -> HM ceiling", ceilingForPlayer({ source: "archive", nilRatingValue: 1_800_000 }, legacyCeil2015), HM_RATING_CEILING);
 check("historical not re-valued -> legacy", ceilingForPlayer({ source: "archive", nilRatingValue: null }, legacyCeil2015), LEGACY_PLAYER_CEILING);
-check("snake_case archive rating -> HM", ceilingForPlayer({ source: "archive", nil_rating_value: 1 }, LEGACY_PLAYER_CEILING), HM_PLAYER_CEILING);
+check("snake_case archive rating -> HM", ceilingForPlayer({ source: "archive", nil_rating_value: 1 }, LEGACY_PLAYER_CEILING), HM_RATING_CEILING);
 check("zero rating stays legacy", ceilingForPlayer({ source: "archive", nilRatingValue: 0 }, LEGACY_PLAYER_CEILING), LEGACY_PLAYER_CEILING);
 check("women's archive stays legacy", ceilingForPlayer({ source: "archive" }, valueCeilingFor({ sport: "women", season: 2026 })), LEGACY_PLAYER_CEILING);
 // Same player, legacy vs today: $1.5M high on $3M ~= $3M high on $6M.
 check("re-valued OVR on today's scale",
   overallFor({ source: "archive", marketHigh: 3_000_000, nilValuation: 900_000, nilRatingValue: 1_800_000 }, legacyCeil2015),
-  overallRating(6_000_000, HM_PLAYER_CEILING));
+  overallRating(6_000_000, HM_RATING_CEILING));
 // Re-valued rows also carry nil_ovr_value: OVR reads it, on the HM scale.
 check("re-valued OVR uses ovr value",
   overallFor({ source: "archive", marketHigh: 1_000_000, nilValuation: 1_000_000, nilRatingValue: 1_200_000, nilOvrValue: 3_000_000 }, legacyCeil2015),
-  overallRating(3_000_000, HM_PLAYER_CEILING));
+  overallRating(3_000_000, HM_RATING_CEILING));
 check("un-re-valued OVR unchanged", overallFor({ source: "archive", marketHigh: 1_500_000, nilValuation: 1_300_000 }, legacyCeil2015), overallRating(1_500_000, LEGACY_PLAYER_CEILING));
+
+console.log("── $15M max: saved builds + shared row mapper ──");
+check("saved $20M HM build -> $15M", currentTeamBudget(20_000_000, "SEC"), 15_000_000);
+check("typed-in budget kept", currentTeamBudget(9_000_000, "SEC"), 9_000_000);
+check("$20M typed at another level kept", currentTeamBudget(20_000_000, "MWC"), 20_000_000);
+const row15 = { open_market_low: 868_000, open_market_high: 1_238_000, nil_valuation: 1_053_000, nil_cap_share: 0.0702, nil_rating_value: 2_060_000, nil_ovr_value: 2_060_000 };
+check("mapper carries every NIL field", Object.values(nilFieldsFromRow(row15)), [868_000, 1_238_000, 1_053_000, 0.0702, 2_060_000, 2_060_000]);
+check("mapped row and raw row give the same OVR", overallFor(nilFieldsFromRow(row15)), overallFor(row15));
+check("HM price = share x $15M", valueForTeamBudget(nilFieldsFromRow(row15), 15_000_000), 1_053_000);
 
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nall nilBudget tests passed");

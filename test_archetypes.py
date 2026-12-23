@@ -164,6 +164,15 @@ check(R.derive_csv_stats({"GP": 0, "TPA": 4})["tpa_pg"] is None, "0 GP -> missin
 g = R.gather_inputs({"torvik_3p_pct": None, "3p_pct": 36.0, "usg": None}, {"usg": 19})
 check(abs(g["three_pct"] - 0.36) < 1e-9 and g["usg"] == 19, "source fallback chain + scaling")
 
+# ── Off-Ball Shooter (2026-12-23) ────────────────────────────────────────────
+for grp in ("Guard", "Wing", "Forward"):
+    r = A.classify({"off_ball_shooter": 1, "dds": 80, "three_pct": .4, "tpa_pg": 6, "usg": 18}, grp)
+    check(r["base"] == ("Off-Ball Shooting Forward" if grp == "Forward" else "Off-Ball Shooter") and not r["elite"], f"{grp}: off-ball shooter before 3&D/stretch")
+r = A.classify({"off_ball_shooter": 2}, "Forward")
+check(r["label"] == "Elite Off-Ball Shooting Forward", "proven elite shooters get the Elite prefix")
+check(A.classify({"off_ball_shooter": 0}, "Wing")["base"] == "Role Wing", "0 is not a shooter")
+check(A.classify({"off_ball_shooter": 2, "tpa_pg": 6, "three_pct": .4}, "Big")["base"] == "Stretch Big", "bigs keep Stretch Big")
+
 # ── Shot Difficulty: spec section 4 worked example + volume ───────────────────
 try:
     import pandas as pd
