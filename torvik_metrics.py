@@ -966,7 +966,14 @@ def compute_sei(df, use_torvik=False, reference_mask=None):
 # Do NOT use usage rate anywhere in here — SEI already rewards shot volume
 # (explicit spec rule, section 6).
 
-SHOT_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.6}
+# Midrange raised 0.6 -> 0.8 on 2026-12-23, by request, together with the lower
+# assisted-three discount below. Tested as a pair: see
+# exports/shot_difficulty_test.xlsx and CLAUDE.md before changing either.
+SHOT_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.8}
+
+# Shot Creation keeps the spec's original weights: the change above was made
+# for Shot Difficulty / Adjusted SEI only.
+SHOT_CREATION_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.6}
 
 # Unassisted-to-assisted conversion ratio r, by position and bucket — how
 # often unassisted shots go in compared to assisted ones. Spec's own table;
@@ -977,7 +984,10 @@ SHOT_R_RATIO = {
     "mid":   {"Guard": 0.80, "Wing": 0.85, "Forward": 0.85, "Big": 0.90},
 }
 
-SHOT_DIFFICULTY_CREATION_DISCOUNT = 0.6
+# Share of a shot's weight lost when it was assisted, per bucket. Threes were
+# 0.6 like the rest until 2026-12-23: an assisted three isn't an easy shot, and
+# 0.6 rated high-volume catch-and-shoot players as taking easy ones.
+SHOT_DIFFICULTY_CREATION_DISCOUNT = {"three": 0.5, "rim": 0.6, "mid": 0.6}
 SHOT_DIFFICULTY_CLAMP = (0.9, 1.1)
 
 
@@ -1005,7 +1015,8 @@ def compute_shot_difficulty(df, reference_mask=None):
     the assisted share of MAKES (via the position/bucket r-ratio), apply the
     creation discount, weight by bucket, divide by total attempts — a HIGHER
     value means a harder, more self-created shot diet (an unassisted attempt
-    keeps 100% of its bucket weight, an assisted one 40%).
+    keeps 100% of its bucket weight, an assisted one 50% for threes and
+    40% at the rim and midrange).
     Part 2, volume: bucket-weighted unassisted makes per game.
     The returned percentile ranks rate x volume within position.
 
@@ -1030,7 +1041,7 @@ def compute_shot_difficulty(df, reference_mask=None):
         # r in (0, 1] and ASM in [0, 1], see compute_shot_difficulty's own
         # derivation notes in CLAUDE.md.
         estimated_assisted_attempts_share = (r * a) / ((1 - a) + r * a)
-        creation_factor = 1 - SHOT_DIFFICULTY_CREATION_DISCOUNT * estimated_assisted_attempts_share
+        creation_factor = 1 - SHOT_DIFFICULTY_CREATION_DISCOUNT[bucket] * estimated_assisted_attempts_share
         weighted_total += data["attempts"] * SHOT_BUCKET_WEIGHT[bucket] * creation_factor
         attempts_total += data["attempts"]
 
@@ -1064,7 +1075,7 @@ def compute_shot_difficulty(df, reference_mask=None):
 
     # ── Part 2: volume (Player Archetype Definitions v1, section 4) ────────
     # Unassisted makes PER GAME, weighted by bucket (threes 1.0, rim 0.8,
-    # mid 0.6 -- the same SHOT_BUCKET_WEIGHT table as the rate). The rate
+    # mid 0.8 -- the same SHOT_BUCKET_WEIGHT table as the rate). The rate
     # alone treats 3 self-created shots a game the same as 12 with the same
     # mix; the volume term rewards players who create a lot, not only a high
     # share. Missing assisted share = 0 (fully unassisted), same rule as the
@@ -1122,7 +1133,7 @@ def compute_shot_creation(df, reference_mask=None):
     weighted_unassisted_makes = pd.Series(0.0, index=df.index)
 
     for bucket, data in buckets.items():
-        w = SHOT_BUCKET_WEIGHT[bucket]
+        w = SHOT_CREATION_BUCKET_WEIGHT[bucket]
         weighted_makes            += data["makes"] * w
         weighted_unassisted_makes += data["makes"] * (1 - asm[bucket]) * w
 

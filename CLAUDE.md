@@ -962,6 +962,17 @@ without `--write` to see what it would assign.
   position. `_shot_difficulty_modifier` (Adjusted SEI) intentionally stays
   rate-only. Changing this shifts every stored `shot_difficulty` on the
   next pipeline run.
+- **Shot weights changed from the spec (2026-12-23, by request, men's
+  only).** An assisted three now loses 50% of its weight instead of 60%, and
+  the midrange weight went from 0.6 to 0.8 (equal to rim). The old values
+  rated catch-and-shoot threes as easy shots (Momcilovic: 95% of made threes
+  assisted, Adjusted SEI 62, now 73). The two go together: the lower three
+  penalty alone pushes midrange creators down. 12 variants are compared in
+  `exports/shot_difficulty_test.xlsx`. Shot Creation keeps the original
+  weights (`SHOT_CREATION_BUCKET_WEIGHT`), and so does
+  `torvik_metrics_w.py`. About 40% of rotation players still hit the ±10%
+  clamp; ±20% was tested and left out because it cuts assisted finishers
+  hard. Stored values change on the next pipeline run.
 - **Dunks are counted twice in the rim bucket on purpose — decided
   2026-12-22, do not "fix".** A check on 2026-12-02 against
   `data/trank_data_2026.csv` showed the CSV's `rimmade`/`rimmade+rimmiss`
