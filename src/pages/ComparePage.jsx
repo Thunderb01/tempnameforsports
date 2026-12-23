@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { SiteHeader }       from "@/components/SiteHeader";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { supabase }         from "@/lib/supabase";
+import { getTeamConference } from "@/lib/teamLookup";
 import { nilFieldsFromRow } from "@/lib/nilBudget";
 import { shotMetricsFromRow } from "@/lib/skillMetrics";
 import { getBoardCache, setBoardCache } from "@/hooks/useRosterBoard";
@@ -42,6 +43,7 @@ export function ComparePage() {
       const players = all.map(p => ({
         ...p,
         team:         p.current_team,
+        conf:         getTeamConference(p.current_team) ?? p.conference ?? null,
         pos:          p.primary_position,
         ...nilFieldsFromRow(p),
         stats: {

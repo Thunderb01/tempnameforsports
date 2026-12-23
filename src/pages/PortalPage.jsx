@@ -4,6 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { useAuth }     from "@/hooks/useAuth";
 import { getBoardCache } from "@/hooks/useRosterBoard";
 import { supabase }    from "@/lib/supabase";
+import { getTeamConference } from "@/lib/teamLookup";
 import { money, nilRange, projectedTier, tierColor } from "@/lib/display";
 import { ratingDollars, nilFieldsFromRow } from "@/lib/nilBudget";
 import { shotMetricsFromRow } from "@/lib/skillMetrics";
@@ -91,6 +92,7 @@ export function PortalPage() {
               id:           row.id,
               name:         row.name,
               team:         row.current_team,
+              conf:         getTeamConference(row.current_team) ?? row.conference ?? null,
               pos:          row.primary_position,
               positions:    row.positions ?? null,
               year:         row.year,

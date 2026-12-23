@@ -137,3 +137,38 @@ export const ALL_TEAMS = [..._canonicalSet].sort((a, b) =>
 
 // For debugging in the browser console
 export const _teamLookupInternals = { _byNorm, _canonicalConfs, normalizeTeamName };
+
+// ── Archived seasons ─────────────────────────────────────────────────────────
+// season_board_archive stores Sports-Reference's league names ("Big Ten"),
+// w_season_board_archive stores Torvik codes ("B10"), and a few rows hold
+// scraped junk ("Iona (1 Yr)"). Everything resolves to a code, or null.
+const _LEAGUE_NAMES = {
+  "A-10": "A10", "American": "Amer", "AAC": "Amer", "AmEast": "AE", "A-Sun": "ASun",
+  "Big Ten": "B10", "Big 12": "B12", "Big East": "BE", "Big Sky": "BSky",
+  "Big South": "BSth", "Big West": "BW", "Horizon": "Horz", "Patriot": "Pat",
+  "Pac-12": "P12", "Sun Belt": "SB", "Southern": "SC", "Southland": "Slnd",
+  "Summit": "Sum",
+};
+// Retired codes have no current team, so the CSV can't vouch for them.
+const _LEAGUE_CODES = new Set([...Object.values(_canonicalConfs), "MAAC", "WAC"]);
+
+export function conferenceCode(raw) {
+  const s = raw == null ? "" : String(raw).trim();
+  return _LEAGUE_NAMES[s] ?? (_LEAGUE_CODES.has(s) ? s : null);
+}
+
+// rows ({ team, conf }) from one archived season → Map of canonical team →
+// the conference it played in that season (most common value on its rows).
+export function seasonTeamConferences(rows) {
+  const counts = new Map();
+  for (const { team, conf } of rows) {
+    const code = conferenceCode(conf);
+    if (!team || !code) continue;
+    const key = getCanonicalTeamName(team);
+    if (!counts.has(key)) counts.set(key, {});
+    const c = counts.get(key);
+    c[code] = (c[code] || 0) + 1;
+  }
+  return new Map([...counts].map(([team, c]) =>
+    [team, Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]]));
+}
