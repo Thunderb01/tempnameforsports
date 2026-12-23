@@ -11,7 +11,7 @@ import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
-import { skillValue, scoringLabelFor } from "@/lib/skillMetrics";
+import { skillValue, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
@@ -29,7 +29,7 @@ function shortTeamLabel(team) {
   return team.replace(/\bState\b/g, "St.");
 }
 
-// The five BTP metrics, in display order. `short` is the compact label used
+// The BTP metrics, in display order. `short` is the compact label used
 // on table headers and the card-view metric line.
 const METRICS = [
   { key: "sei", label: "Scoring Efficiency", short: "SEI"  },
@@ -37,6 +37,8 @@ const METRICS = [
   { key: "ris", label: "Rim Impact",         short: "RIM"  },
   { key: "dds", label: "Defending",          short: "DEF"  },
   { key: "cdi", label: "Playmaking",         short: "PLAY" },
+  // Only offered where the board has them (hasShotProfile): men's live season.
+  ...SHOT_PROFILE_METRICS.map(m => ({ ...m, shotProfile: true })),
 ];
 const metricNum = v => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
@@ -65,7 +67,7 @@ const COLS = [
   { label: "Ht",        title: "Height",   group: "Player", get: p => p.height   || "—", sortValue: p => playerHeightInches(p.height) },
   { label: "Hometown",  title: "Hometown", group: "Player", get: p => p.hometown || "—", text: true },
   ...METRICS.map(m => ({
-    label: m.short, title: m.label, group: "Beyond the Portal Metrics", metric: m.key,
+    label: m.short, title: m.label, group: "Beyond the Portal Metrics", metric: m.key, shotProfile: m.shotProfile,
     get: p => { const v = skillValue(p.stats, m.key); return v == null ? "—" : Math.round(v); },
     sortValue: p => skillValue(p.stats, m.key),
   })),
@@ -217,7 +219,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [nilVisible] = useNilVisible();
   // The scoring column shows Adjusted Scoring Efficiency where rows have it.
   const scoringLabel = scoringLabelFor(archiveMode ? null : board.state.board);
-  const allCols = useMemo(() => COLS.map(c => (c.metric === "sei" ? { ...c, title: scoringLabel } : c)), [scoringLabel]);
+  const showShotProfile = !archiveMode && hasShotProfile(board.state.board);
+  const allCols = useMemo(() => COLS
+    .filter(c => showShotProfile || !c.shotProfile)
+    .map(c => (c.metric === "sei" ? { ...c, title: scoringLabel } : c)), [scoringLabel, showShotProfile]);
   const cols = useMemo(() => allCols.filter(c => nilVisible || !c.nilOnly), [allCols, nilVisible]);
   // Board players only carry these four classes. A stray redshirt code from
   // a manual admin edit ("RS Fr") still matches its base class.
@@ -246,6 +251,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     { key: "ris",        label: "Rim Impact",         src: "metric", lo: 0,  hi: 100 },
     { key: "dds",        label: "Defending",          src: "metric", lo: 0,  hi: 100 },
     { key: "cdi",        label: "Playmaking",         src: "metric", lo: 0,  hi: 100 },
+    // Always in the list so the filter state has their keys; the panel hides
+    // them when the board has no shot-profile data.
+    ...SHOT_PROFILE_METRICS.map(m => ({ key: m.key, label: m.label, src: "metric", lo: 0, hi: 100, shotProfile: true })),
     { key: "usg",        label: "USG%",                     src: "stat",   lo: 10,  hi: 35      },
     { key: "ppg",        label: "PPG",                      src: "stat",   lo: 0,   hi: 30      },
     { key: "rpg",        label: "RPG",                      src: "stat",   lo: 0,   hi: 15      },
@@ -272,7 +280,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   }
   // All min/max ranges live in the Advanced Filters panel, in three groups.
   const RANGE_GROUPS = [
-    { title: "Beyond the Portal Metrics", hint: "0–100", fields: ADVC_FIELDS.filter(f => f.src === "metric") },
+    { title: "Beyond the Portal Metrics", hint: "0–100", fields: ADVC_FIELDS.filter(f => f.src === "metric" && (showShotProfile || !f.shotProfile)) },
     { title: "Stats",                     fields: ADVC_FIELDS.filter(f => f.src === "stat") },
     { title: "NIL",                       fields: ADVC_FIELDS.filter(f => f.src === "player"), nil: true },
   ];

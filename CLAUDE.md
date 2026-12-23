@@ -483,8 +483,10 @@ with `adjusted_sei` (2027 on) show it as "Adj. Scoring Efficiency" on the player
 card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
 women's and the career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
-board pages need `supabase/add_adjusted_scoring_to_view.sql` run once and fall
-back to the original until then. **Display only**: NIL, OVR and roster/team
+board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
+Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns
+and Player Finder priorities (default Off), hidden where a board has no data
+(`hasShotProfile()`: women's, Time Machine). **Display only**: NIL, OVR and roster/team
 scores still use `sei`, by decision.
 
 ### Overall (multi-season) rating — a proven track record carries weight

@@ -15,6 +15,12 @@
 export const SCORING_LABEL     = "Scoring Efficiency";
 export const ADJ_SCORING_LABEL = "Adj. Scoring Efficiency";
 
+/** The two metrics behind Adjusted Scoring Efficiency, for filters, columns and Finder priorities. */
+export const SHOT_PROFILE_METRICS = [
+  { key: "shot_creation",   label: "Shot Creation",   short: "CREATE" },
+  { key: "shot_difficulty", label: "Shot Difficulty", short: "DIFF"   },
+];
+
 const num = v => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /** The metric key to show for scoring on this stats object. */
@@ -30,6 +36,11 @@ export function skillValue(stats, key) {
 /** Label for the "sei" slot across a list of players: adjusted as soon as any row carries it. */
 export function scoringLabelFor(players) {
   return (players || []).some(p => scoringKey(p?.stats) === "adjusted_sei") ? ADJ_SCORING_LABEL : SCORING_LABEL;
+}
+
+/** Whether a list of players has shot-profile data (men's live board only), i.e. whether to offer it. */
+export function hasShotProfile(players) {
+  return (players || []).some(p => SHOT_PROFILE_METRICS.some(m => num(p?.stats?.[m.key]) != null));
 }
 
 /** The shot metrics off a vw_players row, for a player's `stats` object. */

@@ -3,7 +3,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { track } from "@/lib/track";
 import { money, nilRange, gradeColorFromVal as gradeColor, bucketPosition } from "@/lib/display";
 import { POSITIONS, positionsFor, positionLabel } from "@/lib/positions";
-import { skillValue, scoringLabelFor } from "@/lib/skillMetrics";
+import { skillValue, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
 
 // BtP skill metrics shown in the finder
 const METRICS = [
@@ -75,10 +75,13 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
   }, []);
 
   const scoringLabel = scoringLabelFor(board.state.board);
+  // By Need can also weigh the shot profile. Replace mode still matches on the
+  // five main metrics, which MAX_METRIC_DIST is sized for.
+  const needMetrics = hasShotProfile(board.state.board) ? [...METRICS, ...SHOT_PROFILE_METRICS] : METRICS;
   const [mode, setMode]           = useState(initialMode); // "need" | "replace"
   const [posFilter, setPosFilter] = useState("All");
   const [maxNil, setMaxNil]       = useState(board.state.settings.nilTotal ?? 3000000);
-  const [priorities, setPriorities] = useState({ sei: 2, dds: 1, cdi: 1, ath: 1, ris: 1 });
+  const [priorities, setPriorities] = useState({ sei: 2, dds: 1, cdi: 1, ath: 1, ris: 1, shot_creation: 0, shot_difficulty: 0 });
   const [replaceId, setReplaceId] = useState(initialReplaceId);
   const [results, setResults]     = useState(null);
   const [modal, setModal]         = useState(null);
@@ -112,7 +115,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
     if (mode === "need") {
       const totalWeight = Object.values(priorities).reduce((s, v) => s + v, 0) || 1;
       scored = pool.map(p => {
-        const score = METRICS.reduce((s, m) => {
+        const score = needMetrics.reduce((s, m) => {
           const w = priorities[m.key] || 0;
           return s + w * (skillValue(p.stats, m.key) ?? 0);
         }, 0) / totalWeight;
@@ -261,7 +264,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
               <div>
                 <div style={{ fontSize: 11, opacity: .5, marginBottom: 8, textTransform: "uppercase", letterSpacing: ".06em" }}>Skill Priorities</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {METRICS.map(({ key, label }) => (
+                  {needMetrics.map(({ key, label }) => (
                     <div key={key} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <div style={{ width: 150, fontSize: 12, opacity: .7 }}>{key === "sei" ? scoringLabel : label}</div>
                       <div style={{ display: "flex", gap: 4 }}>
@@ -355,11 +358,11 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
 
                       {/* Row 2: metrics + NIL */}
                       <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8, paddingLeft: 32 }}>
-                        {METRICS.map(m => {
+                        {(mode === "need" ? needMetrics : METRICS).map(m => {
                           const val = skillValue(p.stats, m.key);
                           return (
                             <div key={m.key} style={{ fontSize: 11, textAlign: "center" }}>
-                              <div style={{ opacity: .35, marginBottom: 1 }}>{m.label.split(" ")[0]}</div>
+                              <div style={{ opacity: .35, marginBottom: 1 }}>{m.label.replace(/^Shot /, "").split(" ")[0]}</div>
                               <div style={{ fontWeight: 700, color: gradeColor(val) }}>{val != null ? Math.round(val) : "—"}</div>
                             </div>
                           );
