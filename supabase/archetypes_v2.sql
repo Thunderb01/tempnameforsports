@@ -31,7 +31,7 @@ begin
     execute format('alter table public.%I add column if not exists archetype          text', t);    -- display label, incl. "Elite " prefix
     execute format('alter table public.%I add column if not exists archetype_base     text', t);    -- base archetype, never prefixed (coach-fit groups on this)
     execute format('alter table public.%I add column if not exists archetype_elite    boolean', t);
-    execute format('alter table public.%I add column if not exists archetype_group    text', t);    -- guard | wing | big (Forwards use big)
+    execute format('alter table public.%I add column if not exists archetype_group    text', t);    -- guard | wing | forward | big
     execute format('alter table public.%I add column if not exists archetype_count95  smallint', t);
     execute format('alter table public.%I add column if not exists archetype_count90  smallint', t);
     execute format('alter table public.%I add column if not exists archetype_inputs   jsonb', t);   -- exact inputs the label was decided from

@@ -35,8 +35,9 @@ condition reading it is "not met" and the player falls to the next rule.
 
 `bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
 as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
-Forward uses the Big rules exactly (spec section 8). Anything else -> no
-archetype.
+Forward has its own rules (added 2026-12-23, by request; not in Draft v1,
+which sent Forward to the Big rules): a mix of the Wing and Big rules plus a
+Point Forward for playmakers. Anything else -> no archetype.
 
 Every cutoff is a parameter (spec section 11). DEFAULT_PARAMS is generated
 from the rule tables below; key format is "<group>.<rule_slug>.<field>_<op>"
@@ -62,7 +63,8 @@ COMPOSITE_LABELS = {
 }
 
 # ── Position group ────────────────────────────────────────────────────────────
-BUCKET_TO_GROUP = {"Guard": "guard", "Wing": "wing", "Forward": "big", "Big": "big"}
+BUCKET_TO_GROUP = {"Guard": "guard", "Wing": "wing", "Forward": "forward", "Big": "big"}
+GROUPS = ["guard", "wing", "forward", "big"]
 
 # ── Rule tables (spec sections 6-8), in evaluation order ──────────────────────
 # Condition forms:
@@ -90,6 +92,26 @@ RULES = {
         ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
         ("connector",          "Connector",               [("cdi", ">=", 60), ("usg", "<=", 22), ("sei", ">=", 50)]),
         ("role",               "Role Wing",               None),
+    ],
+    # Forward: not in Draft v1 (which used the Big rules). Drafted 2026-12-23
+    # by request as a Wing/Big mix, with Point Forward for playmaking forwards.
+    # Cutoffs are first drafts, to be tuned against the preview.
+    "forward": [
+        ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Forward", [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
+        # Inside-Out and Interior come before Shot-Creating: they're the more
+        # specific high-usage profiles, and Shot-Creating otherwise took 127
+        # of the 188 high-usage forwards in the first preview.
+        ("inside_out",         "Inside-Out Forward",      [("usg", ">", 22), ("ris", ">=", 70), ("tpa_pg", ">=", 2), ("three_pct", ">=", 0.33)]),
+        ("interior",           "Interior Forward",        [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", "<", 2)]),
+        ("shot_creating",      "Shot-Creating Forward",   [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
+        ("three_and_d",        "3&D Forward",             [("three_pct", ">=", 0.35), ("tpa_pg", ">=", 2.5), ("dds", ">=", 65)]),
+        ("stretch",            "Stretch Forward",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("slasher",            "Slashing Forward",        [("ath", ">=", 70), ("ris", ">=", 65), ("rim_share", ">=", 0.40)]),
+        ("defensive",          "Defensive Forward",       [("dds", ">=", 70), ("blk_40", ">", 1.0)]),
+        ("glue",               "Glue Forward",            [("cdi", ">=", 60), ("sei", ">=", 50), ("usg", "<=", 22)]),
+        ("role",               "Role Forward",            None),
     ],
     "big": [
         ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
@@ -119,6 +141,15 @@ ELITE_COMPOSITES = {
     "3&D Wing":               ("dds", "sei"),
     "Athletic Slasher":       ("ath", "ris"),
     "Connector":              ("cdi", "sei"),
+    "Point Forward":          ("cdi", "sei"),
+    "Shot-Creating Forward":  ("shot_difficulty", "sei"),
+    "Inside-Out Forward":     ("ris", "sei"),
+    "3&D Forward":            ("dds", "sei"),
+    "Stretch Forward":        ("sei", "ath"),
+    "Slashing Forward":       ("ath", "ris"),
+    "Interior Forward":       ("ris", "sei"),
+    "Defensive Forward":      ("dds", "ath"),
+    "Glue Forward":           ("cdi", "sei"),
     "Rim Protector":          ("dds", "ris"),
     "Inside-Out Scoring Big": ("ris", "sei"),
     "Stretch Big":            ("sei", "ath"),
@@ -232,7 +263,7 @@ def classify(inputs, bucket, params=None):
     """
     Assign one player-season. Returns None when the bucket isn't one of
     Guard/Wing/Forward/Big (spec section 11), else a dict:
-      group      "guard" | "wing" | "big"
+      group      "guard" | "wing" | "forward" | "big"
       base       base archetype name (never Elite-prefixed)
       label      display label ("Elite " + base when elite, else base)
       elite      bool
