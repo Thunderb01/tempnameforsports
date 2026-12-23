@@ -7,7 +7,7 @@ Plain asserts, no pytest needed:
 
 Covers the Player Archetype Definitions (Draft v1) rules that are easy to get
 subtly wrong: first-match ordering, missing-input-is-unknown (never 0), the
-star counts, Forward -> Big rules, the Elite modifier's exclusions, parameter
+star counts, Forward rules, the Elite modifier's exclusions, parameter
 overrides, and the spec's Shot Difficulty worked example (section 4).
 """
 
@@ -30,12 +30,13 @@ def label(bucket, **inputs):
 
 
 # ── Position groups ───────────────────────────────────────────────────────────
-check(A.classify({}, "Forward")["group"] == "big", "Forward uses the Big rules")
+check(A.classify({}, "Forward")["group"] == "forward", "Forward has its own rules")
 check(A.classify({}, "PG") is None, "non Guard/Wing/Forward/Big position gets no archetype")
 check(A.classify({}, None) is None, "missing position gets no archetype")
 check(label("Guard") == "Role Guard", "nothing known -> Role label")
 check(label("Wing") == "Role Wing", "nothing known -> Role label (wing)")
 check(label("Big") == "Role Big", "nothing known -> Role label (big)")
+check(label("Forward") == "Role Forward", "nothing known -> Role label (forward)")
 
 # ── Star counts ───────────────────────────────────────────────────────────────
 check(A.star_counts({"sei": 95, "ath": 96, "ris": 94, "dds": 90, "cdi": None}) == (2, 4),
@@ -76,9 +77,31 @@ check(label("Big", blk_40=1.6, dds=70, tpa_pg=0.9) == "Rim Protector", "rim prot
 check(label("Big", blk_40=1.5, dds=70, tpa_pg=0.9) != "Rim Protector", "blk/40 strictly > 1.5")
 check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Role Big",
       "rim protector's 3PA condition with missing 3PA is NOT met (spreadsheet treated blank as 0)")
-check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Rim Runner", "forward -> big rules")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=20) == "Superstar Hub Big", "superstar hub")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant Big", "dominant")
+
+# ── Forward (Wing/Big mix + Point Forward) ───────────────────────────────────
+check(label("Forward", sei=96, ath=96, ris=96, dds=96, cdi=10, usg=20) == "Superstar Forward", "superstar forward")
+check(label("Forward", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Forward", "all-around forward")
+check(label("Forward", cdi=75, ast_to=1.3, usg=18) == "Point Forward", "point forward")
+check(label("Forward", cdi=75, ast_to=1.3, usg=17) != "Point Forward", "point forward needs usage")
+check(label("Forward", cdi=80, ast_to=2.0, usg=25, shot_difficulty=90) == "Point Forward",
+      "point forward is checked before shot-creating")
+check(label("Forward", usg=23, shot_difficulty=70) == "Shot-Creating Forward", "shot-creating forward")
+check(label("Forward", usg=23, ris=70, tpa_pg=2, three_pct=0.33) == "Inside-Out Forward", "inside-out forward")
+check(label("Forward", three_pct=0.35, tpa_pg=2.5, dds=65) == "3&D Forward", "3&D forward")
+check(label("Forward", three_pct=0.35, tpa_pg=2.5, dds=60) == "Stretch Forward", "shooter without defense -> stretch")
+check(label("Forward", ath=70, ris=65, rim_share=0.40) == "Slashing Forward", "slashing forward")
+check(label("Forward", usg=23, ris=75, tpa_pg=0.5) == "Interior Forward", "interior forward")
+check(label("Forward", usg=23, ris=75, tpa_pg=0.5, shot_difficulty=90) == "Interior Forward", "interior is checked before shot-creating")
+check(label("Forward", usg=23, ris=75, tpa_pg=3, three_pct=0.30, shot_difficulty=90) == "Shot-Creating Forward",
+      "a high-usage forward who shoots threes (badly) isn't Interior")
+check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward")
+check(label("Forward", dds=70, blk_40=1.0) != "Defensive Forward", "blk/40 strictly > 1.0")
+check(label("Forward", cdi=60, sei=50, usg=22) == "Glue Forward", "glue forward")
+check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Role Forward", "forwards no longer use Big rules")
+check(label("Forward", cdi=95, ast_to=1.3, usg=18, sei=95) == "Elite Point Forward", "elite point forward")
+check(all(lab.endswith("Forward") for _s, lab, _c in A.RULES["forward"]), "every Forward label says Forward")
 
 # ── Elite ─────────────────────────────────────────────────────────────────────
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
@@ -93,6 +116,7 @@ check(set(A.ELITE_COMPOSITES) <= all_labels, "every Elite entry names a real bas
 
 # ── Parameters ────────────────────────────────────────────────────────────────
 check(A.DEFAULT_PARAMS["guard.lead_creator.usg_gt"] == 22, "param key format")
+check(A.DEFAULT_PARAMS["forward.point_forward.cdi_min"] == 75, "forward params exist")
 check(A.DEFAULT_PARAMS["guard.scoring_guard.sei_min_any1"] == 65, "either/or params get their own key")
 p = A.resolve_params({"big.stretch.three_pct_min": 0.30, "elite.threshold": 92})
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Role Big", "default 3P% cutoff")

@@ -146,6 +146,16 @@ totals (new players) before the season fix. Three changes followed:
 Any new formula that reads an `sb_*` column needs a per-row fallback, not
 just a column-exists check.
 
+**DDS uses stops per 40, not Torvik's season total (2026-12-23, by request).**
+`compute_dds` (both files) read `df["stops"]` raw, but that column is a season
+total, so DDS mostly ranked playing time (corr 0.78 with `Min_per` among
+rotation players; Momcilovic and Koch were 89th-percentile "defenders" on
+minutes alone). It's now `stops / (mp × GP) × 40`, as the spec says (corr
+0.12). On the 2027 CSV, about half of players move 10+ DDS points, and median
+NIL moves 7% (total −2%). Other metrics are unchanged. Stored values change on
+the next pipeline run. `historical_stats` keeps its old DDS unless
+re-imported.
+
 **Still name-matching, by necessity, not touched by the pass above:**
 `import_portal.py`/`mark_portal_players.py` (portal-announcement text has
 no `torvik_pid` to key off at all — an unavoidable limitation, not an
@@ -900,8 +910,13 @@ is in Supabase for the season** — until then run `assign_archetypes.py`
 without `--write` to see what it would assign.
 
 - `archetypes.py` — pure engine, no Supabase/pandas: star counts → ordered
-  first-match-wins rules per group (Guard / Wing / Big; **Forward uses the
-  Big rules**) → Elite modifier. Missing input = unknown, never 0: a rule
+  first-match-wins rules per group (Guard / Wing / Forward / Big) → Elite
+  modifier. **Forward has its own rules** (2026-12-23, by request; Draft v1
+  sent Forward to the Big rules, whose big-man labels didn't fit perimeter
+  forwards): a Wing/Big mix plus a Point Forward for playmakers, every label
+  ending in "Forward". Inside-Out and Interior are checked before
+  Shot-Creating, which otherwise took most high-usage forwards. The cutoffs
+  are first drafts. Missing input = unknown, never 0: a rule
   reading it is "not met" (the Excel prototype coerced blanks to 0 — same
   convention as `playerTags.js`). Every cutoff is a param; keys are
   generated from the rule tables (`guard.lead_creator.usg_gt`, …) so

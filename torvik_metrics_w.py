@@ -754,7 +754,11 @@ def compute_dds(df, use_torvik=False, reference_mask=None):
     See torvik_metrics.py's compute_dds for the full formula writeup — kept
     identical here, just against w_player_stats-sourced columns.
     """
-    stops = df["stops"].fillna(0)
+    # Torvik's `stops` is a season total, so it mostly measured minutes
+    # played (corr 0.84-0.89 with Min_per). Per 40, as the spec says
+    # (2026-12-23). `mp` is minutes per game; no minutes on file -> 0.
+    total_min = (df["mp"] * df["GP"]).where(lambda m: m > 0)
+    stops = (df["stops"] / total_min * 40).fillna(0)
     drtg  = df["drtg"]
 
     if use_torvik:

@@ -259,10 +259,10 @@ def print_report(records, n_no_bucket, n_no_stats):
     by_group = defaultdict(list)
     for r in records:
         by_group[r["result"]["group"]].append(r)
-    print(f"  {'input':<16}" + "".join(f"{g:>10}" for g in ("guard", "wing", "big")))
+    print(f"  {'input':<16}" + "".join(f"{g:>10}" for g in A.GROUPS))
     for key in A.ALL_INPUTS:
         line = f"  {key:<16}"
-        for g in ("guard", "wing", "big"):
+        for g in A.GROUPS:
             rows = by_group.get(g, [])
             if key not in A.inputs_needed(g):
                 line += f"{'—':>10}"
@@ -273,7 +273,7 @@ def print_report(records, n_no_bucket, n_no_stats):
                 line += f"{have / len(rows):>9.0%} "
         print(line)
 
-    for g in ("guard", "wing", "big"):
+    for g in A.GROUPS:
         rows = by_group.get(g, [])
         if not rows:
             continue
