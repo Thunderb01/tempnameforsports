@@ -90,6 +90,14 @@ const DEFAULT_SORT_COL = {
 // Height dropdown choices, 5'0" to 7'6" (low end covers the women's board).
 const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 6 - 5 * 12 + 1 }, (_, i) => 5 * 12 + i);
 
+// Live board: the team's conference today. Archived season: the conference
+// stored for that season, since schools move (Northern Illinois was MAC in
+// 2026 and is Horz from 2027).
+function boardConference(p, archived) {
+  const current = getTeamConference(p.team);
+  return archived ? (p.conf || current) : (current || p.conf);
+}
+
 // A row from season_board_archive/w_season_board_archive, mapped into the
 // same shape loadPortalBoard() produces from vw_players/vw_w_players so the
 // rest of this file (filters, sort, cards, table) doesn't need to know
@@ -454,7 +462,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     players.forEach(p => {
       if (!p.team) return;
       const team = getCanonicalTeamName(p.team);
-      if (!byTeam.has(team)) byTeam.set(team, getTeamConference(p.team) || p.conf || "Other");
+      if (!byTeam.has(team)) byTeam.set(team, boardConference(p, archiveMode) || "Other");
     });
     const cmp = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
     return [...byTeam]
@@ -462,7 +470,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
       .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
       .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
-  }, [players, confFilter, teamFilter]);
+  }, [players, confFilter, teamFilter, archiveMode]);
 
   // Reset to page 0 whenever filters or sort change
   useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
@@ -487,7 +495,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         if (heightMax != null && inches > heightMax) return false;
       }
       if (confFilter.length) {
-        const pConf = getTeamConference(p.team) || p.conf;
+        const pConf = boardConference(p, archiveMode);
         if (!confFilter.includes(pConf)) return false;
       }
       if (stateTerms && !matchesState(p.hometown || "", stateTerms)) return false;

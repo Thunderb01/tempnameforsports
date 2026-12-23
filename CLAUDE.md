@@ -40,6 +40,16 @@ suffix-stripping, apostrophe-merging, and a conservative nickname table
 flagged, not yet fixed, since changing it means either a schema migration or
 rewriting the upsert as select-then-insert-or-update.
 
+**Live player rows get their conference from the team table, not the view
+(2026-12-23).** `vw_players.conference` is null on every 2027 row (the
+pipeline doesn't write `player_stats.conference`), so every live mapping
+sets `conf` with `getTeamConference(team) ?? row.conference`. To move a
+school, edit `data/team_conferences.csv` and bump both `sessionBoardVer`s.
+Valuations don't read that file: `torvik_metrics.py` uses the Torvik CSV's
+own `conf`. Archived seasons keep the conference stored for that season
+(`boardConference()` in `BoardPage.jsx`): Northern Illinois is Horz from
+2027 but MAC in the 2026 Time Machine.
+
 **When you add a new feature that touches a name-keyed lookup:**
 
 1. If a normalizer for that field already exists, use it.
