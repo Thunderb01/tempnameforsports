@@ -4,6 +4,7 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { supabase }   from "@/lib/supabase";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue } from "@/lib/display";
+import { getTeamConference } from "@/lib/teamLookup";
 import { valueCeilingFor, scaleLegacyDollars, HM_PLAYER_CEILING, ratingDollars } from "@/lib/nilBudget";
 import { POSITIONS, DEFAULT_STARTER_COUNTS, assignToPositions, positionLabel } from "@/lib/positions";
 
@@ -117,7 +118,7 @@ function toModalPlayer(p) {
     name:         p.name,
     espn_id:      p.espn_id   ?? null,
     team:         p.current_team ?? null,
-    conf:         p.conference ?? null,
+    conf:         getTeamConference(p.current_team) ?? p.conference ?? null,
     pos:          p.primary_position ?? null,
     positions:    p.positions ?? null,
     year:         p.year ?? null,
@@ -271,7 +272,7 @@ export function PortalRankingsPage({ sport = "men" }) {
       const scored = Object.entries(teamMap).filter(([, players]) => players.length >= 3).map(([team, players]) => ({
         team,
         players,
-        conference: players.find(p => p.conference)?.conference ?? null,
+        conference: getTeamConference(team),
         raw: scoreTeam(players),
         commits: players.length,
         // Same one-player-one-slot assignment scoreTeam uses, so the displayed

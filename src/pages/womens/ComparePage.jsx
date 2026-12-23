@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { SiteHeader }       from "@/components/SiteHeader";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { supabase }         from "@/lib/supabase";
+import { getTeamConference } from "@/lib/teamLookup";
 import { getBoardCache, setBoardCache } from "@/hooks/useWomensRosterBoard";
 
 export function WomensComparePage() {
@@ -40,6 +41,7 @@ export function WomensComparePage() {
       const players = all.map(p => ({
         ...p,
         team:         p.current_team,
+        conf:         getTeamConference(p.current_team) ?? p.conference ?? null,
         pos:          p.primary_position,
         marketLow:    p.open_market_low  ?? 0,
         marketHigh:   p.open_market_high ?? 0,

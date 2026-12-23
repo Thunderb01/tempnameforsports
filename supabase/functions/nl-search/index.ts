@@ -25,11 +25,13 @@ const CONFERENCES = [
   "CAA", "CUSA",
   "Horz",
   "Ivy",
-  "MAAC", "MAC", "MEAC", "MVC", "MWC",
+  "MAAC", "MAC", "MEAC", "MVC", "MWC", "Metro",
   "NEC",
   "OVC",
+  "P12",
   "Pat",
   "SB", "SC", "SEC", "SWAC", "Slnd", "Sum",
+  "UAC",
   "WAC", "WCC",
 ];
 const POSITIONS = ["Guard", "Wing", "Big"];

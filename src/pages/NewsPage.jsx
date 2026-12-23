@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { SiteHeader }  from "@/components/SiteHeader";
 import { PlayerModal } from "@/components/PlayerModal";
 import { supabase }    from "@/lib/supabase";
+import { getTeamConference } from "@/lib/teamLookup";
 import { renderArticleBody } from "@/lib/renderArticle";
 
 // vw_players row → the shape PlayerModal expects (mirrors PortalRankingsPage.toModalPlayer).
@@ -11,7 +12,7 @@ function toModalPlayer(p) {
     name:         p.name,
     espn_id:      p.espn_id          ?? null,
     team:         p.current_team     ?? null,
-    conf:         p.conference       ?? null,
+    conf:         getTeamConference(p.current_team) ?? p.conference ?? null,
     pos:          p.primary_position ?? null,
     year:         p.year             ?? null,
     height:       p.height           ?? null,
