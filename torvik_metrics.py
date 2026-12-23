@@ -2058,7 +2058,7 @@ def main():
         # Build stats lookup: (player_id, calendar_year) → stats row id (paginated)
         _sr_rows, _page = [], 0
         while True:
-            _sr = run_query(db.table("player_stats").select("id, player_id, calendar_year, cdi") \
+            _sr = run_query(db.table("player_stats").select("id, player_id, calendar_year, cdi, dds, sei, ath, ris, nil_valuation") \
                     .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
             _sr_rows.extend(_sr.data or [])
             if len(_sr.data or []) < 1000:

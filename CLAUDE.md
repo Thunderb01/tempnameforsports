@@ -531,6 +531,14 @@ actually computed" convention as every other optional field in this loop.
 `nil_valuation_overall` is gated behind the same `nil is not None and not
 args.skip_nil` check the rest of NIL already uses.
 
+**Prior seasons were ignored for everything but CDI until 2026-12-23.** The
+bulk fetch behind `_history_by_player` selected only `cdi`, so `r.get("dds")`
+etc. were always None and `compute_overall_rating` quietly returned the
+current season alone (2,421 returning men's players). Both files now select
+all six columns. A metric added to the blend must be added to that `select()`
+too: a missing column doesn't error. Stored `*_overall` values change on the
+next pipeline run.
+
 **Known accepted imprecision**: a season's stored `cdi`/`dds`/etc. was
 computed under whatever formula version was live that season — blending a
 prior season's number with this season's under the current formula mixes
