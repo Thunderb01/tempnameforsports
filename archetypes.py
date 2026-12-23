@@ -46,7 +46,9 @@ from the rule tables below; key format is "<group>.<rule_slug>.<field>_<op>"
 `archetype_params` / `w_archetype_params` table.
 """
 
+import bisect
 import math
+from collections import defaultdict
 
 # ── Canonical input names ─────────────────────────────────────────────────────
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
@@ -253,6 +255,45 @@ def _eval(group, slug, conds, values, params, _any_idx=None):
         if v is None or not _OPS[op](v, cutoff):
             return False
     return True
+
+
+# ── Ranking within position (2026-12-23) ─────────────────────────────────────
+# From 2027 on, stored metrics are shrunk toward 50 (torvik_metrics.py,
+# shrink_toward_average), so nobody gets past ~90 and the 90/95 star cutoffs
+# can't be reached. The cutoffs are percentiles, so each composite is first
+# re-ranked within its Guard/Wing/Forward/Big peer group, the same way
+# src/lib/metricGrades.js grades the card letters (mid-rank percentile, raw
+# score kept when the pool is smaller than MIN_PEER_POOL). Seasons before
+# FIRST_SHRUNK_SEASON are stored as real percentiles already and aren't
+# re-ranked.
+FIRST_SHRUNK_SEASON = 2027
+MIN_PEER_POOL = 25
+
+
+def rank_within_position(entries, keys=COMPOSITES, min_pool=MIN_PEER_POOL):
+    """entries: list of (bucket, inputs). Returns a new inputs dict per entry
+    with every `keys` value replaced by its percentile (0-100) among the
+    entries in the same bucket. Missing stays missing."""
+    pools = defaultdict(list)
+    for bucket, inputs in entries:
+        for k in keys:
+            v = _num(inputs.get(k))
+            if v is not None:
+                pools[(bucket, k)].append(v)
+    for pool in pools.values():
+        pool.sort()
+    out = []
+    for bucket, inputs in entries:
+        ranked = dict(inputs)
+        for k in keys:
+            v = _num(inputs.get(k))
+            pool = pools.get((bucket, k))
+            if v is None or not pool or len(pool) < min_pool:
+                continue
+            lo, hi = bisect.bisect_left(pool, v), bisect.bisect_right(pool, v)
+            ranked[k] = (lo + (hi - lo) / 2) / len(pool) * 100
+        out.append(ranked)
+    return out
 
 
 def group_for_bucket(bucket):

@@ -114,6 +114,24 @@ check(all(not b.startswith(("Superstar", "All-Around", "Dominant", "Role")) for 
 all_labels = {lab for rules in A.RULES.values() for _s, lab, _c in rules}
 check(set(A.ELITE_COMPOSITES) <= all_labels, "every Elite entry names a real base archetype")
 
+# ── Ranking within position ──────────────────────────────────────────────────
+ents = [("Guard", {"sei": float(i), "usg": 30.0}) for i in range(30)] + [("Big", {"sei": 89.0})] * 30
+rk = A.rank_within_position(ents)
+check(abs(rk[29]["sei"] - (29.5 / 30 * 100)) < 1e-9, "top of the pool gets its mid-rank percentile")
+check(rk[0]["sei"] < 2, "bottom of the pool ranks near 0")
+check(rk[29]["usg"] == 30.0, "non-composite inputs are left alone")
+check(rk[30]["sei"] == 50.0, "ties share the middle rank")
+check(rk[29]["sei"] > 95 and rk[30]["sei"] == 50.0, "each position ranks only against itself")
+small = A.rank_within_position([("Wing", {"sei": 80.0})] * 24)
+check(small[0]["sei"] == 80.0, "pool under MIN_PEER_POOL keeps the raw score")
+miss = A.rank_within_position([("Guard", {"sei": None})] + ents[:30])
+check(miss[0]["sei"] is None, "missing stays missing")
+check(ents[0][1]["sei"] == 0.0, "input dicts aren't modified")
+shrunk = [("Guard", dict(sei=50 + i * 1.3, ath=50 + i * 1.3, ris=50 + i * 1.3, dds=50 + i * 1.3, cdi=50 + i * 1.3, usg=25))
+          for i in range(30)]
+top = A.classify(A.rank_within_position(shrunk)[-1], "Guard")
+check(top["count95"] == 5, "a shrunk 87.7 that tops its pool reaches the 95 star tier once ranked")
+
 # ── Parameters ────────────────────────────────────────────────────────────────
 check(A.DEFAULT_PARAMS["guard.lead_creator.usg_gt"] == 22, "param key format")
 check(A.DEFAULT_PARAMS["forward.point_forward.cdi_min"] == 75, "forward params exist")
