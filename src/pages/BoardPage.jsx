@@ -7,7 +7,7 @@ import { useAdminTeam }    from "@/hooks/useAdminTeam";
 import { useRosterBoard }  from "@/hooks/useRosterBoard";
 import { useWomensRosterBoard } from "@/hooks/useWomensRosterBoard";
 import { supabase }        from "@/lib/supabase";
-import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
+import { getTeamConference, getCanonicalTeamName, seasonTeamConferences } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars } from "@/lib/nilBudget";
@@ -89,14 +89,6 @@ const DEFAULT_SORT_COL = {
 };
 // Height dropdown choices, 5'0" to 7'6" (low end covers the women's board).
 const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 6 - 5 * 12 + 1 }, (_, i) => 5 * 12 + i);
-
-// Live board: the team's conference today. Archived season: the conference
-// stored for that season, since schools move (Northern Illinois was MAC in
-// 2026 and is Horz from 2027).
-function boardConference(p, archived) {
-  const current = getTeamConference(p.team);
-  return archived ? (p.conf || current) : (current || p.conf);
-}
 
 // A row from season_board_archive/w_season_board_archive, mapped into the
 // same shape loadPortalBoard() produces from vw_players/vw_w_players so the
@@ -230,18 +222,22 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   // Board players only carry these four classes. A stray redshirt code from
   // a manual admin edit ("RS Fr") still matches its base class.
   const YEAR_OPTIONS = ["Fr", "So", "Jr", "Sr"];
-  const conferences = [
+  // MAAC became Metro in 2027 and most of the WAC became the UAC. The old
+  // codes stay for the 2026 Time Machine; the dropdown only offers
+  // conferences that have players on the board being viewed.
+  const allConferences = [
     "A10", "ACC", "AE", "ASun", "Amer",
     "B10", "B12", "BE", "BSky", "BSth", "BW",
     "CAA", "CUSA",
     "Horz",
     "Ivy",
-    "MAAC", "MAC", "MEAC", "MVC", "MWC",
+    "MAAC", "MAC", "MEAC", "MVC", "MWC", "Metro",
     "NEC",
     "OVC",
     "P12",
     "Pat",
     "SB", "SC", "SEC", "SWAC", "Slnd", "Sum",
+    "UAC",
     "WAC", "WCC",
   ];
 
@@ -295,6 +291,17 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const PAGE_SIZE = 50;
 
   const players = archiveMode ? archiveRows : board.state.board;
+  // Live board: the team's conference today. Archived season: the conference
+  // it played in that season, since schools move (Northern Illinois was MAC
+  // in 2026 and is Horz from 2027).
+  const conferenceOf = useMemo(() => {
+    const season = archiveMode ? seasonTeamConferences(players) : null;
+    return p => season?.get(getCanonicalTeamName(p.team)) ?? getTeamConference(p.team) ?? p.conf;
+  }, [players, archiveMode]);
+  const conferences = useMemo(() => {
+    const present = new Set(players.map(conferenceOf));
+    return players.length ? allConferences.filter(c => present.has(c)) : allConferences;
+  }, [players, conferenceOf]);
 
   // Portal availability/destination now live inline on each board row
   // (transfer_status/transfer_from_team/transfer_to_team, added onto
@@ -462,7 +469,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     players.forEach(p => {
       if (!p.team) return;
       const team = getCanonicalTeamName(p.team);
-      if (!byTeam.has(team)) byTeam.set(team, boardConference(p, archiveMode) || "Other");
+      if (!byTeam.has(team)) byTeam.set(team, conferenceOf(p) || "Other");
     });
     const cmp = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
     return [...byTeam]
@@ -470,7 +477,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
       .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
       .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
-  }, [players, confFilter, teamFilter, archiveMode]);
+  }, [players, confFilter, teamFilter, conferenceOf]);
 
   // Reset to page 0 whenever filters or sort change
   useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
@@ -495,7 +502,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         if (heightMax != null && inches > heightMax) return false;
       }
       if (confFilter.length) {
-        const pConf = boardConference(p, archiveMode);
+        const pConf = conferenceOf(p);
         if (!confFilter.includes(pConf)) return false;
       }
       if (stateTerms && !matchesState(p.hometown || "", stateTerms)) return false;
@@ -512,7 +519,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds, conferenceOf]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {

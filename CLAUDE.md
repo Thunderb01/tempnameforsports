@@ -47,8 +47,15 @@ sets `conf` with `getTeamConference(team) ?? row.conference`. To move a
 school, edit `data/team_conferences.csv` and bump both `sessionBoardVer`s.
 Valuations don't read that file: `torvik_metrics.py` uses the Torvik CSV's
 own `conf`. Archived seasons keep the conference stored for that season
-(`boardConference()` in `BoardPage.jsx`): Northern Illinois is Horz from
-2027 but MAC in the 2026 Time Machine.
+(`seasonTeamConferences()` in
+`teamLookup.js`; the men's archive stores league names like "Big Ten", not
+codes, so compare through `conferenceCode()`): Northern Illinois is Horz from
+2027 but MAC in the 2026 Time Machine. All 39 teams that differed from
+`data/torvik_2027.csv` were updated together; after a rollover, compare the
+two files again. New codes for 2027: `Metro` (the renamed MAAC) and `UAC`
+(most of the old WAC), both Low Major by default in `nil_budget_tiers.json`.
+A new code also has to be added to the conference lists in `BoardPage.jsx`
+and `supabase/functions/nl-search/index.ts`.
 
 **When you add a new feature that touches a name-keyed lookup:**
 
