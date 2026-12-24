@@ -1,3 +1,4 @@
+import { archetypeFromRow } from "@/lib/archetypeDisplay";
 import { useState, useEffect, useMemo } from "react";
 import { SiteHeader }  from "@/components/SiteHeader";
 import { PlayerModal } from "@/components/PlayerModal";
@@ -100,7 +101,7 @@ export function PortalPage() {
               hometown:     row.hometown ?? null,
               espn_id:      row.espn_id  ?? null,
               ...nilFieldsFromRow(row),
-              archetype: row.archetype ?? null,
+              archetype: archetypeFromRow(row),
               stats: {
                 ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,
                 ast_tov: row.ast_tov, fg_pct: row.fg_pct, "3p_pct": row["3p_pct"],
