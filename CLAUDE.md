@@ -1069,15 +1069,15 @@ without `--write` to see what it would assign.
   wrong about the data, but the formulas built on it stay as they are.
   `assign_archetypes.derive_csv_stats` uses rim as-is (no dunks added) for
   rim share and at-rim FG%; leave that alone too.
-- **Card display is being redesigned before archetypes go live.**
-  `PlayerModal.jsx` (and `PlayerCard.jsx`, `BoardPage.jsx`, `PlayerFinder.jsx`)
-  show archetypes as colored pills, with each color read from the old
-  `archetype_defs` table and a `#38bdf8` fallback. Clearing that table
-  (`clear_mens_archetypes.sql`) therefore turns every badge the same blue.
-  The owner doesn't want the pill style kept, so the v2 labels need a new
-  display, with its colors defined outside `archetype_defs`, built before or
-  together with the go-live. Shot Difficulty / Adjusted SEI / Shot Creation
-  are shown on the card's scoring row (see Adjusted Scoring Efficiency above).
+- **Card display: plain bold type, no pills (2026-12-24, owner picked option
+  A).** `ArchetypeLabel.jsx` is the only place a label is drawn. Color shows the
+  level, not the archetype: "Elite" is lilac, Role labels gray, the rest white.
+  `archetype_defs` colors are no longer read. The player card adds a "why" line
+  (`archetypeWhy()` in `src/lib/archetypeDisplay.js`) from the `archetype_inputs`
+  saved with that exact label. It reads `data/archetype_rules.json`, generated
+  from `RULES`: after changing a rule run `python archetypes.py`, or
+  `test_archetypes.py` fails. Time Machine cards show the archived season's own
+  label, without a "why".
 - **Status (2026-12-23):** every Supabase prerequisite is done: the
   `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
   loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
@@ -1085,8 +1085,9 @@ without `--write` to see what it would assign.
   stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
   identical). 2027 labels were saved
   to `player_stats` on 2026-12-24 (`--write`, all 5,180 rows checked against the
-  preview). Re-run `--write` after every pipeline run. Remaining before go-live:
-  the new card display, then `--sync-board`.
+  preview). Re-run `--write` after every pipeline run. Remaining: merge the
+  new card display first, then `--sync-board`, then bump `sessionBoardVer` (the
+  roster builder reads archetypes from its cached board).
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is

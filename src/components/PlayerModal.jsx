@@ -5,6 +5,8 @@ import { money, nilRange, tierColor, projectedTierFor, overallFor, overallColor 
 import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
+import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { archetypeWhy } from "@/lib/archetypeDisplay";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
 import { graderFor, percentileGradeSeason } from "@/lib/metricGrades";
@@ -62,7 +64,6 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   const [profileIdx, setProfileIdx] = useState(0);
   const [showAdv, setShowAdv] = useState(false);
   const [archetypes, setArchetypes] = useState([]);
-  const [archColors, setArchColors] = useState({});
   const [nilVisible] = useNilVisible();
   const valueCeiling = valueCeilingFor({ sport, season });
   const overall = overallFor(player, valueCeiling);
@@ -91,7 +92,6 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
     : gradeIndex === undefined ? () => "…" : graderFor(gradeIndex, player);
 
   const playersTable = sport === "womens" ? "w_players"        : "players";
-  const defsTable    = sport === "womens" ? "w_archetype_defs" : "archetype_defs";
 
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
@@ -121,19 +121,22 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
       });
   }, [player?.id]);
 
-  // Resolved archetype list + their colors (falls back to the single archetype).
+  // Resolved archetype list. An archived season keeps the labels stored with it;
+  // the players table only knows the live season's.
   useEffect(() => {
     if (!player?.id) { setArchetypes([]); return; }
+    const inline = player.archetypes?.length ? player.archetypes : (player.archetype ? [player.archetype] : []);
+    setArchetypes(inline);
+    if (season != null) return;
+    let stale = false;
     supabase.from(playersTable).select("archetype, archetypes").eq("id", player.id).maybeSingle()
       .then(({ data }) => {
-        const list = Array.isArray(data?.archetypes) && data.archetypes.length
-          ? data.archetypes
-          : (data?.archetype ? [data.archetype] : (player.archetype ? [player.archetype] : []));
-        setArchetypes(list);
+        if (stale) return;
+        if (data?.archetypes?.length) setArchetypes(data.archetypes);
+        else if (data?.archetype) setArchetypes([data.archetype]);
       });
-    supabase.from(defsTable).select("name, color")
-      .then(({ data }) => setArchColors(Object.fromEntries((data || []).map(d => [d.name, d.color || "#38bdf8"]))));
-  }, [player?.id, playersTable, defsTable]);
+    return () => { stale = true; };
+  }, [player?.id, playersTable, season]);
 
   if (!player) return null;
 
@@ -160,6 +163,10 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                   {[player.team, player.conf, positionLabel(player), player.year, player.height, player.hometown]
                     .filter(Boolean).join(" · ")}
                 </div>
+                {archetypes.map(name => (
+                  <ArchetypeLabel key={name} label={name} size={19} style={{ marginTop: 9 }}
+                    why={season == null ? archetypeWhy(name, stats) : null} />
+                ))}
               </div>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
@@ -200,16 +207,6 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 </div>
               );
             })()}
-            {archetypes.map(name => {
-              const c = archColors[name] || "#38bdf8";
-              return (
-                <div key={name} style={{ marginTop: 6, marginLeft: 6, display: "inline-block", padding: "3px 10px",
-                  borderRadius: 20, fontSize: 12, fontWeight: 600,
-                  background: `${c}22`, color: c, border: `1px solid ${c}55` }}>
-                  {name}
-                </div>
-              );
-            })}
           </div>
 
           <div className="modal-section">

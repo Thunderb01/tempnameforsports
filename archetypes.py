@@ -422,6 +422,26 @@ def inputs_needed(group):
     return sorted(out)
 
 
+# ── Export for the site ───────────────────────────────────────────────────────
+# src/lib/archetypeDisplay.js explains a label on the player card ("Playmaking
+# 96th · 26% usage") from the same rules that assigned it. It reads this file,
+# so after changing RULES or ELITE_COMPOSITES run:  python archetypes.py
+# test_archetypes.py fails while the file is out of date.
+DISPLAY_RULES_PATH = "data/archetype_rules.json"
+
+
+def display_rules():
+    return {
+        "elite": {k: list(v) for k, v in ELITE_COMPOSITES.items()},
+        "rules": {g: {label: conds or [] for _slug, label, conds in rules} for g, rules in RULES.items()},
+    }
+
+
+def display_rules_json():
+    import json
+    return json.dumps(display_rules(), indent=1, ensure_ascii=False) + "\n"
+
+
 # ── Sanity checks (spec section 12) ───────────────────────────────────────────
 MAX_ARCHETYPE_SHARE = 0.35   # one archetype holding more than this of its group
 MAX_ROLE_SHARE = 0.25        # Role bucket above this
@@ -445,3 +465,9 @@ def distribution_warnings(results):
             elif not base.startswith("Role ") and share > MAX_ARCHETYPE_SHARE:
                 warnings.append(f"{group}: {base} holds {share:.0%} (> {MAX_ARCHETYPE_SHARE:.0%}) — rule may be too loose")
     return warnings
+
+
+if __name__ == "__main__":
+    with open(DISPLAY_RULES_PATH, "w", encoding="utf-8") as f:
+        f.write(display_rules_json())
+    print(f"Wrote {DISPLAY_RULES_PATH}")

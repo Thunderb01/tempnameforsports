@@ -145,6 +145,10 @@ for grp in ("Guard", "Wing", "Forward", "Big"):
     check(label(grp, tpa_pg=4, three_pct=0.25) == "Volume Shooter", f"{grp}: volume shooter")
     check(label(grp, tpa_pg=4, three_pct=0.24) == f"Role {grp}", f"{grp}: under 25% isn't a volume shooter")
 
+# ── Exported rules for the site ──
+with open(A.DISPLAY_RULES_PATH, encoding="utf-8") as f:
+    check(f.read() == A.display_rules_json(), "data/archetype_rules.json is current (run: python archetypes.py)")
+
 # ── Elite ─────────────────────────────────────────────────────────────────────
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=94) == "Stretch Big", "elite needs both")

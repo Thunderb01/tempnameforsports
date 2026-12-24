@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { SiteHeader }      from "@/components/SiteHeader";
 import { PlayerModal }     from "@/components/PlayerModal";
+import { ArchetypeLabel }  from "@/components/ArchetypeLabel";
 import { TeamAutocomplete } from "@/components/TeamAutocomplete";
 import { useAuth }         from "@/hooks/useAuth";
 import { useAdminTeam }    from "@/hooks/useAdminTeam";
@@ -214,7 +215,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [confFilter,  setConfFilter]  = useState([]);
-  const [archetypeColors,  setArchetypeColors]  = useState({});
   const [archetypesById,   setArchetypesById]   = useState({});
   const [nilVisible] = useNilVisible();
   // The scoring column shows Adjusted Scoring Efficiency where rows have it.
@@ -358,15 +358,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     }
 
     if (!isWomens) {
-      // Archetype badges on cards: colors come from the definitions we've
-      // created; each player's resolved archetype comes from the players table.
-      // (The archetype filter was removed for now — badges still show.)
-      // Men's-only feature — women's archetype assignment isn't built out yet.
-      supabase.from("archetype_defs").select("name, color").order("priority")
-        .then(({ data }) => {
-          setArchetypeColors(Object.fromEntries((data || []).map(d => [d.name, d.color || "#f5a623"])));
-        });
-
+      // Each player's archetype comes from the players table.
+      // (The archetype filter was removed for now; labels still show.)
+      // Men's-only: women's archetype assignment isn't built out yet.
       if (!archiveMode) (async () => {
         const PAGE = 1000;
         let from = 0, map = {};
@@ -374,6 +368,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
           const { data, error } = await supabase
             .from("players").select("id, archetype, archetypes")
             .not("archetype", "is", null)
+            .order("id")
             .range(from, from + PAGE - 1);
           if (error || !data) break;
           data.forEach(r => {
@@ -944,19 +939,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           ].filter(Boolean).join("  ·  ");
                           return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
                         })()}
-                        {!isWomens && (archetypesById[p.id] || []).length > 0 && (
-                          <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 6 }}>
-                            {archetypesById[p.id].map(name => {
-                              const c = archetypeColors[name] || "#f5a623";
-                              return (
-                                <span key={name} style={{ display: "inline-block", padding: "2px 8px", borderRadius: 20,
-                                  fontSize: 11, fontWeight: 600, background: `${c}22`, color: c, border: `1px solid ${c}55` }}>
-                                  {name}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
+                        {!isWomens && (archetypesById[p.id] || []).map(name => (
+                          <ArchetypeLabel key={name} label={name} style={{ marginTop: 7 }} />
+                        ))}
                         {p.nilValuation > 0 && (() => {
                           const label = projectedTierFor(p, valueCeiling);
                           const color = tierColor(label);
