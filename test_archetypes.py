@@ -47,7 +47,12 @@ check(A.star_counts({"shot_difficulty": 99}) == (0, 0), "Shot Difficulty exclude
 star = dict(sei=96, ath=96, ris=96, dds=80, cdi=96, usg=25)
 check(label("Guard", **star) == "Superstar Lead Guard", "superstar lead guard")
 check(label("Guard", **{**star, "cdi": 80, "dds": 96}) == "Superstar Two-Way Guard", "two-way")
-check(label("Guard", **{**star, "usg": 19}) != "Superstar Lead Guard", "usg gate on superstar")
+check(label("Guard", **{**star, "usg": 12}) == "Superstar Lead Guard", "no usage minimum on superstar")
+check(label("Guard", **{**star, "usg": None}) == "Superstar Lead Guard", "missing usage doesn't block a star")
+for grp in ("Guard", "Wing", "Forward", "Big"):
+    check(label(grp, sei=91, ath=91, ris=91, dds=50, cdi=50, usg=12) == f"All-Around Star {grp}", f"{grp}: three at 90+ is a star at any usage")
+    check("Star" not in label(grp, sei=91, ath=91, ris=89, dds=50, cdi=50, usg=30), f"{grp}: two at 90+ isn't a star")
+check(not any("usg" in k for k in A.DEFAULT_PARAMS if any(t in k for t in ("superstar", "dominant", "all_around"))), "no star rule reads usage")
 check(label("Guard", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Guard", "all-around")
 check(label("Guard", usg=23, cdi=75, shot_difficulty=60) == "Lead Creator", "lead creator")
 check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lead creator usg is strictly > 22")

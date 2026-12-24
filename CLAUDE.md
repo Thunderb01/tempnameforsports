@@ -1020,6 +1020,11 @@ without `--write` to see what it would assign.
   grades card letters. Seasons before `FIRST_SHRUNK_SEASON` (2027) aren't
   re-ranked. `archetype_inputs` stores the ranks the rules read, plus each
   stored metric as `<metric>_score`.
+- **Star rules have no usage minimum, and All-Around Star needs three metrics
+  at 90+ (2026-12-24, by request).** It was USG 20+ and four. Stars on the
+  2027 preview go from 129 to 348. A star label still replaces the style label
+  (Lead Creator, Rim Protector, ...); showing it as a badge beside the style
+  label is proposed, not decided.
 - **The live season classifies on-board players only**, like
   `inSeasonGradePool()`: 2027 skips 2,024 off-board stats rows, which would
   otherwise get labels and distort the ranking. Default CSV is
