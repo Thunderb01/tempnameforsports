@@ -16,6 +16,14 @@ export function splitArchetype(label) {
   return { elite, base, level };
 }
 
+/** A view row's full label. vw_players has no `archetype` column, only the
+ *  base name and the elite flag; archive rows carry the label itself. */
+export function archetypeFromRow(row) {
+  if (row?.archetype) return row.archetype;
+  if (!row?.archetype_base) return null;
+  return row.archetype_elite ? `Elite ${row.archetype_base}` : row.archetype_base;
+}
+
 const OPS = { ">=": (v, c) => v >= c, ">": (v, c) => v > c, "<=": (v, c) => v <= c, "<": (v, c) => v < c };
 const STAR_COMPOSITES = ["sei", "ath", "ris", "dds", "cdi"];
 

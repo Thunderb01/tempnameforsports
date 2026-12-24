@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import RULES from "../data/archetype_rules.json" with { type: "json" };
-import { archetypeReasonFields, archetypeWhy, splitArchetype } from "../src/lib/archetypeDisplay.js";
+import { archetypeFromRow, archetypeReasonFields, archetypeWhy, splitArchetype } from "../src/lib/archetypeDisplay.js";
 
 let n = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
@@ -11,6 +11,11 @@ eq(splitArchetype("All-Around Star Wing").level, "star");
 eq(splitArchetype("Role Wing").level, "role");
 eq(splitArchetype("Glue Guy").level, "regular");
 eq(splitArchetype(null).base, "");
+
+eq(archetypeFromRow({ archetype_base: "Lead Creator", archetype_elite: true }), "Elite Lead Creator");
+eq(archetypeFromRow({ archetype_base: "Glue Guy", archetype_elite: false }), "Glue Guy");
+eq(archetypeFromRow({ archetype: "Role Wing", archetype_base: "Glue Guy" }), "Role Wing");
+eq(archetypeFromRow({}), null);
 
 const row = (archetype, archetype_group, archetype_inputs) => [{ archetype, archetype_group, archetype_inputs }];
 eq(archetypeWhy("Elite Lead Creator", row("Elite Lead Creator", "guard", { cdi: 96.2, sei: 95.9, shot_difficulty: 80, usg: 26.3 })),

@@ -292,8 +292,8 @@ rather than guessing.
   label needs no frontend change. A new or renamed tag must also go in its
   `TAG_CATEGORIES` (the build test compares it with `player_tags.py`).
   Archetypes come from `vw_players.archetype_base/_elite/_group`
-  (`supabase/add_archetypes_to_view.sql`), never plain `archetype`, which
-  would turn on the old pill display.
+  (`supabase/add_archetypes_to_view.sql`). The view has no plain `archetype`
+  column; build the label with `archetypeFromRow()` (`archetypeDisplay.js`).
 - Runs last in `run_season_pipeline.py`; `archive_season.py` archives the
   result. Known: Non-Passer lands on 52% of players (the average is pulled up
   by a few great passers); kept as on the sheet.
@@ -1092,16 +1092,12 @@ without `--write` to see what it would assign.
   from `RULES`: after changing a rule run `python archetypes.py`, or
   `test_archetypes.py` fails. Time Machine cards show the archived season's own
   label, without a "why".
-- **Status (2026-12-23):** every Supabase prerequisite is done: the
-  `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
-  loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
-  board shows no archetypes right now). The pipeline re-ran 2026-12-23 with
-  stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
-  identical). 2027 labels were saved
-  to `player_stats` on 2026-12-24 (`--write`, all 5,180 rows checked against the
-  preview). Re-run `--write` after every pipeline run. Remaining: merge the
-  new card display first, then `--sync-board`, then bump `sessionBoardVer` (the
-  roster builder reads archetypes from its cached board).
+- **Status (2026-12-24): live.** 2027 labels are saved on `player_stats` and
+  copied to `players.archetype`/`archetypes` (all 5,180 checked). The Full
+  Board and player card read `players`; the roster builder and Player Finder
+  read the view through `archetypeFromRow()`. Archetypes are not a pipeline
+  step: after every pipeline run, re-run `assign_archetypes.py --write
+  --sync-board` and bump `sessionBoardVer`.
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is
