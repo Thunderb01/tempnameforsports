@@ -47,18 +47,24 @@ check(A.star_counts({"shot_difficulty": 99}) == (0, 0), "Shot Difficulty exclude
 star = dict(sei=96, ath=96, ris=96, dds=80, cdi=96, usg=25)
 check(label("Guard", **star) == "Superstar Lead Guard", "superstar lead guard")
 check(label("Guard", **{**star, "cdi": 80, "dds": 96}) == "Superstar Two-Way Guard", "two-way")
-check(label("Guard", **{**star, "usg": 19}) != "Superstar Lead Guard", "usg gate on superstar")
+check(label("Guard", **{**star, "usg": 19}) == "All-Around Star Guard", "superstar needs USG 20+, else all-around")
+check(label("Guard", **{**star, "usg": None}) == "All-Around Star Guard", "missing usage blocks superstar, not all-around")
+check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=19) == "All-Around Star Big", "big superstar tiers need USG 20+")
+for grp in ("Guard", "Wing", "Forward", "Big"):
+    check(label(grp, sei=91, ath=91, ris=91, dds=50, cdi=50, usg=12) == f"All-Around Star {grp}", f"{grp}: three at 90+ is a star at any usage")
+    check("Star" not in label(grp, sei=91, ath=91, ris=89, dds=50, cdi=50, usg=30), f"{grp}: two at 90+ isn't a star")
+check(not any("usg" in k for k in A.DEFAULT_PARAMS if "all_around" in k), "all-around star doesn't read usage")
 check(label("Guard", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Guard", "all-around")
 check(label("Guard", usg=23, cdi=75, shot_difficulty=60) == "Lead Creator", "lead creator")
 check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lead creator usg is strictly > 22")
 # Scoring Guard's either/or
 check(label("Guard", usg=23, sei=65) == "Scoring Guard", "scoring guard via SEI")
 check(label("Guard", usg=23, shot_difficulty=70) == "Scoring Guard", "scoring guard via Shot Difficulty")
-check(label("Guard", usg=23, sei=64, shot_difficulty=69) == "Role Guard", "scoring guard needs one of the two")
+check(label("Guard", usg=23, sei=64, shot_difficulty=69) == "Secondary Scoring Guard", "scoring guard needs one of the two")
 check(label("Guard", usg=23, sei=70, shot_difficulty=None) == "Scoring Guard", "missing alt branch doesn't block the other")
 check(label("Guard", ris=70, rim_share=0.30) == "Rim-Pressure Guard", "rim pressure")
 check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=20) == "3&D Guard", "3&D guard")
-check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=None) == "Role Guard",
+check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=None) == "Spot-Up Shooter",
       "3&D guard needs a KNOWN usg <= 20 (missing is unknown, not 0)")
 check(label("Guard", cdi=65, ast_to=1.5, usg=18) == "Table Setter", "table setter")
 
@@ -98,10 +104,50 @@ check(label("Forward", usg=23, ris=75, tpa_pg=3, three_pct=0.30, shot_difficulty
       "a high-usage forward who shoots threes (badly) isn't Interior")
 check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward")
 check(label("Forward", dds=70, blk_40=1.0) != "Defensive Forward", "blk/40 strictly > 1.0")
-check(label("Forward", cdi=60, sei=50, usg=22) == "Glue Forward", "glue forward")
+check(label("Forward", cdi=65, drb_pct=16, usg=20) == "Glue Guy", "glue guy (forward)")
 check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Role Forward", "forwards no longer use Big rules")
 check(label("Forward", cdi=95, ast_to=1.3, usg=18, sei=95) == "Elite Point Forward", "elite point forward")
-check(all(lab.endswith("Forward") for _s, lab, _c in A.RULES["forward"]), "every Forward label says Forward")
+check(all(lab.endswith("Forward") or lab in ("Glue Guy", "Volume Shooter") for _s, lab, _c in A.RULES["forward"]),
+      "Forward labels say Forward, except the two shared across positions")
+
+# ── Rotation archetypes (2026-12-24): checked last, so they only catch players
+#    the earlier rules miss ────────────────────────────────────────────────────
+check(label("Guard", usg=21, sei=60) == "Secondary Scoring Guard", "secondary scoring guard")
+check(label("Guard", usg=15, dds=70, min_pct=40, stl_40=1.8) == "Perimeter Stopper", "stopper")
+check(label("Guard", usg=15, dds=99) == "Role Guard", "Defense score alone isn't a stopper")
+check(label("Guard", usg=15, dds=99, min_pct=39, stl_40=3) == "Role Guard", "stopper needs real minutes")
+check(label("Guard", usg=15, dds=99, min_pct=80, stl_40=1.7, blk_40=0.5, drb_pct=11) == "Role Guard", "stopper needs steals, blocks or boards")
+check(label("Wing", usg=15, dds=70, min_pct=40, drb_pct=14) == "Perimeter Stopper", "rebounding counts for a stopper")
+check(label("Big", usg=15, dds=70, min_pct=40, drb_pct=18, ris=50) == "Defensive Big", "defensive big via rebounding")
+check(label("Wing", usg=15, tpa_pg=2.5, three_pct=0.34, dds=50) == "Spot-Up Shooter", "spot-up")
+check(label("Wing", tpa_pg=3, three_pct=0.36, dds=70) == "3&D Wing", "3&D is still checked before stopper and spot-up")
+check(label("Wing", tpa_pg=3.9, three_pct=0.30, sei=80) == "Role Wing", "a 30% shooter isn't a floor spacer")
+check(label("Wing", tpa_pg=1.5, three_pct=0.33, sei=50) == "Floor Spacer", "floor spacer")
+check(label("Wing", tpa_pg=1.5, three_pct=0.40, sei=49) == "Role Wing", "floor spacer needs scoring efficiency")
+check(label("Wing", drb_pct=16) == "Rebounding Wing", "rebounding via either glass")
+check(label("Forward", orb_pct=8) == "Rebounding Forward", "rebounding forward")
+check(label("Forward", dds=70, blk_40=0.5, stl_40=1.8, min_pct=40) == "Lockdown Forward", "defense without blocks")
+check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward still comes first")
+check(label("Big", dds=75, ris=75, usg=21) == "Two-Way Big", "two-way big")
+check(label("Big", dds=95, ris=95, usg=21) == "Elite Two-Way Big", "elite two-way big")
+check(label("Big", dds=75, ris=75, tpa_pg=0.5, blk_40=2) == "Rim Protector", "rim protector still comes first")
+check(label("Big", cdi=65, ast_to=0.8) == "Ball-Moving Big", "ball-moving big has no AST/TO bar")
+check(label("Big", orb_pct=9, drb_pct=19) == "Role Big", "just under both rebounding bars")
+
+check(label("Guard", cdi=80, ast_to=2.0, usg=21, sei=90) == "Floor General", "floor general is checked before secondary scoring")
+check(label("Guard", cdi=80, ast_to=1.9, usg=21, sei=90) == "Secondary Scoring Guard", "floor general takes care of the ball")
+check(label("Guard", cdi=95, ast_to=3, usg=18) == "Table Setter", "low-usage passers stay Table Setters")
+check(label("Wing", cdi=65, drb_pct=14, usg=20) == "Glue Guy", "glue guy (wing)")
+check(label("Wing", cdi=65, drb_pct=13, usg=20) == "Playmaking Wing", "glue guy needs rebounding")
+check(label("Wing", cdi=65, drb_pct=14, usg=17, dds=90, min_pct=60) == "Perimeter Stopper", "stopper before glue guy")
+check(label("Forward", cdi=60, drb_pct=20, usg=20) == "Connecting Forward", "glue guy needs more passing than connecting")
+for grp in ("Guard", "Wing", "Forward", "Big"):
+    check(label(grp, tpa_pg=4, three_pct=0.25) == "Volume Shooter", f"{grp}: volume shooter")
+    check(label(grp, tpa_pg=4, three_pct=0.24) == f"Role {grp}", f"{grp}: under 25% isn't a volume shooter")
+
+# ── Exported rules for the site ──
+with open(A.DISPLAY_RULES_PATH, encoding="utf-8") as f:
+    check(f.read() == A.display_rules_json(), "data/archetype_rules.json is current (run: python archetypes.py)")
 
 # ── Elite ─────────────────────────────────────────────────────────────────────
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
@@ -155,7 +201,9 @@ import assign_archetypes as R
 
 d = R.derive_csv_stats({"GP": 10, "mp": 30, "blk": 1.5, "TPA": 40, "twoPA": 60, "TP_per": 0.35,
                         "rimmade+rimmiss": 25, "dunksmiss+dunksmade": 5, "rimmade": 17, "dunksmade": 5,
-                        "usg": 21, "ast/tov": 1.2})
+                        "usg": 21, "ast/tov": 1.2, "ORB_per": 9.5, "DRB_per": 20})
+check(d["stl_40"] is None and d["min_pct"] is None, "missing steals/minutes stay missing")
+check(d["orb_pct"] == 9.5 and d["drb_pct"] == 20, "rebound rates come from the CSV")
 check(d["tpa_pg"] == 4.0, "3PA/G from season total")
 check(abs(d["blk_40"] - 2.0) < 1e-9, "BLK/40 from per-game blk and mp")
 check(d["rim_share"] == 0.25, "rim share: CSV rim already includes dunks, not added twice")

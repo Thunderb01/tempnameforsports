@@ -1020,6 +1020,23 @@ without `--write` to see what it would assign.
   grades card letters. Seasons before `FIRST_SHRUNK_SEASON` (2027) aren't
   re-ranked. `archetype_inputs` stores the ranks the rules read, plus each
   stored metric as `<metric>_score`.
+- **All-Around Star has no usage minimum and needs three metrics at 90+
+  (2026-12-24, by request).** It was USG 20+ and four. Superstar and Dominant
+  keep USG 20+. A star label replaces the style label, by decision. Specialists
+  (elite scorers, elite shooters) keep their role label and aren't stars.
+  Player tags (`playerTags.js`) will show beside the archetype and be a filter.
+- **Rotation archetypes (2026-12-24, by request: everyone playing 10-15+ mpg
+  should have one).** Secondary Scoring, Perimeter Stopper / Lockdown Forward,
+  Spot-Up Shooter, Two-Way Big, rebounders and others sit just above each
+  group's Role rule, so they only catch players the earlier rules miss. Keep
+  them last. New inputs `orb_pct`/`drb_pct` come from the Torvik CSV. On the
+  2027 preview, unlabelled players at 10+ mpg (5+ games) fell from 1,401 to
+  371 of 3,349. Cutoffs are first drafts. By request (2026-12-24): defensive
+  labels need more than the Defense score (40%+ of minutes, plus steals, blocks
+  or rebounding), Floor Spacer needs 33%+ from three and Scoring 50+. Glue Guy
+  (wings and forwards, passing plus rebounding) replaced Glue Forward. Floor
+  General is checked before Secondary Scoring Guard. Volume Shooter (4+ threes,
+  25%+) is the last rule before Role in every group.
 - **The live season classifies on-board players only**, like
   `inSeasonGradePool()`: 2027 skips 2,024 off-board stats rows, which would
   otherwise get labels and distort the ranking. Default CSV is
@@ -1052,22 +1069,25 @@ without `--write` to see what it would assign.
   wrong about the data, but the formulas built on it stay as they are.
   `assign_archetypes.derive_csv_stats` uses rim as-is (no dunks added) for
   rim share and at-rim FG%; leave that alone too.
-- **Card display is being redesigned before archetypes go live.**
-  `PlayerModal.jsx` (and `PlayerCard.jsx`, `BoardPage.jsx`, `PlayerFinder.jsx`)
-  show archetypes as colored pills, with each color read from the old
-  `archetype_defs` table and a `#38bdf8` fallback. Clearing that table
-  (`clear_mens_archetypes.sql`) therefore turns every badge the same blue.
-  The owner doesn't want the pill style kept, so the v2 labels need a new
-  display, with its colors defined outside `archetype_defs`, built before or
-  together with the go-live. Shot Difficulty / Adjusted SEI / Shot Creation
-  are shown on the card's scoring row (see Adjusted Scoring Efficiency above).
+- **Card display: plain bold type, no pills (2026-12-24, owner picked option
+  A).** `ArchetypeLabel.jsx` is the only place a label is drawn. Color shows the
+  level, not the archetype: "Elite" is lilac, Role labels gray, the rest white.
+  `archetype_defs` colors are no longer read. The player card adds a "why" line
+  (`archetypeWhy()` in `src/lib/archetypeDisplay.js`) from the `archetype_inputs`
+  saved with that exact label. It reads `data/archetype_rules.json`, generated
+  from `RULES`: after changing a rule run `python archetypes.py`, or
+  `test_archetypes.py` fails. Time Machine cards show the archived season's own
+  label, without a "why".
 - **Status (2026-12-23):** every Supabase prerequisite is done: the
   `archetypes_v2.sql` columns and param tables exist, the 2027 PBP data is
   loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
   board shows no archetypes right now). The pipeline re-ran 2026-12-23 with
   stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
-  identical). Remaining before go-live: preview, the new card display, then
-  `--write` and `--sync-board`.
+  identical). 2027 labels were saved
+  to `player_stats` on 2026-12-24 (`--write`, all 5,180 rows checked against the
+  preview). Re-run `--write` after every pipeline run. Remaining: merge the
+  new card display first, then `--sync-board`, then bump `sessionBoardVer` (the
+  roster builder reads archetypes from its cached board).
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is

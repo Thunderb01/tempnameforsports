@@ -2,9 +2,10 @@ import { memo } from "react";
 import { nilRange, overallFor, overallColor } from "@/lib/display";
 import { HM_RATING_CEILING } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
+import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
-export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, archetypeColor = "#f5a623", valueCeiling = HM_RATING_CEILING }) {
+export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, valueCeiling = HM_RATING_CEILING }) {
   const [nilVisible] = useNilVisible();
   const overall = overallFor(player, valueCeiling);
   const s = player.stats || {};
@@ -32,13 +33,7 @@ export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortli
           )}
         </div>
         {statLine && <div className="row-sub" style={{ opacity: .75 }}>{statLine}</div>}
-        {player.archetype && (
-          <div style={{ marginTop: 6, display: "inline-block", padding: "2px 8px", borderRadius: 20,
-            fontSize: 11, fontWeight: 600, background: `${archetypeColor}22`, color: archetypeColor,
-            border: `1px solid ${archetypeColor}55` }}>
-            {player.archetype}
-          </div>
-        )}
+        <ArchetypeLabel label={player.archetype} style={{ marginTop: 7 }} />
       </div>
 
       <div className="row-actions">

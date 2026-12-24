@@ -32,6 +32,10 @@ condition reading it is "not met" and the player falls to the next rule.
     blk_40      blocks per 40 minutes
     rim_share   share of FGA at the rim (incl. dunks), decimal
     rim_fg_pct  FG% at the rim (incl. dunks), decimal
+    orb_pct     offensive rebound %, whole number (10 = 10%)
+    drb_pct     defensive rebound %, whole number
+    stl_40      steals per 40 minutes
+    min_pct     share of team minutes played, whole number (40 = 40%)
 
 `bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
 as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
@@ -53,7 +57,8 @@ from collections import defaultdict
 # ── Canonical input names ─────────────────────────────────────────────────────
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
 # off_ball_shooter: 0 = no, 1 = qualifies, 2 = proven elite (off_ball_shooting.py).
-RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter"]
+RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter",
+             "orb_pct", "drb_pct", "stl_40", "min_pct"]
 ALL_INPUTS = COMPOSITES + RAW_STATS
 
 # The five composites the star counts run over. Shot Difficulty is excluded
@@ -75,27 +80,50 @@ GROUPS = ["guard", "wing", "forward", "big"]
 #   ("any", [cond, cond, ...])           met if ANY sub-condition is met
 # `field` is an input name above or "count95" / "count90".
 # A rule with conditions=None is the group's catch-all Role label.
+# All-Around Star has no usage minimum and needs three metrics at 90+, not four
+# (2026-12-24, by request). Superstar and Dominant keep USG 20+.
 RULES = {
     "guard": [
         ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
         ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
-        ("all_around_star",    "All-Around Star Guard",   [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Guard",   [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
         ("scoring_guard",      "Scoring Guard",           [("usg", ">", 22), ("any", [("sei", ">=", 65), ("shot_difficulty", ">=", 70)])]),
         ("rim_pressure",       "Rim-Pressure Guard",      [("ris", ">=", 70), ("rim_share", ">=", 0.30)]),
         ("three_and_d",        "3&D Guard",               [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65), ("usg", "<=", 20)]),
         ("table_setter",       "Table Setter",            [("cdi", ">=", 65), ("ast_to", ">=", 1.5), ("usg", "<=", 20)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("floor_general",       "Floor General",           [("cdi", ">=", 80), ("ast_to", ">=", 2.0)]),
+        ("secondary_scorer",    "Secondary Scoring Guard", [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.6), ("drb_pct", ">=", 12)])]),
+        ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("game_manager",        "Game Manager",            [("cdi", ">=", 60)]),
+        ("slasher",             "Slashing Guard",          [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
+        ("volume_shooter",      "Volume Shooter",          [("tpa_pg", ">=", 4), ("three_pct", ">=", 0.25)]),
         ("role",               "Role Guard",              None),
     ],
     "wing": [
         ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Wing",    [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Wing",    [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
         ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
         ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
         ("connector",          "Connector",               [("cdi", ">=", 60), ("usg", "<=", 22), ("sei", ">=", 50)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("secondary_scorer",    "Secondary Scoring Wing",  [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.8), ("drb_pct", ">=", 14)])]),
+        ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("glue_guy",            "Glue Guy",                [("cdi", ">=", 65), ("drb_pct", ">=", 14), ("usg", "<=", 20)]),
+        ("ball_mover",          "Playmaking Wing",         [("cdi", ">=", 60)]),
+        ("slasher",             "Slashing Wing",           [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
+        ("rebounder",           "Rebounding Wing",         [("any", [("orb_pct", ">=", 6), ("drb_pct", ">=", 16)])]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
+        ("volume_shooter",      "Volume Shooter",          [("tpa_pg", ">=", 4), ("three_pct", ">=", 0.25)]),
         ("role",               "Role Wing",               None),
     ],
     # Forward: not in Draft v1 (which used the Big rules). Drafted 2026-12-23
@@ -103,7 +131,7 @@ RULES = {
     # Cutoffs are first drafts, to be tuned against the preview.
     "forward": [
         ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Forward", [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Forward", [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooting Forward", [("off_ball_shooter", ">=", 1)]),
         ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
         # Inside-Out and Interior come before Shot-Creating: they're the more
@@ -116,19 +144,38 @@ RULES = {
         ("stretch",            "Stretch Forward",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("slasher",            "Slashing Forward",        [("ath", ">=", 70), ("ris", ">=", 65), ("rim_share", ">=", 0.40)]),
         ("defensive",          "Defensive Forward",       [("dds", ">=", 70), ("blk_40", ">", 1.0)]),
-        ("glue",               "Glue Forward",            [("cdi", ">=", 60), ("sei", ">=", 50), ("usg", "<=", 22)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("secondary_scorer",    "Secondary Scoring Forward",[("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Lockdown Forward",        [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.8), ("drb_pct", ">=", 17)])]),
+        ("glue_guy",            "Glue Guy",                [("cdi", ">=", 65), ("drb_pct", ">=", 16), ("usg", "<=", 20)]),
+        ("ball_mover",          "Connecting Forward",      [("cdi", ">=", 60)]),
+        ("rebounder",           "Rebounding Forward",      [("any", [("orb_pct", ">=", 8), ("drb_pct", ">=", 18)])]),
+        ("finisher",            "Finishing Forward",       [("ris", ">=", 55), ("rim_share", ">=", 0.35)]),
+        ("floor_spacer",        "Floor-Spacing Forward",   [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
+        ("volume_shooter",      "Volume Shooter",          [("tpa_pg", ">=", 4), ("three_pct", ">=", 0.25)]),
         ("role",               "Role Forward",            None),
     ],
     "big": [
         ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
         ("dominant",           "Dominant Big",            [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Big",     [("usg", ">=", 20), ("count90", ">=", 4)]),
+        ("all_around_star",    "All-Around Star Big",     [("count90", ">=", 3)]),
         ("rim_protector",      "Rim Protector",           [("blk_40", ">", 1.5), ("dds", ">=", 70), ("tpa_pg", "<", 1)]),
         ("inside_out",         "Inside-Out Scoring Big",  [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("stretch",            "Stretch Big",             [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("interior_scorer",    "Interior Scorer",         [("usg", ">", 22), ("ris", ">=", 75)]),
         ("hub",                "Hub Big",                 [("cdi", ">=", 70), ("ast_to", ">=", 1.5)]),
         ("rim_runner",         "Rim Runner",              [("rim_share", ">=", 0.55), ("rim_fg_pct", ">=", 0.65), ("usg", "<=", 20)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("two_way",             "Two-Way Big",             [("dds", ">=", 75), ("ris", ">=", 75)]),
+        ("secondary_scorer",    "Secondary Scoring Big",   [("usg", ">=", 18), ("sei", ">=", 60)]),
+        ("defensive",           "Defensive Big",           [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 1.5), ("drb_pct", ">=", 18)])]),
+        ("finisher",            "Interior Finisher",       [("ris", ">=", 65)]),
+        ("ball_mover",          "Ball-Moving Big",         [("cdi", ">=", 65)]),
+        ("rebounder",           "Rebounding Big",          [("any", [("orb_pct", ">=", 10), ("drb_pct", ">=", 20)])]),
+        ("floor_spacer",        "Floor-Spacing Big",       [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
+        ("volume_shooter",      "Volume Shooter",          [("tpa_pg", ">=", 4), ("three_pct", ">=", 0.25)]),
         ("role",               "Role Big",                None),
     ],
 }
@@ -155,13 +202,21 @@ ELITE_COMPOSITES = {
     "Slashing Forward":       ("ath", "ris"),
     "Interior Forward":       ("ris", "sei"),
     "Defensive Forward":      ("dds", "ath"),
-    "Glue Forward":           ("cdi", "sei"),
+    "Glue Guy":               ("cdi", "sei"),
+    "Floor General":          ("cdi", "dds"),
     "Rim Protector":          ("dds", "ris"),
     "Inside-Out Scoring Big": ("ris", "sei"),
     "Stretch Big":            ("sei", "ath"),
     "Interior Scorer":        ("ris", "sei"),
     "Hub Big":                ("cdi", "ris"),
     "Rim Runner":             ("ris", "ath"),
+    "Secondary Scoring Guard":   ("sei", "shot_difficulty"),
+    "Secondary Scoring Wing":    ("sei", "shot_difficulty"),
+    "Secondary Scoring Forward": ("sei", "shot_difficulty"),
+    "Secondary Scoring Big":     ("sei", "ris"),
+    "Perimeter Stopper":         ("dds", "ath"),
+    "Lockdown Forward":          ("dds", "ath"),
+    "Two-Way Big":               ("dds", "ris"),
 }
 
 # Their Elite prefix comes from off_ball_shooter == 2, not a composite pair.
@@ -367,6 +422,26 @@ def inputs_needed(group):
     return sorted(out)
 
 
+# ── Export for the site ───────────────────────────────────────────────────────
+# src/lib/archetypeDisplay.js explains a label on the player card ("Playmaking
+# 96th · 26% usage") from the same rules that assigned it. It reads this file,
+# so after changing RULES or ELITE_COMPOSITES run:  python archetypes.py
+# test_archetypes.py fails while the file is out of date.
+DISPLAY_RULES_PATH = "data/archetype_rules.json"
+
+
+def display_rules():
+    return {
+        "elite": {k: list(v) for k, v in ELITE_COMPOSITES.items()},
+        "rules": {g: {label: conds or [] for _slug, label, conds in rules} for g, rules in RULES.items()},
+    }
+
+
+def display_rules_json():
+    import json
+    return json.dumps(display_rules(), indent=1, ensure_ascii=False) + "\n"
+
+
 # ── Sanity checks (spec section 12) ───────────────────────────────────────────
 MAX_ARCHETYPE_SHARE = 0.35   # one archetype holding more than this of its group
 MAX_ROLE_SHARE = 0.25        # Role bucket above this
@@ -390,3 +465,9 @@ def distribution_warnings(results):
             elif not base.startswith("Role ") and share > MAX_ARCHETYPE_SHARE:
                 warnings.append(f"{group}: {base} holds {share:.0%} (> {MAX_ARCHETYPE_SHARE:.0%}) — rule may be too loose")
     return warnings
+
+
+if __name__ == "__main__":
+    with open(DISPLAY_RULES_PATH, "w", encoding="utf-8") as f:
+        f.write(display_rules_json())
+    print(f"Wrote {DISPLAY_RULES_PATH}")

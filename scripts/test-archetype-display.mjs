@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import RULES from "../data/archetype_rules.json" with { type: "json" };
+import { archetypeReasonFields, archetypeWhy, splitArchetype } from "../src/lib/archetypeDisplay.js";
+
+let n = 0;
+const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
+
+eq(splitArchetype("Elite Lead Creator"), { elite: true, base: "Lead Creator", level: "elite" });
+eq(splitArchetype("Superstar Hub Big").level, "star");
+eq(splitArchetype("All-Around Star Wing").level, "star");
+eq(splitArchetype("Role Wing").level, "role");
+eq(splitArchetype("Glue Guy").level, "regular");
+eq(splitArchetype(null).base, "");
+
+const row = (archetype, archetype_group, archetype_inputs) => [{ archetype, archetype_group, archetype_inputs }];
+eq(archetypeWhy("Elite Lead Creator", row("Elite Lead Creator", "guard", { cdi: 96.2, sei: 95.9, shot_difficulty: 80, usg: 26.3 })),
+  "Playmaking 96th  ·  Scoring efficiency 96th  ·  26% usage");
+eq(archetypeWhy("Table Setter", row("Table Setter", "guard", { cdi: 71, ast_to: 2.4, usg: 17 })),
+  "Playmaking 71st  ·  2.4 AST/TO  ·  17% usage");
+eq(archetypeWhy("Off-Ball Shooter", row("Off-Ball Shooter", "wing", { off_ball_shooter: 1, three_pct: 0.42, tpa_pg: 7 })),
+  "42% from three  ·  7.0 threes a game");
+eq(archetypeReasonFields("All-Around Star Big", "big", { sei: 91, ath: 50, ris: 99, dds: 93, cdi: 89.9 }), ["ris", "dds", "sei"]);
+eq(archetypeReasonFields("Perimeter Stopper", "guard", { dds: 90, min_pct: 60, stl_40: 1, blk_40: 0.7, drb_pct: 20 }),
+  ["dds", "blk_40", "min_pct"], "the first condition actually met explains an 'any'");
+eq(archetypeWhy("Table Setter", row("Role Guard", "guard", { cdi: 71 })), null, "another label's numbers never explain this one");
+eq(archetypeWhy("Role Guard", row("Role Guard", "guard", { cdi: 71 })), null);
+eq(archetypeWhy("Table Setter", null), null);
+
+// Every non-Role label in every group can be explained.
+const inputs = Object.fromEntries(["sei", "ath", "ris", "dds", "cdi", "shot_difficulty", "usg", "three_pct", "tpa_pg",
+  "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter", "orb_pct", "drb_pct", "stl_40", "min_pct"].map(k => [k, 99]));
+for (const [group, rules] of Object.entries(RULES.rules)) for (const base of Object.keys(rules)) {
+  if (base.startsWith("Role ")) continue;
+  assert.ok(archetypeReasonFields(base, group, inputs).length, `${group}: ${base} has a reason`); n++;
+}
+console.log(`test-archetype-display: ${n} checks passed`);

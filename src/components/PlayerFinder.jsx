@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { PlayerModal } from "@/components/PlayerModal";
+import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { splitArchetype } from "@/lib/archetypeDisplay";
 import { track } from "@/lib/track";
 import { money, nilRange, gradeColorFromVal as gradeColor, bucketPosition } from "@/lib/display";
 import { POSITIONS, positionsFor, positionLabel } from "@/lib/positions";
@@ -64,6 +66,12 @@ function classifyArchetype(rawPos, stats) {
   return null;
 }
 
+// The assigned archetype, without its Elite prefix so "Elite Lead Creator" and
+// "Lead Creator" count as the same style; the fallback name otherwise.
+function styleFor(p) {
+  return p.archetype ? splitArchetype(p.archetype).base : classifyArchetype(p.pos, p.stats);
+}
+
 function metricVec(stats) {
   return METRICS.map(m => skillValue(stats, m.key) ?? 0);
 }
@@ -125,13 +133,12 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
       pool = pool.filter(p => p.id !== replaceId);
       const leaving = [...returningPlayers, ...board.state.board].find(p => p.id === replaceId);
       if (!leaving) return;
-      const getArchetype = (p) => p.archetype || classifyArchetype(p.pos, p.stats);
-      const targetArchetype = getArchetype(leaving);
+      const targetArchetype = styleFor(leaving);
       const refVec = metricVec(leaving.stats);
 
       // Primary pool: same archetype. Fallback: same position if archetype pool is thin.
       const archetypePool = targetArchetype
-        ? pool.filter(p => getArchetype(p) === targetArchetype)
+        ? pool.filter(p => styleFor(p) === targetArchetype)
         : [];
       const fallbackPool = archetypePool.length < 5
         ? pool.filter(p => sharesPosition(p, leaving) && !archetypePool.find(ap => ap.id === p.id))
@@ -140,7 +147,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
       scored = [...archetypePool, ...fallbackPool].map(p => {
         const dist = euclideanDistance(refVec, metricVec(p.stats));
         const matchPct = Math.round((1 - dist / MAX_METRIC_DIST) * 100);
-        return { ...p, _score: -dist, _pct: matchPct, _archetype: classifyArchetype(p.pos, p.stats) };
+        return { ...p, _score: -dist, _pct: matchPct, _archetype: p.archetype || classifyArchetype(p.pos, p.stats) };
       });
     }
 
@@ -209,17 +216,8 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
                 </select>
                 {replacePlayer && (
                   <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-                    {classifyArchetype(replacePlayer.pos, replacePlayer.stats) && (
-                      <div style={{ display: "inline-flex" }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 700, padding: "2px 10px", borderRadius: 20,
-                          background: "rgba(91,156,246,.15)", color: "#5b9cf6",
-                          border: "1px solid rgba(91,156,246,.3)",
-                        }}>
-                          {classifyArchetype(replacePlayer.pos, replacePlayer.stats)}
-                        </span>
-                      </div>
-                    )}
+                    <ArchetypeLabel
+                      label={replacePlayer.archetype || classifyArchetype(replacePlayer.pos, replacePlayer.stats)} />
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                       {METRICS.map(m => {
                         const val = skillValue(replacePlayer.stats, m.key);
@@ -316,13 +314,7 @@ export function PlayerFinder({ board, returningPlayers, retentionById, onClose, 
                               background: "none", border: "none", color: "#fff", fontWeight: 600, fontSize: 13,
                               padding: 0, cursor: "pointer", textAlign: "left",
                             }}>{p.name}</button>
-                            {p._archetype && (
-                              <span style={{
-                                fontSize: 10, fontWeight: 700, padding: "1px 8px", borderRadius: 20,
-                                background: "rgba(91,156,246,.1)", color: "rgba(91,156,246,.8)",
-                                border: "1px solid rgba(91,156,246,.2)", flexShrink: 0,
-                              }}>{p._archetype}</span>
-                            )}
+                            <ArchetypeLabel label={p._archetype} size={12} />
                           </div>
                           <div style={{ fontSize: 11, opacity: .4, marginTop: 2 }}>
                             {[p.team, positionLabel(p), p.year].filter(Boolean).join(" · ")}

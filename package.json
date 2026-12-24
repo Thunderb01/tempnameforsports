@@ -11,7 +11,9 @@
     "test:positions": "node scripts/test-positions.mjs",
     "test:tags": "node scripts/test-player-tags.mjs",
     "test:grades": "node scripts/test-metric-grades.mjs",
-    "test:nil-budget": "node scripts/test-nil-budget.mjs"
+    "test:nil-budget": "node scripts/test-nil-budget.mjs",
+    "postbuild": "npm run test:archetypes",
+    "test:archetypes": "node scripts/test-archetype-display.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.2",
