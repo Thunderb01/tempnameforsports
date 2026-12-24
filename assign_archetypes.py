@@ -116,6 +116,8 @@ INPUT_SOURCES = {
     "rim_fg_pct":      ("csv", "rim_fg_pct"),
     "orb_pct":         ("csv", "orb_pct"),
     "drb_pct":         ("csv", "drb_pct"),
+    "stl_40":          ("csv", "stl_40"),
+    "min_pct":         ("csv", "min_pct"),
     "off_ball_shooter": ("csv", "off_ball_shooter"),  # added by add_off_ball_shooters
 }
 
@@ -161,6 +163,7 @@ def derive_csv_stats(row):
     if g("twoPA") is not None and g("TPA") is not None:
         fga = g("twoPA") + g("TPA")
     blk_40 = _div(g("blk"), g("mp"))
+    stl_40 = _div(g("stl"), g("mp"))
     return {
         "usg":        g("usg"),
         "ast_to":     g("ast/tov"),
@@ -171,6 +174,8 @@ def derive_csv_stats(row):
         "rim_fg_pct": _div(rim_made, rim_att),
         "orb_pct":    g("ORB_per"),
         "drb_pct":    g("DRB_per"),
+        "stl_40":     stl_40 * 40 if stl_40 is not None else None,
+        "min_pct":    g("Min_per"),
         "_role":      row.get("role"),
     }
 

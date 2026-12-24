@@ -1031,7 +1031,10 @@ without `--write` to see what it would assign.
   group's Role rule, so they only catch players the earlier rules miss. Keep
   them last. New inputs `orb_pct`/`drb_pct` come from the Torvik CSV. On the
   2027 preview, unlabelled players at 10+ mpg (5+ games) fell from 1,401 to
-  314 of 3,349. Cutoffs are first drafts.
+  425 of 3,349. Cutoffs are first drafts. By request (2026-12-24): defensive
+  labels need more than the Defense score (40%+ of minutes, plus steals, blocks
+  or rebounding), Floor Spacer needs 33%+ from three and Scoring 50+, and the
+  low-usage playmakers are "Ball-Moving Wing/Forward/Big".
 - **The live season classifies on-board players only**, like
   `inSeasonGradePool()`: 2027 skips 2,024 off-board stats rows, which would
   otherwise get labels and distort the ranking. Default CSV is

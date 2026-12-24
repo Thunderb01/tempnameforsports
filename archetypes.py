@@ -34,6 +34,8 @@ condition reading it is "not met" and the player falls to the next rule.
     rim_fg_pct  FG% at the rim (incl. dunks), decimal
     orb_pct     offensive rebound %, whole number (10 = 10%)
     drb_pct     defensive rebound %, whole number
+    stl_40      steals per 40 minutes
+    min_pct     share of team minutes played, whole number (40 = 40%)
 
 `bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
 as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
@@ -56,7 +58,7 @@ from collections import defaultdict
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
 # off_ball_shooter: 0 = no, 1 = qualifies, 2 = proven elite (off_ball_shooting.py).
 RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter",
-             "orb_pct", "drb_pct"]
+             "orb_pct", "drb_pct", "stl_40", "min_pct"]
 ALL_INPUTS = COMPOSITES + RAW_STATS
 
 # The five composites the star counts run over. Shot Difficulty is excluded
@@ -93,11 +95,12 @@ RULES = {
         ("table_setter",       "Table Setter",            [("cdi", ">=", 65), ("ast_to", ">=", 1.5), ("usg", "<=", 20)]),
         # Added 2026-12-24 for rotation players the rules above miss.
         ("secondary_scorer",    "Secondary Scoring Guard", [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
-        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70)]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.6), ("drb_pct", ">=", 12)])]),
         ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("game_manager",        "Game Manager",            [("cdi", ">=", 60)]),
         ("slasher",             "Slashing Guard",          [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
-        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.28)]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
         ("role",               "Role Guard",              None),
     ],
     "wing": [
@@ -110,12 +113,13 @@ RULES = {
         ("connector",          "Connector",               [("cdi", ">=", 60), ("usg", "<=", 22), ("sei", ">=", 50)]),
         # Added 2026-12-24 for rotation players the rules above miss.
         ("secondary_scorer",    "Secondary Scoring Wing",  [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
-        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70)]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.8), ("drb_pct", ">=", 14)])]),
         ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
-        ("playmaker",           "Playmaking Wing",         [("cdi", ">=", 60)]),
+        ("ball_mover",          "Ball-Moving Wing",        [("cdi", ">=", 60)]),
         ("slasher",             "Slashing Wing",           [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
         ("rebounder",           "Rebounding Wing",         [("any", [("orb_pct", ">=", 6), ("drb_pct", ">=", 16)])]),
-        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.28)]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
         ("role",               "Role Wing",               None),
     ],
     # Forward: not in Draft v1 (which used the Big rules). Drafted 2026-12-23
@@ -139,11 +143,12 @@ RULES = {
         ("glue",               "Glue Forward",            [("cdi", ">=", 60), ("sei", ">=", 50), ("usg", "<=", 22)]),
         # Added 2026-12-24 for rotation players the rules above miss.
         ("secondary_scorer",    "Secondary Scoring Forward",[("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
-        ("stopper",             "Lockdown Forward",        [("dds", ">=", 70)]),
-        ("connecting",          "Connecting Forward",      [("cdi", ">=", 60)]),
+        ("stopper",             "Lockdown Forward",        [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 0.8), ("drb_pct", ">=", 17)])]),
+        ("ball_mover",          "Ball-Moving Forward",     [("cdi", ">=", 60)]),
         ("rebounder",           "Rebounding Forward",      [("any", [("orb_pct", ">=", 8), ("drb_pct", ">=", 18)])]),
         ("finisher",            "Finishing Forward",       [("ris", ">=", 55), ("rim_share", ">=", 0.35)]),
-        ("floor_spacer",        "Floor-Spacing Forward",   [("tpa_pg", ">=", 2), ("three_pct", ">=", 0.28)]),
+        ("floor_spacer",        "Floor-Spacing Forward",   [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
         ("role",               "Role Forward",            None),
     ],
     "big": [
@@ -159,11 +164,12 @@ RULES = {
         # Added 2026-12-24 for rotation players the rules above miss.
         ("two_way",             "Two-Way Big",             [("dds", ">=", 75), ("ris", ">=", 75)]),
         ("secondary_scorer",    "Secondary Scoring Big",   [("usg", ">=", 18), ("sei", ">=", 60)]),
-        ("defensive",           "Defensive Big",           [("dds", ">=", 70)]),
+        ("defensive",           "Defensive Big",           [("dds", ">=", 70), ("min_pct", ">=", 40),
+                                                            ("any", [("stl_40", ">=", 1.8), ("blk_40", ">=", 1.5), ("drb_pct", ">=", 18)])]),
         ("finisher",            "Interior Finisher",       [("ris", ">=", 65)]),
-        ("passing",             "Passing Big",             [("cdi", ">=", 65)]),
+        ("ball_mover",          "Ball-Moving Big",         [("cdi", ">=", 65)]),
         ("rebounder",           "Rebounding Big",          [("any", [("orb_pct", ">=", 10), ("drb_pct", ">=", 20)])]),
-        ("floor_spacer",        "Floor-Spacing Big",       [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.28)]),
+        ("floor_spacer",        "Floor-Spacing Big",       [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.33), ("sei", ">=", 50)]),
         ("role",               "Role Big",                None),
     ],
 }

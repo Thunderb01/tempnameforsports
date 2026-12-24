@@ -81,7 +81,7 @@ check(label("Big", usg=18, ris=75, tpa_pg=2.5, three_pct=0.34) == "Stretch Big",
 check(label("Big", usg=23, ris=75, tpa_pg=0.5) == "Interior Scorer", "interior scorer")
 check(label("Big", blk_40=1.6, dds=70, tpa_pg=0.9) == "Rim Protector", "rim protector")
 check(label("Big", blk_40=1.5, dds=70, tpa_pg=0.9) != "Rim Protector", "blk/40 strictly > 1.5")
-check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Defensive Big",
+check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Role Big",
       "rim protector's 3PA condition with missing 3PA is NOT met (spreadsheet treated blank as 0)")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=20) == "Superstar Hub Big", "superstar hub")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant Big", "dominant")
@@ -112,18 +112,25 @@ check(all(lab.endswith("Forward") for _s, lab, _c in A.RULES["forward"]), "every
 # ── Rotation archetypes (2026-12-24): checked last, so they only catch players
 #    the earlier rules miss ────────────────────────────────────────────────────
 check(label("Guard", usg=21, sei=60) == "Secondary Scoring Guard", "secondary scoring guard")
-check(label("Guard", usg=15, dds=70) == "Perimeter Stopper", "stopper")
+check(label("Guard", usg=15, dds=70, min_pct=40, stl_40=1.8) == "Perimeter Stopper", "stopper")
+check(label("Guard", usg=15, dds=99) == "Role Guard", "Defense score alone isn't a stopper")
+check(label("Guard", usg=15, dds=99, min_pct=39, stl_40=3) == "Role Guard", "stopper needs real minutes")
+check(label("Guard", usg=15, dds=99, min_pct=80, stl_40=1.7, blk_40=0.5, drb_pct=11) == "Role Guard", "stopper needs steals, blocks or boards")
+check(label("Wing", usg=15, dds=70, min_pct=40, drb_pct=14) == "Perimeter Stopper", "rebounding counts for a stopper")
+check(label("Big", usg=15, dds=70, min_pct=40, drb_pct=18, ris=50) == "Defensive Big", "defensive big via rebounding")
 check(label("Wing", usg=15, tpa_pg=2.5, three_pct=0.34, dds=50) == "Spot-Up Shooter", "spot-up")
 check(label("Wing", tpa_pg=3, three_pct=0.36, dds=70) == "3&D Wing", "3&D is still checked before stopper and spot-up")
-check(label("Wing", tpa_pg=3, three_pct=0.30) == "Floor Spacer", "volume without accuracy")
+check(label("Wing", tpa_pg=6, three_pct=0.30, sei=80) == "Role Wing", "a 30% shooter isn't a floor spacer")
+check(label("Wing", tpa_pg=1.5, three_pct=0.33, sei=50) == "Floor Spacer", "floor spacer")
+check(label("Wing", tpa_pg=1.5, three_pct=0.40, sei=49) == "Role Wing", "floor spacer needs scoring efficiency")
 check(label("Wing", drb_pct=16) == "Rebounding Wing", "rebounding via either glass")
 check(label("Forward", orb_pct=8) == "Rebounding Forward", "rebounding forward")
-check(label("Forward", dds=70, blk_40=0.5) == "Lockdown Forward", "defense without blocks")
+check(label("Forward", dds=70, blk_40=0.5, stl_40=1.8, min_pct=40) == "Lockdown Forward", "defense without blocks")
 check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward still comes first")
 check(label("Big", dds=75, ris=75, usg=21) == "Two-Way Big", "two-way big")
 check(label("Big", dds=95, ris=95, usg=21) == "Elite Two-Way Big", "elite two-way big")
 check(label("Big", dds=75, ris=75, tpa_pg=0.5, blk_40=2) == "Rim Protector", "rim protector still comes first")
-check(label("Big", cdi=65, ast_to=0.8) == "Passing Big", "passing big has no AST/TO bar")
+check(label("Big", cdi=65, ast_to=0.8) == "Ball-Moving Big", "ball-moving big has no AST/TO bar")
 check(label("Big", orb_pct=9, drb_pct=19) == "Role Big", "just under both rebounding bars")
 
 # ── Elite ─────────────────────────────────────────────────────────────────────
@@ -160,7 +167,7 @@ check(A.DEFAULT_PARAMS["guard.lead_creator.usg_gt"] == 22, "param key format")
 check(A.DEFAULT_PARAMS["forward.point_forward.cdi_min"] == 75, "forward params exist")
 check(A.DEFAULT_PARAMS["guard.scoring_guard.sei_min_any1"] == 65, "either/or params get their own key")
 p = A.resolve_params({"big.stretch.three_pct_min": 0.30, "elite.threshold": 92})
-check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Floor-Spacing Big", "default 3P% cutoff")
+check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Role Big", "default 3P% cutoff")
 check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31), "Big", p)["base"] == "Stretch Big", "override applies")
 check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31, sei=93, ath=93), "Big", p)["elite"], "elite bar override")
 try:
@@ -179,6 +186,7 @@ import assign_archetypes as R
 d = R.derive_csv_stats({"GP": 10, "mp": 30, "blk": 1.5, "TPA": 40, "twoPA": 60, "TP_per": 0.35,
                         "rimmade+rimmiss": 25, "dunksmiss+dunksmade": 5, "rimmade": 17, "dunksmade": 5,
                         "usg": 21, "ast/tov": 1.2, "ORB_per": 9.5, "DRB_per": 20})
+check(d["stl_40"] is None and d["min_pct"] is None, "missing steals/minutes stay missing")
 check(d["orb_pct"] == 9.5 and d["drb_pct"] == 20, "rebound rates come from the CSV")
 check(d["tpa_pg"] == 4.0, "3PA/G from season total")
 check(abs(d["blk_40"] - 2.0) < 1e-9, "BLK/40 from per-game blk and mp")
