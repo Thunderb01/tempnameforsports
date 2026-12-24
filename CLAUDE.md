@@ -1025,6 +1025,13 @@ without `--write` to see what it would assign.
   keep USG 20+. A star label replaces the style label, by decision. Specialists
   (elite scorers, elite shooters) keep their role label and aren't stars.
   Player tags (`playerTags.js`) will show beside the archetype and be a filter.
+- **Rotation archetypes (2026-12-24, by request: everyone playing 10-15+ mpg
+  should have one).** Secondary Scoring, Perimeter Stopper / Lockdown Forward,
+  Spot-Up Shooter, Two-Way Big, rebounders and others sit just above each
+  group's Role rule, so they only catch players the earlier rules miss. Keep
+  them last. New inputs `orb_pct`/`drb_pct` come from the Torvik CSV. On the
+  2027 preview, unlabelled players at 10+ mpg (5+ games) fell from 1,401 to
+  314 of 3,349. Cutoffs are first drafts.
 - **The live season classifies on-board players only**, like
   `inSeasonGradePool()`: 2027 skips 2,024 off-board stats rows, which would
   otherwise get labels and distort the ranking. Default CSV is

@@ -60,11 +60,11 @@ check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lea
 # Scoring Guard's either/or
 check(label("Guard", usg=23, sei=65) == "Scoring Guard", "scoring guard via SEI")
 check(label("Guard", usg=23, shot_difficulty=70) == "Scoring Guard", "scoring guard via Shot Difficulty")
-check(label("Guard", usg=23, sei=64, shot_difficulty=69) == "Role Guard", "scoring guard needs one of the two")
+check(label("Guard", usg=23, sei=64, shot_difficulty=69) == "Secondary Scoring Guard", "scoring guard needs one of the two")
 check(label("Guard", usg=23, sei=70, shot_difficulty=None) == "Scoring Guard", "missing alt branch doesn't block the other")
 check(label("Guard", ris=70, rim_share=0.30) == "Rim-Pressure Guard", "rim pressure")
 check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=20) == "3&D Guard", "3&D guard")
-check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=None) == "Role Guard",
+check(label("Guard", three_pct=0.36, tpa_pg=3, dds=65, usg=None) == "Spot-Up Shooter",
       "3&D guard needs a KNOWN usg <= 20 (missing is unknown, not 0)")
 check(label("Guard", cdi=65, ast_to=1.5, usg=18) == "Table Setter", "table setter")
 
@@ -81,7 +81,7 @@ check(label("Big", usg=18, ris=75, tpa_pg=2.5, three_pct=0.34) == "Stretch Big",
 check(label("Big", usg=23, ris=75, tpa_pg=0.5) == "Interior Scorer", "interior scorer")
 check(label("Big", blk_40=1.6, dds=70, tpa_pg=0.9) == "Rim Protector", "rim protector")
 check(label("Big", blk_40=1.5, dds=70, tpa_pg=0.9) != "Rim Protector", "blk/40 strictly > 1.5")
-check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Role Big",
+check(label("Big", blk_40=2.0, dds=70, tpa_pg=None) == "Defensive Big",
       "rim protector's 3PA condition with missing 3PA is NOT met (spreadsheet treated blank as 0)")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=20) == "Superstar Hub Big", "superstar hub")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant Big", "dominant")
@@ -108,6 +108,23 @@ check(label("Forward", cdi=60, sei=50, usg=22) == "Glue Forward", "glue forward"
 check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Role Forward", "forwards no longer use Big rules")
 check(label("Forward", cdi=95, ast_to=1.3, usg=18, sei=95) == "Elite Point Forward", "elite point forward")
 check(all(lab.endswith("Forward") for _s, lab, _c in A.RULES["forward"]), "every Forward label says Forward")
+
+# ── Rotation archetypes (2026-12-24): checked last, so they only catch players
+#    the earlier rules miss ────────────────────────────────────────────────────
+check(label("Guard", usg=21, sei=60) == "Secondary Scoring Guard", "secondary scoring guard")
+check(label("Guard", usg=15, dds=70) == "Perimeter Stopper", "stopper")
+check(label("Wing", usg=15, tpa_pg=2.5, three_pct=0.34, dds=50) == "Spot-Up Shooter", "spot-up")
+check(label("Wing", tpa_pg=3, three_pct=0.36, dds=70) == "3&D Wing", "3&D is still checked before stopper and spot-up")
+check(label("Wing", tpa_pg=3, three_pct=0.30) == "Floor Spacer", "volume without accuracy")
+check(label("Wing", drb_pct=16) == "Rebounding Wing", "rebounding via either glass")
+check(label("Forward", orb_pct=8) == "Rebounding Forward", "rebounding forward")
+check(label("Forward", dds=70, blk_40=0.5) == "Lockdown Forward", "defense without blocks")
+check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward still comes first")
+check(label("Big", dds=75, ris=75, usg=21) == "Two-Way Big", "two-way big")
+check(label("Big", dds=95, ris=95, usg=21) == "Elite Two-Way Big", "elite two-way big")
+check(label("Big", dds=75, ris=75, tpa_pg=0.5, blk_40=2) == "Rim Protector", "rim protector still comes first")
+check(label("Big", cdi=65, ast_to=0.8) == "Passing Big", "passing big has no AST/TO bar")
+check(label("Big", orb_pct=9, drb_pct=19) == "Role Big", "just under both rebounding bars")
 
 # ── Elite ─────────────────────────────────────────────────────────────────────
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
@@ -143,7 +160,7 @@ check(A.DEFAULT_PARAMS["guard.lead_creator.usg_gt"] == 22, "param key format")
 check(A.DEFAULT_PARAMS["forward.point_forward.cdi_min"] == 75, "forward params exist")
 check(A.DEFAULT_PARAMS["guard.scoring_guard.sei_min_any1"] == 65, "either/or params get their own key")
 p = A.resolve_params({"big.stretch.three_pct_min": 0.30, "elite.threshold": 92})
-check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Role Big", "default 3P% cutoff")
+check(label("Big", usg=18, tpa_pg=3, three_pct=0.31) == "Floor-Spacing Big", "default 3P% cutoff")
 check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31), "Big", p)["base"] == "Stretch Big", "override applies")
 check(A.classify(dict(usg=18, tpa_pg=3, three_pct=0.31, sei=93, ath=93), "Big", p)["elite"], "elite bar override")
 try:
@@ -161,7 +178,8 @@ import assign_archetypes as R
 
 d = R.derive_csv_stats({"GP": 10, "mp": 30, "blk": 1.5, "TPA": 40, "twoPA": 60, "TP_per": 0.35,
                         "rimmade+rimmiss": 25, "dunksmiss+dunksmade": 5, "rimmade": 17, "dunksmade": 5,
-                        "usg": 21, "ast/tov": 1.2})
+                        "usg": 21, "ast/tov": 1.2, "ORB_per": 9.5, "DRB_per": 20})
+check(d["orb_pct"] == 9.5 and d["drb_pct"] == 20, "rebound rates come from the CSV")
 check(d["tpa_pg"] == 4.0, "3PA/G from season total")
 check(abs(d["blk_40"] - 2.0) < 1e-9, "BLK/40 from per-game blk and mp")
 check(d["rim_share"] == 0.25, "rim share: CSV rim already includes dunks, not added twice")

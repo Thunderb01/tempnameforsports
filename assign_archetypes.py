@@ -114,6 +114,8 @@ INPUT_SOURCES = {
     "blk_40":          ("csv", "blk_40"),
     "rim_share":       ("csv", "rim_share"),
     "rim_fg_pct":      ("csv", "rim_fg_pct"),
+    "orb_pct":         ("csv", "orb_pct"),
+    "drb_pct":         ("csv", "drb_pct"),
     "off_ball_shooter": ("csv", "off_ball_shooter"),  # added by add_off_ball_shooters
 }
 
@@ -167,6 +169,8 @@ def derive_csv_stats(row):
         "blk_40":     blk_40 * 40 if blk_40 is not None else None,
         "rim_share":  _div(rim_att, fga),
         "rim_fg_pct": _div(rim_made, rim_att),
+        "orb_pct":    g("ORB_per"),
+        "drb_pct":    g("DRB_per"),
         "_role":      row.get("role"),
     }
 

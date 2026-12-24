@@ -32,6 +32,8 @@ condition reading it is "not met" and the player falls to the next rule.
     blk_40      blocks per 40 minutes
     rim_share   share of FGA at the rim (incl. dunks), decimal
     rim_fg_pct  FG% at the rim (incl. dunks), decimal
+    orb_pct     offensive rebound %, whole number (10 = 10%)
+    drb_pct     defensive rebound %, whole number
 
 `bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
 as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
@@ -53,7 +55,8 @@ from collections import defaultdict
 # ── Canonical input names ─────────────────────────────────────────────────────
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
 # off_ball_shooter: 0 = no, 1 = qualifies, 2 = proven elite (off_ball_shooting.py).
-RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter"]
+RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter",
+             "orb_pct", "drb_pct"]
 ALL_INPUTS = COMPOSITES + RAW_STATS
 
 # The five composites the star counts run over. Shot Difficulty is excluded
@@ -88,6 +91,13 @@ RULES = {
         ("rim_pressure",       "Rim-Pressure Guard",      [("ris", ">=", 70), ("rim_share", ">=", 0.30)]),
         ("three_and_d",        "3&D Guard",               [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65), ("usg", "<=", 20)]),
         ("table_setter",       "Table Setter",            [("cdi", ">=", 65), ("ast_to", ">=", 1.5), ("usg", "<=", 20)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("secondary_scorer",    "Secondary Scoring Guard", [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70)]),
+        ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("game_manager",        "Game Manager",            [("cdi", ">=", 60)]),
+        ("slasher",             "Slashing Guard",          [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.28)]),
         ("role",               "Role Guard",              None),
     ],
     "wing": [
@@ -98,6 +108,14 @@ RULES = {
         ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
         ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
         ("connector",          "Connector",               [("cdi", ">=", 60), ("usg", "<=", 22), ("sei", ">=", 50)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("secondary_scorer",    "Secondary Scoring Wing",  [("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Perimeter Stopper",       [("dds", ">=", 70)]),
+        ("spot_up",             "Spot-Up Shooter",         [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
+        ("playmaker",           "Playmaking Wing",         [("cdi", ">=", 60)]),
+        ("slasher",             "Slashing Wing",           [("ris", ">=", 55), ("rim_share", ">=", 0.25)]),
+        ("rebounder",           "Rebounding Wing",         [("any", [("orb_pct", ">=", 6), ("drb_pct", ">=", 16)])]),
+        ("floor_spacer",        "Floor Spacer",            [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.28)]),
         ("role",               "Role Wing",               None),
     ],
     # Forward: not in Draft v1 (which used the Big rules). Drafted 2026-12-23
@@ -119,6 +137,13 @@ RULES = {
         ("slasher",            "Slashing Forward",        [("ath", ">=", 70), ("ris", ">=", 65), ("rim_share", ">=", 0.40)]),
         ("defensive",          "Defensive Forward",       [("dds", ">=", 70), ("blk_40", ">", 1.0)]),
         ("glue",               "Glue Forward",            [("cdi", ">=", 60), ("sei", ">=", 50), ("usg", "<=", 22)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("secondary_scorer",    "Secondary Scoring Forward",[("usg", ">=", 18), ("any", [("sei", ">=", 60), ("shot_difficulty", ">=", 65)])]),
+        ("stopper",             "Lockdown Forward",        [("dds", ">=", 70)]),
+        ("connecting",          "Connecting Forward",      [("cdi", ">=", 60)]),
+        ("rebounder",           "Rebounding Forward",      [("any", [("orb_pct", ">=", 8), ("drb_pct", ">=", 18)])]),
+        ("finisher",            "Finishing Forward",       [("ris", ">=", 55), ("rim_share", ">=", 0.35)]),
+        ("floor_spacer",        "Floor-Spacing Forward",   [("tpa_pg", ">=", 2), ("three_pct", ">=", 0.28)]),
         ("role",               "Role Forward",            None),
     ],
     "big": [
@@ -131,6 +156,14 @@ RULES = {
         ("interior_scorer",    "Interior Scorer",         [("usg", ">", 22), ("ris", ">=", 75)]),
         ("hub",                "Hub Big",                 [("cdi", ">=", 70), ("ast_to", ">=", 1.5)]),
         ("rim_runner",         "Rim Runner",              [("rim_share", ">=", 0.55), ("rim_fg_pct", ">=", 0.65), ("usg", "<=", 20)]),
+        # Added 2026-12-24 for rotation players the rules above miss.
+        ("two_way",             "Two-Way Big",             [("dds", ">=", 75), ("ris", ">=", 75)]),
+        ("secondary_scorer",    "Secondary Scoring Big",   [("usg", ">=", 18), ("sei", ">=", 60)]),
+        ("defensive",           "Defensive Big",           [("dds", ">=", 70)]),
+        ("finisher",            "Interior Finisher",       [("ris", ">=", 65)]),
+        ("passing",             "Passing Big",             [("cdi", ">=", 65)]),
+        ("rebounder",           "Rebounding Big",          [("any", [("orb_pct", ">=", 10), ("drb_pct", ">=", 20)])]),
+        ("floor_spacer",        "Floor-Spacing Big",       [("tpa_pg", ">=", 1.5), ("three_pct", ">=", 0.28)]),
         ("role",               "Role Big",                None),
     ],
 }
@@ -164,6 +197,13 @@ ELITE_COMPOSITES = {
     "Interior Scorer":        ("ris", "sei"),
     "Hub Big":                ("cdi", "ris"),
     "Rim Runner":             ("ris", "ath"),
+    "Secondary Scoring Guard":   ("sei", "shot_difficulty"),
+    "Secondary Scoring Wing":    ("sei", "shot_difficulty"),
+    "Secondary Scoring Forward": ("sei", "shot_difficulty"),
+    "Secondary Scoring Big":     ("sei", "ris"),
+    "Perimeter Stopper":         ("dds", "ath"),
+    "Lockdown Forward":          ("dds", "ath"),
+    "Two-Way Big":               ("dds", "ris"),
 }
 
 # Their Elite prefix comes from off_ball_shooter == 2, not a composite pair.
