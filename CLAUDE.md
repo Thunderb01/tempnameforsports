@@ -1083,8 +1083,10 @@ without `--write` to see what it would assign.
   loaded, and `archetype_defs`/`players.archetype*` are already empty (so the
   board shows no archetypes right now). The pipeline re-ran 2026-12-23 with
   stops-per-40 DDS (only DDS and NIL changed; every other stored metric was
-  identical). Remaining before go-live: preview, the new card display, then
-  `--write` and `--sync-board`.
+  identical). 2027 labels were saved
+  to `player_stats` on 2026-12-24 (`--write`, all 5,180 rows checked against the
+  preview). Re-run `--write` after every pipeline run. Remaining before go-live:
+  the new card display, then `--sync-board`.
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is
