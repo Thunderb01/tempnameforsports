@@ -75,13 +75,12 @@ GROUPS = ["guard", "wing", "forward", "big"]
 #   ("any", [cond, cond, ...])           met if ANY sub-condition is met
 # `field` is an input name above or "count95" / "count90".
 # A rule with conditions=None is the group's catch-all Role label.
-# Star rules (superstar/dominant/all_around) have no usage minimum, and
-# All-Around needs three metrics at 90+, not four (2026-12-24, by request:
-# anyone whose metrics match can be a star).
+# All-Around Star has no usage minimum and needs three metrics at 90+, not four
+# (2026-12-24, by request). Superstar and Dominant keep USG 20+.
 RULES = {
     "guard": [
-        ("superstar_lead",     "Superstar Lead Guard",    [("count95", ">=", 3), ("cdi", ">=", 95)]),
-        ("superstar_two_way",  "Superstar Two-Way Guard", [("count95", ">=", 3), ("dds", ">=", 90)]),
+        ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
+        ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
         ("all_around_star",    "All-Around Star Guard",   [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
@@ -92,7 +91,7 @@ RULES = {
         ("role",               "Role Guard",              None),
     ],
     "wing": [
-        ("superstar",          "Superstar Wing",          [("count95", ">=", 4)]),
+        ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
         ("all_around_star",    "All-Around Star Wing",    [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
@@ -105,7 +104,7 @@ RULES = {
     # by request as a Wing/Big mix, with Point Forward for playmaking forwards.
     # Cutoffs are first drafts, to be tuned against the preview.
     "forward": [
-        ("superstar",          "Superstar Forward",       [("count95", ">=", 4)]),
+        ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
         ("all_around_star",    "All-Around Star Forward", [("count90", ">=", 3)]),
         ("off_ball_shooter",   "Off-Ball Shooting Forward", [("off_ball_shooter", ">=", 1)]),
         ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
@@ -123,8 +122,8 @@ RULES = {
         ("role",               "Role Forward",            None),
     ],
     "big": [
-        ("superstar_hub",      "Superstar Hub Big",       [("count95", ">=", 4), ("cdi", ">=", 90)]),
-        ("dominant",           "Dominant Big",            [("count95", ">=", 4)]),
+        ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
+        ("dominant",           "Dominant Big",            [("usg", ">=", 20), ("count95", ">=", 4)]),
         ("all_around_star",    "All-Around Star Big",     [("count90", ">=", 3)]),
         ("rim_protector",      "Rim Protector",           [("blk_40", ">", 1.5), ("dds", ">=", 70), ("tpa_pg", "<", 1)]),
         ("inside_out",         "Inside-Out Scoring Big",  [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
