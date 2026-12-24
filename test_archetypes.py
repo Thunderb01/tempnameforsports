@@ -104,10 +104,11 @@ check(label("Forward", usg=23, ris=75, tpa_pg=3, three_pct=0.30, shot_difficulty
       "a high-usage forward who shoots threes (badly) isn't Interior")
 check(label("Forward", dds=70, blk_40=1.1) == "Defensive Forward", "defensive forward")
 check(label("Forward", dds=70, blk_40=1.0) != "Defensive Forward", "blk/40 strictly > 1.0")
-check(label("Forward", cdi=60, sei=50, usg=22) == "Glue Forward", "glue forward")
+check(label("Forward", cdi=65, drb_pct=16, usg=20) == "Glue Guy", "glue guy (forward)")
 check(label("Forward", rim_share=0.55, rim_fg_pct=0.65, usg=20) == "Role Forward", "forwards no longer use Big rules")
 check(label("Forward", cdi=95, ast_to=1.3, usg=18, sei=95) == "Elite Point Forward", "elite point forward")
-check(all(lab.endswith("Forward") for _s, lab, _c in A.RULES["forward"]), "every Forward label says Forward")
+check(all(lab.endswith("Forward") or lab in ("Glue Guy", "Volume Shooter") for _s, lab, _c in A.RULES["forward"]),
+      "Forward labels say Forward, except the two shared across positions")
 
 # ── Rotation archetypes (2026-12-24): checked last, so they only catch players
 #    the earlier rules miss ────────────────────────────────────────────────────
@@ -120,7 +121,7 @@ check(label("Wing", usg=15, dds=70, min_pct=40, drb_pct=14) == "Perimeter Stoppe
 check(label("Big", usg=15, dds=70, min_pct=40, drb_pct=18, ris=50) == "Defensive Big", "defensive big via rebounding")
 check(label("Wing", usg=15, tpa_pg=2.5, three_pct=0.34, dds=50) == "Spot-Up Shooter", "spot-up")
 check(label("Wing", tpa_pg=3, three_pct=0.36, dds=70) == "3&D Wing", "3&D is still checked before stopper and spot-up")
-check(label("Wing", tpa_pg=6, three_pct=0.30, sei=80) == "Role Wing", "a 30% shooter isn't a floor spacer")
+check(label("Wing", tpa_pg=3.9, three_pct=0.30, sei=80) == "Role Wing", "a 30% shooter isn't a floor spacer")
 check(label("Wing", tpa_pg=1.5, three_pct=0.33, sei=50) == "Floor Spacer", "floor spacer")
 check(label("Wing", tpa_pg=1.5, three_pct=0.40, sei=49) == "Role Wing", "floor spacer needs scoring efficiency")
 check(label("Wing", drb_pct=16) == "Rebounding Wing", "rebounding via either glass")
@@ -132,6 +133,17 @@ check(label("Big", dds=95, ris=95, usg=21) == "Elite Two-Way Big", "elite two-wa
 check(label("Big", dds=75, ris=75, tpa_pg=0.5, blk_40=2) == "Rim Protector", "rim protector still comes first")
 check(label("Big", cdi=65, ast_to=0.8) == "Ball-Moving Big", "ball-moving big has no AST/TO bar")
 check(label("Big", orb_pct=9, drb_pct=19) == "Role Big", "just under both rebounding bars")
+
+check(label("Guard", cdi=80, ast_to=2.0, usg=21, sei=90) == "Floor General", "floor general is checked before secondary scoring")
+check(label("Guard", cdi=80, ast_to=1.9, usg=21, sei=90) == "Secondary Scoring Guard", "floor general takes care of the ball")
+check(label("Guard", cdi=95, ast_to=3, usg=18) == "Table Setter", "low-usage passers stay Table Setters")
+check(label("Wing", cdi=65, drb_pct=14, usg=20) == "Glue Guy", "glue guy (wing)")
+check(label("Wing", cdi=65, drb_pct=13, usg=20) == "Playmaking Wing", "glue guy needs rebounding")
+check(label("Wing", cdi=65, drb_pct=14, usg=17, dds=90, min_pct=60) == "Perimeter Stopper", "stopper before glue guy")
+check(label("Forward", cdi=60, drb_pct=20, usg=20) == "Connecting Forward", "glue guy needs more passing than connecting")
+for grp in ("Guard", "Wing", "Forward", "Big"):
+    check(label(grp, tpa_pg=4, three_pct=0.25) == "Volume Shooter", f"{grp}: volume shooter")
+    check(label(grp, tpa_pg=4, three_pct=0.24) == f"Role {grp}", f"{grp}: under 25% isn't a volume shooter")
 
 # ── Elite ─────────────────────────────────────────────────────────────────────
 check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95) == "Elite Stretch Big", "elite stretch")
