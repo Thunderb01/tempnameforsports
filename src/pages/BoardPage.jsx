@@ -19,6 +19,7 @@ import { NLSearch } from "@/components/NLSearch";
 // detail (PG/SG/SF/PF/C) shows in the player modal.
 import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
+import { traitFieldsFromRow, tagOptions, archetypeOptions, matchesTags, matchesArchetypes } from "@/lib/traitFilters";
 
 // Display-only: the team CSV mixes "Murray State" and "Jackson St.", so the
 // Team filter shows every school in the short "St." form for consistency.
@@ -113,6 +114,7 @@ function mapArchiveRow(row) {
     ...nilFieldsFromRow(row),
     archetype:          row.archetype  ?? null,
     archetypes:         row.archetypes ?? null,
+    ...traitFieldsFromRow(row),
     player_status:      row.player_status      ?? null,
     transfer_status:    row.transfer_status    ?? null,
     transfer_from_team: row.transfer_from_team ?? null,
@@ -180,6 +182,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [heightMin,    setHeightMin]   = useState(null);
   const [heightMax,    setHeightMax]   = useState(null);
   const [stateFilter,  setStateFilter] = useState("all");
+  const [archetypeFilter, setArchetypeFilter] = useState([]);
+  const [eliteOnly,       setEliteOnly]       = useState(false);
+  const [tagFilter,       setTagFilter]       = useState([]);
+  const [tagMatch,        setTagMatch]        = useState("all"); // "all" | "any"
   const [viewMode,     setViewMode]    = useState("cards"); // "cards" | "table"
   // null = default order: NIL valuation, high to low. It isn't a Sort by
   // option itself; picking "Default" in the dropdown returns to it.
@@ -487,8 +493,13 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
   }, [players, confFilter, teamFilter, conferenceOf]);
 
+  // Built from the players on the board, so each filter hides itself where
+  // there's no data (women's, older Time Machine seasons).
+  const archetypeOpts = useMemo(() => archetypeOptions(players), [players]);
+  const tagOpts       = useMemo(() => tagOptions(players), [players]);
+
   // Reset to page 0 whenever filters or sort change
-  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
+  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -514,6 +525,8 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         if (!confFilter.includes(pConf)) return false;
       }
       if (stateTerms && !matchesState(p.hometown || "", stateTerms)) return false;
+      if (!matchesArchetypes(p, archetypeFilter, eliteOnly)) return false;
+      if (!matchesTags(p, tagFilter, tagMatch)) return false;
       if (!includeUnevaluated && !(p.marketHigh > 0)) return false;
       if (portalOnly) {
         const portalSet = includeCommitted ? allPortalIds : availableIds;
@@ -527,7 +540,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds, conferenceOf]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds, conferenceOf]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
@@ -623,6 +636,9 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
     ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
     ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
+    ...archetypeFilter.map(a => ({ label: a, onClear: () => setArchetypeFilter(archetypeFilter.filter(x => x !== a)) })),
+    ...(eliteOnly ? [{ label: "Elite archetypes", onClear: () => setEliteOnly(false) }] : []),
+    ...tagFilter.map(t => ({ label: `Tag: ${t}`, onClear: () => setTagFilter(tagFilter.filter(x => x !== t)) })),
     ...ADVC_FIELDS.filter(f => rangeActive(f.key)).map(f => {
       const { min, max } = advcFilters[f.key];
       const range = min !== "" && max !== "" ? `${min}–${max}` : min !== "" ? `≥ ${min}` : `≤ ${max}`;
@@ -642,6 +658,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     setSearchInput("");
     setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
     setHeightMin(null); setHeightMax(null); setStateFilter("all");
+    setArchetypeFilter([]); setEliteOnly(false); setTagFilter([]); setTagMatch("all");
     setPortalOnly(false); setIncludeUnevaluated(false);
     setAdvcFilters(emptyAdvc());
   }
@@ -795,6 +812,27 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   {STATE_OPTIONS.map(o => <option key={o.label} value={o.label}>{o.label}</option>)}
                 </select>
               </FilterField>
+              {archetypeOpts.length > 0 && (
+                <FilterField label="Archetype">
+                  <MultiSelectFilter label="archetypes" options={archetypeOpts} value={archetypeFilter} onChange={setArchetypeFilter} width="100%" searchable />
+                </FilterField>
+              )}
+              {tagOpts.length > 0 && (
+                <FilterField label="Player tags">
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <MultiSelectFilter label="tags" options={tagOpts} value={tagFilter} onChange={setTagFilter} width="100%" searchable />
+                    </div>
+                    {tagFilter.length > 1 && (
+                      <button type="button" className="btn btn-ghost" style={{ padding: "6px 7px", flexShrink: 0, fontSize: 11, whiteSpace: "nowrap" }}
+                        title={tagMatch === "all" ? "Showing players with every selected tag (click for any)" : "Showing players with at least one selected tag (click for all)"}
+                        onClick={() => setTagMatch(m => (m === "all" ? "any" : "all"))}>
+                        {tagMatch === "all" ? "Has all" : "Has any"}
+                      </button>
+                    )}
+                  </div>
+                </FilterField>
+              )}
               <FilterField label="Sort by">
                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                   <select className="input" style={{ flex: 1, minWidth: 0 }}
@@ -839,6 +877,12 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 <input type="checkbox" checked={includeUnevaluated} onChange={e => setIncludeUnevaluated(e.target.checked)} />
                 Show unevaluated
               </label>
+              {archetypeOpts.length > 0 && (
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, opacity: .7, cursor: "pointer", userSelect: "none" }}>
+                  <input type="checkbox" checked={eliteOnly} onChange={e => setEliteOnly(e.target.checked)} />
+                  Elite archetypes only
+                </label>
+              )}
             </div>
 
             <FilterChips items={filterChips} onClearAll={clearAllFilters} />

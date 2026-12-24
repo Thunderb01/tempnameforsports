@@ -275,7 +275,7 @@ rather than guessing.
 
 31 tags from the owner's `btp_tags_breakdown.csv`, stored per season in
 `player_stats.tags` (`text[]`) and exposed on `vw_players` by
-`supabase/add_player_tags.sql`. Men's only. Not shown in any UI yet.
+`supabase/add_player_tags.sql`. Men's only. Filterable on the Full Board.
 - **Metric cutoffs use the sheet's index, not the site's 1-100 scores**: raw
   metric / position average (Guard/Wing/Forward/Big, `Min_per >= 20` pool)
   x 100. So 150 = 50% above average, and no conversion table is needed.
@@ -287,6 +287,13 @@ rather than guessing.
   `stl_per40`, `blk_per40`, `orb_per40`, `drb_per40`. **Never fill
   `stl_40`/`blk_40`/`orb_40`/`drb_40` for this**: `torvik_metrics.py` reads
   those for RIS/ATH, so it would change every rating.
+- **Full Board filters** live in `src/lib/traitFilters.js`, for tags and
+  archetypes. Options come from the players on the board, so a new archetype
+  label needs no frontend change. A new or renamed tag must also go in its
+  `TAG_CATEGORIES` (the build test compares it with `player_tags.py`).
+  Archetypes come from `vw_players.archetype_base/_elite/_group`
+  (`supabase/add_archetypes_to_view.sql`), never plain `archetype`, which
+  would turn on the old pill display.
 - Runs last in `run_season_pipeline.py`; `archive_season.py` archives the
   result. Known: Non-Passer lands on 52% of players (the average is pulled up
   by a few great passers); kept as on the sheet.
