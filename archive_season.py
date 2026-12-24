@@ -87,6 +87,12 @@ ARCHIVE_COLS = [
     "transfer_season_year", "positions",
 ]
 
+# Player tags and the stats behind them, exposed by supabase/add_player_tags.sql
+TAG_COLS = [
+    "tags", "three_pa_pg", "to_pg", "stl_per40", "blk_per40", "orb_per40", "drb_per40",
+    "torvik_3p_pct", "torvik_rim_pct", "assisted_pct_rim", "torvik_min_pct", "torvik_pfr",
+]
+
 
 def parse_args():
     p = argparse.ArgumentParser()
@@ -168,6 +174,9 @@ def build_archive_rows(season, view_rows, tags_by_id):
             row["nil_rating_value"] = r["nil_rating_value"]
         if "nil_ovr_value" in r:  # supabase/add_nil_ovr_value.sql
             row["nil_ovr_value"] = r["nil_ovr_value"]
+        if "tags" in r:  # supabase/add_player_tags.sql (men's only)
+            for col in TAG_COLS:
+                row[col] = r.get(col)
         out.append(row)
     return out
 

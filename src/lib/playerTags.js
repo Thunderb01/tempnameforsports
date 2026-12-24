@@ -1,6 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Player tags — rule-based tags ported from the original Excel tagging sheet.
 //
+// SUPERSEDED (2026-12-24): the live rules are in player_tags.py, which stores
+// all 31 tags in player_stats.tags. Read `tags` from vw_players; don't wire
+// this file into the UI. It is only kept for its tests.
+//
 // Pure, sport-agnostic, no I/O. A player can hold any number of tags; output
 // order follows TAG_RULES order (= the spec's order).
 //
