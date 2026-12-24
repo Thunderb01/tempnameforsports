@@ -1039,7 +1039,7 @@ without `--write` to see what it would assign.
   weights (`SHOT_CREATION_BUCKET_WEIGHT`), and so does
   `torvik_metrics_w.py`. About 40% of rotation players still hit the ±10%
   clamp; ±20% was tested and left out because it cuts assisted finishers
-  hard. Stored values change on the next pipeline run.
+  hard. Live since the 2026-12-23 run, along with the $15M cap and shooter bonus.
 - **Dunks are counted twice in the rim bucket on purpose — decided
   2026-12-22, do not "fix".** A check on 2026-12-02 against
   `data/trank_data_2026.csv` showed the CSV's `rimmade`/`rimmade+rimmiss`
