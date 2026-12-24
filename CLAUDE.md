@@ -271,21 +271,35 @@ PF-without-C falls back to Big, same as the old 3-bucket behavior — Stretch
 4 stays coarsely bucketed as Big on the board (a known, accepted imprecision)
 rather than guessing.
 
-### Player tags (`src/lib/playerTags.js`) — rule-based, ported from the Excel tag sheet
+### Player tags: `player_tags.py` (rules) + `assign_player_tags.py` (runner)
 
-`getPlayerTags(input)` is pure: zero-or-more `{ name, category }` tags in
-`TAG_RULES` order. `tagInputsFromRepo(player, statsRow)` builds its input
-from a players row + `player_stats` row. Not wired into any UI yet.
-- Metric thresholds are written as `idx(<Excel index>)` and converted in
-  `src/lib/playerTagsConfig.js` (`IDX_TABLE`) — the only place that
-  conversion lives. While any entry is `null`, `idx()` throws and every
-  metric-based tag is skipped; never fill entries by interpolation.
-- Missing input → that tag is skipped. Never coerce to 0 (the Excel did).
-- Position reuses the Full Board bucket (`legacyBucketFor()`). The Excel
-  only had Guard/Wing/Big, so Forward is an open question: Guard-only rules
-  treat it as non-Guard, and Slasher (Guard or Wing) is skipped for it.
-- Shotmaking tags are unimplemented: `player_stats.smi` is never populated.
-- Tests: `scripts/test-player-tags.mjs`, part of `npm run build`.
+31 tags from the owner's `btp_tags_breakdown.csv`, stored per season in
+`player_stats.tags` (`text[]`) and exposed on `vw_players` by
+`supabase/add_player_tags.sql`. Men's only. Filterable on the Full Board.
+- **Metric cutoffs use the sheet's index, not the site's 1-100 scores**: raw
+  metric / position average (Guard/Wing/Forward/Big, `Min_per >= 20` pool)
+  x 100. So 150 = 50% above average, and no conversion table is needed.
+- **SMI = raw Shot Creation on that index**, by the owner's decision. With no
+  play-by-play data it is unknown, not "fully unassisted".
+- `tags` NULL = under 20% of minutes or never computed; `{}` = none earned.
+  A missing input skips the tag, never counts as 0. Slasher excludes Forward.
+- The stats behind the tags are stored as `three_pa_pg`, `to_pg`,
+  `stl_per40`, `blk_per40`, `orb_per40`, `drb_per40`. **Never fill
+  `stl_40`/`blk_40`/`orb_40`/`drb_40` for this**: `torvik_metrics.py` reads
+  those for RIS/ATH, so it would change every rating.
+- **Full Board filters** live in `src/lib/traitFilters.js`, for tags and
+  archetypes. Options come from the players on the board, so a new archetype
+  label needs no frontend change. A new or renamed tag must also go in its
+  `TAG_CATEGORIES` (the build test compares it with `player_tags.py`).
+  Archetypes come from `vw_players.archetype_base/_elite/_group`
+  (`supabase/add_archetypes_to_view.sql`), never plain `archetype`, which
+  would turn on the old pill display.
+- Runs last in `run_season_pipeline.py`; `archive_season.py` archives the
+  result. Known: Non-Passer lands on 52% of players (the average is pulled up
+  by a few great passers); kept as on the sheet.
+- The old `players.playmaker_tags`/`shooting_tags` columns and
+  `src/lib/playerTags.js` are superseded. Don't build on either.
+- Tests: `python test_player_tags.py` (not part of `npm run build`).
 
 ### Metric peer groups: 4-bucket (Guard/Wing/Forward/Big), per the BTP Metrics Spec
 
@@ -993,7 +1007,7 @@ without `--write` to see what it would assign.
   Shot-Creating, which otherwise took most high-usage forwards. The cutoffs
   are first drafts. Missing input = unknown, never 0: a rule
   reading it is "not met" (the Excel prototype coerced blanks to 0 — same
-  convention as `playerTags.js`). Every cutoff is a param; keys are
+  convention as `player_tags.py`). Every cutoff is a param; keys are
   generated from the rule tables (`guard.lead_creator.usg_gt`, …) so
   `DEFAULT_PARAMS` is the single source of defaults and the
   `archetype_params`/`w_archetype_params` tables only hold *overrides*

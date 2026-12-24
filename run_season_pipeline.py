@@ -13,7 +13,9 @@ Sequence (men's):
   2. torvik_metrics.py --csv <csv> --year <year>
   3. torvik_metrics.py --repair-departed-on-board <csv>
   4. scraper_to_supabase.py --sync-team-players-from-db
-  5. bump sessionBoardVer in src/hooks/useRosterBoard.js
+  5. assign_player_tags.py --year <year> --csv <csv> --write (men's only; under
+     --dry-run it reports without --write)
+  6. bump sessionBoardVer in src/hooks/useRosterBoard.js
      (useWomensRosterBoard.js instead for --sport women)
 
 Women's has no team_players-equivalent sync script (w_team_players has no
@@ -241,18 +243,18 @@ def main():
         pbp_cmd += ["--json", args.pbp_json]
     if args.dry_run:
         pbp_cmd += ["--dry-run"]
-    run_step("1/4 Import PBP shot-assist data", pbp_cmd)
+    run_step("1/5 Import PBP shot-assist data", pbp_cmd)
 
     metrics_cmd = [sys.executable, metrics_script, "--csv", csv_path, "--year", str(args.year)]
     if args.dry_run:
         metrics_cmd += ["--dry-run"]
-    run_step("2/4 Refresh metrics + sync roster (torvik_metrics.py)", metrics_cmd)
+    run_step("2/5 Refresh metrics + sync roster (torvik_metrics.py)", metrics_cmd)
 
     if not args.skip_repair:
         repair_cmd = [sys.executable, metrics_script, "--repair-departed-on-board", csv_path]
         if args.dry_run:
             repair_cmd += ["--dry-run"]
-        run_step("3/4 Remove departed players from the board", repair_cmd)
+        run_step("3/5 Remove departed players from the board", repair_cmd)
     else:
         print("\n(skipped: --repair-departed-on-board)")
 
@@ -260,11 +262,18 @@ def main():
         sync_cmd = [sys.executable, "scraper_to_supabase.py", "--sync-team-players-from-db"]
         if args.dry_run:
             sync_cmd += ["--dry-run"]
-        run_step("4/4 Rebuild team_players from current_team", sync_cmd)
+        run_step("4/5 Rebuild team_players from current_team", sync_cmd)
     elif args.sport == "women":
         print("\n(skipped: no team_players sync script exists for women's -- w_team_players has no writer)")
     else:
         print("\n(skipped: --skip-team-players-sync)")
+
+    # After the repair step, so tags follow the final on-board list.
+    if args.sport == "men":
+        tags_cmd = [sys.executable, "assign_player_tags.py", "--year", str(args.year), "--csv", csv_path]
+        if not args.dry_run:
+            tags_cmd += ["--write"]
+        run_step("5/5 Assign player tags", tags_cmd)
 
     if args.dry_run:
         print("\n(dry-run complete -- nothing was written, sessionBoardVer was not bumped)")
