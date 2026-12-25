@@ -1105,6 +1105,23 @@ without `--write` to see what it would assign.
   read the view through `archetypeFromRow()`. Archetypes are not a pipeline
   step: after every pipeline run, re-run `assign_archetypes.py --write
   --sync-board` and bump `sessionBoardVer`.
+- **Past seasons (2010-2026): `archetype_past_seasons.py`** (2026-12-24, by
+  request; not `backfill_archetypes.py`, which is the old pre-v2 script). Same
+  rules, scoring and within-position ranking as the live board; `--check-live`
+  reproduces 99.8% of the saved 2027 labels, so run it after changing a formula.
+  Writes labels, assisted shares and Shot Difficulty to `historical_stats`
+  (needs `supabase/historical_archetypes.sql`) and labels to
+  `season_board_archive` for 2026. The Time Machine's own metrics and NIL aren't
+  touched: they're unshrunk and use older formulas, so a card's numbers can
+  disagree with the scores behind its label (those are in `archetype_inputs`).
+  Players whose pid differs between the CSV and the play-by-play file are linked
+  by team and shot totals, never by name. 2009 has no play-by-play, so no labels.
+  In 2026, 1,535 archive rows have no `torvik_pid` and stay unlabelled.
+  Saved 2026-12-25; the 2026 labels it replaced are in
+  `exports/archive_2026_labels_before.csv`. Save one season at a time: four
+  parallel writers made Supabase time out. Page `historical_stats` by
+  `.order("name").order("id")` within a year (indexed); `id` alone scans all
+  81,000 rows and can time out.
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is
