@@ -32,6 +32,7 @@ import csv
 import json
 import os
 import sys
+import time
 from collections import Counter
 
 try:
@@ -41,6 +42,7 @@ except ImportError:
     pass
 
 import pandas as pd
+from postgrest.exceptions import APIError
 
 import archetypes as A
 import torvik_metrics as T
@@ -49,7 +51,7 @@ from db_retry import run_query
 from import_pbp_shot_assists import IDX, build_rows
 
 FIRST_YEAR, LAST_YEAR = 2010, 2026
-BATCH = 500
+BATCH = 200
 ASSISTED = ["assisted_pct_rim", "assisted_pct_mid", "assisted_pct_three"]
 # sb_* totals the live formulas look for. All blank = every player uses the
 # Torvik fallback, which is what the 2027 run does.
@@ -161,6 +163,33 @@ def label_fields(p):
             "archetype_elite": res["elite"], "archetype_group": res["group"]}
 
 
+def save_batch(db, table, rows, conflict, attempts=5):
+    """Upsert one batch, waiting and retrying if the database is overloaded
+    (57014 = statement timeout; the batch was rolled back). Never run several
+    copies of this script with --write at once: that is what overloads it."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return run_query(db.table(table).upsert(rows, on_conflict=conflict))
+        except APIError as e:
+            if e.code != "57014" or attempt == attempts:
+                raise
+            print(f"    database busy, retrying in {5 * attempt}s")
+            time.sleep(5 * attempt)
+
+
+def fetch_season_rows(db, year):
+    """A season's historical_stats rows. Paged by (name, id), which the
+    (year, name) index serves; ordering by id alone scans every season and
+    timed out."""
+    rows = []
+    while True:
+        batch = run_query(db.table("historical_stats").select("id, torvik_pid, name").eq("year", year)
+                          .order("name").order("id").range(len(rows), len(rows) + 999)).data or []
+        rows += batch
+        if len(batch) < 1000:
+            return rows
+
+
 def write_season(db, year, players):
     """Update rows already on file. Upserts carry the row's own key and
     required columns, so re-sending one is harmless."""
@@ -168,7 +197,7 @@ def write_season(db, year, players):
     rows = []
     if year <= 2025:
         table, conflict = "historical_stats", "torvik_pid,year"
-        for r in fetch_all(db, table, "id, torvik_pid, name", eq={"year": year}):
+        for r in fetch_season_rows(db, year):
             p = by_pid.get(r["torvik_pid"])
             if p:
                 rows.append({"torvik_pid": p["pid"], "year": year, "name": r["name"], **label_fields(p),
@@ -184,7 +213,7 @@ def write_season(db, year, players):
                              **label_fields(p), "archetypes": [p["result"]["label"]],
                              "assisted_pct_rim": p["assisted"]["assisted_pct_rim"]})
     for i in range(0, len(rows), BATCH):
-        run_query(db.table(table).upsert(rows[i:i + BATCH], on_conflict=conflict))
+        save_batch(db, table, rows[i:i + BATCH], conflict)
     print(f"    wrote {len(rows)} rows to {table} ({len(players) - len(rows)} labelled players have no row there)")
 
 

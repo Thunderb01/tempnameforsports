@@ -203,7 +203,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
           .from("historical_stats")
           .select("*")
           .eq("year", year)
-          .order("id")
+          .order("name").order("id") // unique, and served by the (year, name) index
           .range(from, from + PAGE - 1);
         if (error) { console.error("historical fetch:", error); break; }
         all = all.concat(data || []);
