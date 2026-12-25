@@ -1105,6 +1105,18 @@ without `--write` to see what it would assign.
 - Tests: `python test_off_ball_shooting.py`, `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
+### Transfer study (2026-12-25): role and ceiling at each level. STUDY ONLY
+
+`transfer_study.py` (results in `exports/transfer_study/`) measures what role
+players held after changing levels, 2010-2026, as a possible replacement for
+`projected_tier`, which is mostly a player's own conference tier in dollars.
+Reads files only; nothing on the site uses it. Needs
+`archetype_past_seasons.py` and its play-by-play files.
+- Archetypes only help as 8 broad **families**, with their own effect when moving
+  up. The ~60 separate labels made predictions worse (few have 25+ moves up).
+- The Pac-10/Pac-12 through 2024 counts as HM here, not today's HMM.
+- Tune on 2018-2026 only and keep 2027 transfers as the untouched test.
+
 ### Eligibility (5-year rule) — written into `players.eligibility_years`
 
 Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the
