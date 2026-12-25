@@ -929,17 +929,17 @@ carries. Decisions, all by request:
 
 ---
 
-### 2027 season data: what's loaded, and where (last refresh 2026-12-22)
+### 2027 season data: what's loaded, and where (last refresh 2026-12-25)
 
 Start here before building archetypes or checking stats.
 - **Source files in the repo**, both pulled from Barttorvik on the same day
   and matched by `torvik_pid`:
-  - `data/torvik_2027.csv`: advanced stats, 5,190 players, with the header
+  - `data/torvik_2027.csv`: advanced stats, 5,213 players, with the header
     added by `parse_trank_response()`. This is the live CSV.
     `data/trank_data_2027.csv` is a stale Nov 8 precursor: never pass it to
     `run_season_pipeline.py`. Its board-cleanup step would take ~950
     current players off the board.
-  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,917
+  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,949
     players. The raw made/missed/assisted counts per zone (rim, mid, three,
     dunk) exist **only in this file**. The database stores just the derived
     percentages.
