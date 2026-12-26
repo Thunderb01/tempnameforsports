@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo } from "react";
 import { SiteHeader }  from "@/components/SiteHeader";
 import { PlayerModal } from "@/components/PlayerModal";
 import { BoardPage }   from "@/pages/BoardPage";
+import { ArchetypeLabel }    from "@/components/ArchetypeLabel";
+import { MultiSelectFilter } from "@/components/Filters";
+import { traitFieldsFromRow, archetypeOptions, matchesArchetypes } from "@/lib/traitFilters";
 import { supabase }    from "@/lib/supabase";
 import { letterGrade, gradeColor, money, overallRating, overallColor } from "@/lib/display";
 import { valueCeilingFor, ceilingForPlayer, ovrScaleFor } from "@/lib/nilBudget";
@@ -31,6 +34,7 @@ function toModalPlayer(r) {
     height:   r.height,
     hometown: r.hometown,
     espn_id:  null,
+    archetype: r.archetype ?? null,
     // "archive" + nilRatingValue: a row import_historical.py valued in
     // today's market is rated on today's scale (ceilingForPlayer), one it
     // hasn't yet stays on the legacy $3M scale.
@@ -69,10 +73,9 @@ function historicalOvr(r, year) {
 //     live board. These render through BoardPage itself in a read-only
 //     mode, reusing all of its filters/cards/table instead of hand-copying
 //     them here — see BoardPage's `season`/`headerExtra` props.
-//   - "Legacy" seasons (historical_stats, 2009–) — bare Torvik-derived
-//     metrics only, no portal/archetype data was ever collected for these,
-//     by design (see supabase/historical.sql). Kept as the simple read-only
-//     table this page has always used.
+//   - "Legacy" seasons (historical_stats, 2009–) — Torvik-derived metrics plus
+//     archetypes from 2010 (archetype_past_seasons.py), no portal data or tags.
+//     Kept as the simple read-only table this page has always used.
 //
 // Both year ranges are discovered from the DB rather than hardcoded, so a
 // newly archived season just shows up here — no file to edit at rollover.
@@ -174,12 +177,13 @@ export function HistoricalPage() {
 }
 
 // The original bare-stats Time Machine view, kept for pre-archive seasons
-// (historical_stats has no archetype/tag/transfer data to show as a real
+// (historical_stats has no tag/transfer data to show as a real
 // board — see the module comment above).
 function LegacyHistoricalBoard({ year, yearSelect }) {
   const [rows,    setRows]    = useState([]);
   const [loading, setLoading] = useState(true);
   const [search,  setSearch]  = useState("");
+  const [archetypeFilter, setArchetypeFilter] = useState([]);
   // OVR sorts by OVR, not the price: the premium ramp and the OVR level
   // factor move prices and OVR differently by tier.
   const [sortKey, setSortKey] = useState("_ovr");
@@ -190,6 +194,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setArchetypeFilter([]);
     (async () => {
       const PAGE = 1000;
       let from = 0, all = [];
@@ -198,13 +203,14 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
           .from("historical_stats")
           .select("*")
           .eq("year", year)
+          .order("name").order("id") // unique, and served by the (year, name) index
           .range(from, from + PAGE - 1);
         if (error) { console.error("historical fetch:", error); break; }
         all = all.concat(data || []);
         if (!data || data.length < PAGE) break;
         from += PAGE;
       }
-      if (alive) { setRows(all.map(r => ({ ...r, _ovr: historicalOvr(r, year) }))); setLoading(false); }
+      if (alive) { setRows(all.map(r => ({ ...r, ...traitFieldsFromRow(r), _ovr: historicalOvr(r, year) }))); setLoading(false); }
     })();
     return () => { alive = false; };
   }, [year]);
@@ -214,11 +220,14 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
     setSortKey(key);
   }
 
+  const archetypeOpts = useMemo(() => archetypeOptions(rows), [rows]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let out = rows;
     if (q) out = rows.filter(r =>
       (r.name || "").toLowerCase().includes(q) || (r.team || "").toLowerCase().includes(q));
+    out = out.filter(r => matchesArchetypes(r, archetypeFilter));
     const dir = sortDir === "asc" ? 1 : -1;
     return [...out].sort((a, b) => {
       const av = a[sortKey], bv = b[sortKey];
@@ -226,7 +235,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
         return dir * String(av ?? "").localeCompare(String(bv ?? ""));
       return dir * ((av ?? -Infinity) - (bv ?? -Infinity));
     });
-  }, [rows, search, sortKey, sortDir]);
+  }, [rows, search, archetypeFilter, sortKey, sortDir]);
 
   const shown = filtered.slice(0, 200);
 
@@ -253,13 +262,19 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
             Metrics are percentile ranks <strong>within each season</strong> — comparable within a
             year, not across eras (yet). NIL values and OVR are what each player would be worth in
             today's market — a production-based estimate, not verified market data.
-            Seasons before the full board archive only have stats on file, no archetypes, tags,
-            or transfer-portal history.
+            Seasons before the full board archive have no tags or transfer-portal history, and
+            2009 has no archetypes.
           </div>
 
-          <input className="input" type="search" placeholder="Search player or team…"
-            style={{ width: "100%", maxWidth: 360, marginTop: 14 }}
-            value={search} onChange={e => setSearch(e.target.value)} />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+            <input className="input" type="search" placeholder="Search player or team…"
+              style={{ width: "100%", maxWidth: 360 }}
+              value={search} onChange={e => setSearch(e.target.value)} />
+            {archetypeOpts.length > 0 && (
+              <MultiSelectFilter label="archetypes" options={archetypeOpts} value={archetypeFilter}
+                onChange={setArchetypeFilter} width={240} searchable />
+            )}
+          </div>
 
           <div style={{ fontSize: 12, opacity: .45, margin: "10px 0 4px" }}>
             {loading ? "Loading…" : `${filtered.length} players · ${year}${filtered.length > 200 ? " (showing top 200 — refine search)" : ""}`}
@@ -276,6 +291,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
                   <th style={thStyle}>Conf</th>
                   <th style={thStyle}>Cl</th>
                   <th style={thStyle}>Pos</th>
+                  {archetypeOpts.length > 0 && <Th k="archetype" label="Archetype" />}
                   <Th k="_ovr" label="OVR" w={110} />
                   {METRIC_COLS.map(m => <Th key={m.key} k={m.key} label={m.label} w={52} />)}
                 </tr>
@@ -290,6 +306,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
                     <td style={{ ...tdStyle, opacity: .5, fontSize: 12 }}>{r.conf}</td>
                     <td style={{ ...tdStyle, opacity: .5, fontSize: 12 }}>{r.class_yr}</td>
                     <td style={{ ...tdStyle, opacity: .6, fontSize: 12 }}>{r.pos}</td>
+                    {archetypeOpts.length > 0 && <td style={tdStyle}><ArchetypeLabel label={r.archetype} size={13} /></td>}
                     {(() => {
                       const ovr = r._ovr;
                       return (
@@ -309,7 +326,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
                   </tr>
                 ))}
                 {shown.length === 0 && (
-                  <tr><td colSpan={11} style={{ ...tdStyle, opacity: .4, textAlign: "center", padding: 24 }}>
+                  <tr><td colSpan={12} style={{ ...tdStyle, opacity: .4, textAlign: "center", padding: 24 }}>
                     No players match.
                   </td></tr>
                 )}

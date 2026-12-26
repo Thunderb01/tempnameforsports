@@ -929,17 +929,17 @@ carries. Decisions, all by request:
 
 ---
 
-### 2027 season data: what's loaded, and where (last refresh 2026-12-22)
+### 2027 season data: what's loaded, and where (last refresh 2026-12-25)
 
 Start here before building archetypes or checking stats.
 - **Source files in the repo**, both pulled from Barttorvik on the same day
   and matched by `torvik_pid`:
-  - `data/torvik_2027.csv`: advanced stats, 5,190 players, with the header
+  - `data/torvik_2027.csv`: advanced stats, 5,213 players, with the header
     added by `parse_trank_response()`. This is the live CSV.
     `data/trank_data_2027.csv` is a stale Nov 8 precursor: never pass it to
     `run_season_pipeline.py`. Its board-cleanup step would take ~950
     current players off the board.
-  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,917
+  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,949
     players. The raw made/missed/assisted counts per zone (rim, mid, three,
     dunk) exist **only in this file**. The database stores just the derived
     percentages.
@@ -954,7 +954,7 @@ Start here before building archetypes or checking stats.
     UNLV vs Washington St. The PBP file has both games, so 32 players are
     one game off between the two files. The export had no date filter, so
     this is Barttorvik-side.
-  - 10 CSV players can't be created and stay off the board. Each has an old
+  - 13 CSV players can't be created and stay off the board. Each has an old
     no-`torvik_pid` row from `scraper_to_supabase.py` (source `program`)
     that blocks the insert via `UNIQUE (name, current_team, source)`.
     Examples: Tommy Humphries (St. Thomas), CJ Parker (Old Dominion),
@@ -962,11 +962,11 @@ Start here before building archetypes or checking stats.
     top of this file would fix them. Not done.
   - 2 PBP players have no `players` row for the same reason and get no
     assisted shares.
-  - Final state after the Dec 22 run: 5,180 players on the board, each with
-    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,324 have
+  - Final state after the Dec 25 run: 5,200 players on the board, each with
+    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,366 have
     `assisted_pct_rim`; the rest made no rim shots, so it's null by design.
     No repeated `torvik_pid`, no repeated `(player_id, calendar_year)`, and
-    `team_players` has 5,180 rows.
+    `team_players` has 5,200 rows.
 - **Running the pipeline from a Claude Code cloud session** needs the
   `tempnameforsports` environment, which can reach Supabase and has its key.
   The `Default` environment can't. Long runs hit dropped connections
@@ -978,6 +978,13 @@ Start here before building archetypes or checking stats.
   any new `.update()` idempotent. (The Dec 22 run predates this and used a
   session-only `sitecustomize.py` patch instead.) If a run still dies
   midway, rerunning it is safe. Tests: `python test_db_retry.py`.
+- **`player_stats` reads can hit Supabase's statement timeout** (error 57014,
+  seen 2026-12-25), mostly the unfiltered season-history lookup at deep
+  `.range()` offsets, and more so under parallel load. `run_query` does not
+  retry it. In `torvik_metrics.py` a failed assisted-share read or
+  `vw_players` probe is caught and the run carries on without that data, so
+  search the log for `⚠` before trusting a run. Paging by `id > last id`
+  instead of an offset avoided it.
 - **`scraper_to_supabase.py --sync-team-players-from-db` paged `players`
   without `ORDER BY`** (fixed 2026-12-22), so Postgres returned a row twice
   and skipped others. The rebuild crashed on a duplicate `(team, player_id)`
@@ -1098,6 +1105,23 @@ without `--write` to see what it would assign.
   read the view through `archetypeFromRow()`. Archetypes are not a pipeline
   step: after every pipeline run, re-run `assign_archetypes.py --write
   --sync-board` and bump `sessionBoardVer`.
+- **Past seasons (2010-2026): `archetype_past_seasons.py`** (2026-12-24, by
+  request; not `backfill_archetypes.py`, which is the old pre-v2 script). Same
+  rules, scoring and within-position ranking as the live board; `--check-live`
+  reproduces 99.8% of the saved 2027 labels, so run it after changing a formula.
+  Writes labels, assisted shares and Shot Difficulty to `historical_stats`
+  (needs `supabase/historical_archetypes.sql`) and labels to
+  `season_board_archive` for 2026. The Time Machine's own metrics and NIL aren't
+  touched: they're unshrunk and use older formulas, so a card's numbers can
+  disagree with the scores behind its label (those are in `archetype_inputs`).
+  Players whose pid differs between the CSV and the play-by-play file are linked
+  by team and shot totals, never by name. 2009 has no play-by-play, so no labels.
+  In 2026, 1,535 archive rows have no `torvik_pid` and stay unlabelled.
+  Saved 2026-12-25; the 2026 labels it replaced are in
+  `exports/archive_2026_labels_before.csv`. Save one season at a time: four
+  parallel writers made Supabase time out. Page `historical_stats` by
+  `.order("name").order("id")` within a year (indexed); `id` alone scans all
+  81,000 rows and can time out.
 - **Off-Ball Shooter** (Guard/Wing) and **Off-Ball Shooting Forward**
   (2026-12-23, by request), checked right after the star labels and shared with
   the NIL bonus through `off_ball_shooting.py`. Input `off_ball_shooter` is
