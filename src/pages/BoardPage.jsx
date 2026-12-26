@@ -10,7 +10,7 @@ import { useWomensRosterBoard } from "@/hooks/useWomensRosterBoard";
 import { supabase }        from "@/lib/supabase";
 import { getTeamConference, getCanonicalTeamName, seasonTeamConferences } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
-import { money, nilValue, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
+import { money, nilValue, nilRange, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
 import { skillValue, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
@@ -20,6 +20,8 @@ import { NLSearch } from "@/components/NLSearch";
 // detail (PG/SG/SF/PF/C) shows in the player modal.
 import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
+import { levelFieldsFromRow, projectedLevelFor } from "@/lib/projectedLevel";
+import { ProjectedLevel } from "@/components/ProjectedLevel";
 import { traitFieldsFromRow, tagOptions, archetypeOptions, matchesTags, matchesArchetypes } from "@/lib/traitFilters";
 
 // Display-only: the team CSV mixes "Murray State" and "Jackson St.", so the
@@ -113,6 +115,7 @@ function mapArchiveRow(row) {
     hometown:           row.hometown ?? null,
     espn_id:            row.espn_id  ?? null,
     ...nilFieldsFromRow(row),
+    ...levelFieldsFromRow(row),
     archetype:          row.archetype  ?? null,
     archetypes:         row.archetypes ?? null,
     ...traitFieldsFromRow(row),
@@ -157,6 +160,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const isWomens = sport === "women";
   const archiveMode = season != null;
   const valueCeiling = valueCeilingFor({ sport, season });
+  const levelOf = p => projectedLevelFor(p, { sport, season });
   const useBoardHook = isWomens ? useWomensRosterBoard : useRosterBoard;
 
   const { profile, user } = useAuth();
@@ -986,16 +990,14 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                         {!isWomens && (archetypesById[p.id] || []).map(name => (
                           <ArchetypeLabel key={name} label={name} style={{ marginTop: 7 }} />
                         ))}
-                        {p.nilValuation > 0 && (() => {
-                          const label = projectedTierFor(p, valueCeiling);
-                          const color = tierColor(label);
-                          return (
-                            <div style={{ marginTop: 6, display: "inline-block", padding: "2px 8px", borderRadius: 20, fontSize: 11, fontWeight: 600, background: `${color}22`, color, border: `1px solid ${color}55` }}>
-                              {label}
-                            </div>
-                          );
-                        })()}
+                        {!levelOf(p) && <ProjectedLevel value={null} player={p} valueCeiling={valueCeiling} style={{ marginTop: 6 }} />}
                       </div>
+                      {levelOf(p)?.level && (
+                        <div className="row-level">
+                          <div className="row-sub" style={{ marginBottom: 4 }}>Projected level</div>
+                          <ProjectedLevel value={levelOf(p)} />
+                        </div>
+                      )}
                       {!archiveMode && (
                         <div className="row-actions">
                           <button className="btn btn-ghost"

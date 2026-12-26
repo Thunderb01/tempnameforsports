@@ -236,6 +236,8 @@ select.input { cursor: pointer; }
 .row-main    { flex: 1; min-width: 0; }
 .row-title   { font-size: 14px; font-weight: 500; margin-bottom: 2px; }
 .row-sub     { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.row-level   { width: 170px; flex-shrink: 0; }
+@media (max-width: 640px) { .row-level { width: 104px; } }
 .row-actions { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; padding-top: 2px; }
 
 /* Tags */
