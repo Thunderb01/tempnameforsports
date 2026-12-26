@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
-import { money, nilRange, letterGrade, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
+import { projectedLevelFor } from "@/lib/projectedLevel";
+import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { money, nilRange, letterGrade, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { skillValue, scoringKey, scoringLabelFor } from "@/lib/skillMetrics";
@@ -433,16 +435,13 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                   })}
                 </tr>
                 <tr>
-                  <td style={labelStyle}>Tier</td>
+                  <td style={labelStyle}>Projected level</td>
                   {players.map((p, i) => {
                     if (!p) return <td key={i} style={{ textAlign: "center", opacity: .2 }}>—</td>;
-                    const lbl = projectedTierFor(p, valueCeilingFor({ sport }));
-                    const clr = tierColor(lbl);
+                    const level = projectedLevelFor(p, { sport });
                     return (
                       <td key={i} style={{ padding: "6px 8px", textAlign: "center" }}>
-                        <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 20, fontSize: 11, fontWeight: 600, color: clr, background: `${clr}22`, border: `1px solid ${clr}55`, whiteSpace: "nowrap" }}>
-                          {lbl}
-                        </span>
+                        <ProjectedLevel value={level} player={p} valueCeiling={valueCeilingFor({ sport })} emptyText="Not enough minutes yet" />
                       </td>
                     );
                   })}

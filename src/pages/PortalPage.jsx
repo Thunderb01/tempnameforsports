@@ -8,6 +8,7 @@ import { supabase }    from "@/lib/supabase";
 import { getTeamConference } from "@/lib/teamLookup";
 import { money, nilRange, projectedTier, tierColor } from "@/lib/display";
 import { ratingDollars, nilFieldsFromRow } from "@/lib/nilBudget";
+import { levelFieldsFromRow } from "@/lib/projectedLevel";
 import { shotMetricsFromRow } from "@/lib/skillMetrics";
 
 const STATUS_CONFIG = {
@@ -101,6 +102,7 @@ export function PortalPage() {
               hometown:     row.hometown ?? null,
               espn_id:      row.espn_id  ?? null,
               ...nilFieldsFromRow(row),
+              ...levelFieldsFromRow(row),
               archetype: archetypeFromRow(row),
               stats: {
                 ppg: row.ppg, rpg: row.rpg, apg: row.apg, usg: row.usg,

@@ -1,7 +1,8 @@
 """
 transfer_study.py -- what happens to players when they change levels (men's).
 ============================================================================
-STUDY ONLY. Reads files, never Supabase; nothing here feeds the site.
+Reads files, never Supabase. main() is the study; assign_player_levels.py uses
+load() and project() to write the site's projected level and ceiling.
 
 Question: given what a player did this season, their archetype and their level,
 what role would they hold at LM / MM / HMM / HM, and what is their ceiling?
@@ -15,7 +16,9 @@ except the Pac-10/Pac-12 through 2024, which is HM (it played at HM strength).
 Role at a level, from the season actually played there:
     3 All-Conference  20+ mpg and top 10% of that level's rotation in value
                       (Torvik PRPG! + D-PRPG; about one player per team)
-    2 Starter         25+ mpg
+    2 Starter         22+ mpg (at 22 about two thirds of players, at every
+                      position, are top five in minutes on their team; 25 was
+                      too strict, above all for bigs)
     1 Rotation        12+ mpg
     0 Bench           under 12 mpg
 Players with 12+ mpg but under 10 games are left out as injured.
@@ -38,6 +41,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
 LV = ["LM", "MM", "HMM", "HM"]
+LIVE_YEAR = 2027      # move at rollover: the season being projected
+STARTER_MPG = 22
 ROLES = ["Bench", "Rotation", "Starter", "All-Conference"]
 CONF = json.load(open("data/nil_budget_tiers.json"))["conferences"]
 FAM = ["Star", "Playmaker", "Scorer", "Shooter", "Rim", "Defender", "Connector", "Role"]
@@ -84,7 +89,7 @@ def season_table(y):
 
 def load():
     with ProcessPoolExecutor(4) as ex:
-        P = pd.concat(ex.map(season_table, range(2010, 2028)), ignore_index=True)
+        P = pd.concat(ex.map(season_table, range(2010, LIVE_YEAR + 1)), ignore_index=True)
     P["lvl"] = [level(c, y) for c, y in zip(P.conf, P.season)]
     P["val"] = P.porpag.fillna(0) + P.dporpag.fillna(0)
     P["base"] = P.base.fillna("Role (none)")
@@ -94,9 +99,9 @@ def load():
     for _, i in P.groupby(["season", "lvl"]).groups.items():
         ref = np.sort(P.loc[i, "val"][rot.loc[i]].values)
         P.loc[i, "pct"] = np.searchsorted(ref, P.loc[i, "val"].values) / len(ref)
-    P["role"] = np.select([(P.mp >= 20) & (P.pct >= .9), P.mp >= 25, P.mp >= 12], [3, 2, 1], 0)
+    P["role"] = np.select([(P.mp >= 20) & (P.pct >= .9), P.mp >= STARTER_MPG, P.mp >= 12], [3, 2, 1], 0)
     # The live season is ~10 games old, so its injury cutoff is lower.
-    P["inj"] = (P.mp >= 12) & (P.GP < np.where(P.season == 2027, 4, 10))
+    P["inj"] = (P.mp >= 12) & (P.GP < np.where(P.season == LIVE_YEAR, 4, 10))
     k = [P.season, P.conf]
     P["cs"] = (P.bpm.fillna(0) * P.Min_per).groupby(k).transform("sum") / P.Min_per.groupby(k).transform("sum")
     P["yr_n"] = P.yr.map({"Fr": 0, "So": 1, "Jr": 2, "Sr": 3, "Gr": 3}).fillna(2)
@@ -168,6 +173,31 @@ def likely(p): return (p >= .5).sum(1)
 def ceiling(p): return (p >= .2).sum(1)
 
 
+def usable_pairs(P):
+    """Back-to-back seasons the model can learn from."""
+    ok = (P.mp >= 8) & (P.GP >= 8)
+    return add_dest(P[ok & P.n_season.notna() & (P.n_season - P.season <= 2) & (P.n_inj == False)])
+
+
+def backtest(X, last, ex, fam=True):
+    return pd.concat(ex.map(backtest_year, [(X, fam, y) for y in range(2016, last + 1)]))
+
+
+def project(P, X, Z):
+    """Role chances at every level for the live season's players with 8+ mpg and
+    5+ games: (rows, {level: array of P(rotation+), P(starter+), P(all-conf)}).
+    Z = backtest() output; only seasons before the live one are used."""
+    full = Model().fit(X[X.n_season < LIVE_YEAR], LIVE_YEAR)
+    past = X.loc[Z.index]
+    m = (past.n_season < LIVE_YEAR).values
+    c = fit_cal(Z.values[m], past.n_role.astype(int).values[m])
+    N = P[(P.season == LIVE_YEAR) & (P.mp >= 8) & (P.GP >= 5)].copy()
+    ps = {l: cal(c, full.raw(add_dest(N.assign(n_lvl=l)))) for l in LV}
+    for i in range(1, 4):  # a role can't be easier to hold at a higher level
+        ps[LV[i]] = np.minimum(ps[LV[i]], ps[LV[i - 1]])
+    return N, ps
+
+
 def old_label_role(X):
     """The role today's label promises at the destination. Labels have no
     separate high-mid role, so only HM, MM and LM moves can be compared."""
@@ -180,15 +210,13 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default="exports/transfer_study"); a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     P = load()
-    ok = (P.mp >= 8) & (P.GP >= 8)
-    X = add_dest(P[ok & P.n_season.notna() & (P.n_season - P.season <= 2) & (P.n_inj == False)])
+    X = usable_pairs(P)
     moved = X.n_team != X.team
     out = {"seasons": int(len(P)), "pairs": int(len(X)), "moves": int(moved.sum()), "ups": int((moved & (X.step > 0)).sum())}
 
     # ── Backtest: each year predicted only from earlier years ────────────────
-    years = range(2016, 2028)
     with ProcessPoolExecutor(4) as ex:
-        Z = {f: pd.concat(ex.map(backtest_year, [(X, f, y) for y in years])) for f in (True, False)}
+        Z = {f: backtest(X, LIVE_YEAR, ex, f) for f in (True, False)}
     T = X.loc[Z[True].index].copy(); T["n_role"] = T.n_role.astype(int)
     pr = {f: np.zeros((len(T), 3)) for f in Z}
     for f in Z:
@@ -240,13 +268,7 @@ def main():
     ar = vs(U.groupby("base"), "base"); ar.insert(0, "family", [family(b) for b in ar.index]); ar.to_csv(f"{a.out}/by_archetype.csv"); print(ar[ar.moves_up >= 25].to_string())
 
     # ── Preview: today's players at every level ───────────────────────────────
-    full = Model().fit(X[X.n_season <= 2026], 2027)
-    hist = (X.loc[Z[True].index].n_season <= 2026).values
-    c = fit_cal(Z[True].values[hist], X.loc[Z[True].index].n_role.astype(int).values[hist])
-    N = P[(P.season == 2027) & (P.mp >= 8) & (P.GP >= 5)].copy()
-    ps = {l: cal(c, full.raw(add_dest(N.assign(n_lvl=l)))) for l in LV}
-    for i in range(1, 4):  # a role can't be easier to hold at a higher level
-        ps[LV[i]] = np.minimum(ps[LV[i]], ps[LV[i - 1]])
+    N, ps = project(P, X, Z[True])
     V = N[["pid", "player_name", "team", "conf", "lvl", "base", "fam", "GP", "mp", "val"]].rename(columns={"lvl": "level_now", "base": "archetype", "fam": "family"})
     V["label_now"] = pd.cut(N.rating, [-1, 2e5, 4e5, 8e5, 2.4e6, 4e6, 1e9], right=False, labels=["LM Rotation", "MM Starter / LM All-Conference", "HM Rotation / MM Starter", "HM Starter / MM All-Conference", "HM All-Conference", "HM All-American / Pre-Draft"])
     for l in LV[::-1]:
