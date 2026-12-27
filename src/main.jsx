@@ -17,8 +17,7 @@ const BoardPage        = lazy(() => import("@/pages/BoardPage").then(m => ({ def
 const AdminPage        = lazy(() => import("@/pages/AdminPage").then(m => ({ default: m.AdminPage })));
 const InternationalAdminPage = lazy(() => import("@/pages/InternationalAdminPage").then(m => ({ default: m.InternationalAdminPage })));
 const ComparePage           = lazy(() => import("@/pages/ComparePage").then(m => ({ default: m.ComparePage })));
-const PortalRankingsPage    = lazy(() => import("@/pages/PortalRankingsPage").then(m => ({ default: m.PortalRankingsPage })));
-const PortalPage            = lazy(() => import("@/pages/PortalPage").then(m => ({ default: m.PortalPage })));
+const PlayerFinderPage      = lazy(() => import("@/pages/PlayerFinderPage").then(m => ({ default: m.PlayerFinderPage })));
 const InternationalPage     = lazy(() => import("@/pages/InternationalPage").then(m => ({ default: m.InternationalPage })));
 const NewsPage              = lazy(() => import("@/pages/NewsPage").then(m => ({ default: m.NewsPage })));
 const HistoricalPage        = lazy(() => import("@/pages/HistoricalPage").then(m => ({ default: m.HistoricalPage })));
@@ -30,7 +29,7 @@ const HistoricalPage        = lazy(() => import("@/pages/HistoricalPage").then(m
 const WomensAppPage              = lazy(() => import("@/pages/womens/AppPage").then(m => ({ default: m.WomensAppPage })));
 const WomensBoardPage            = lazy(() => import("@/pages/womens/BoardPage").then(m => ({ default: m.WomensBoardPage })));
 const WomensComparePage          = lazy(() => import("@/pages/womens/ComparePage").then(m => ({ default: m.WomensComparePage })));
-const WomensPortalRankingsPage   = lazy(() => import("@/pages/womens/PortalRankingsPage").then(m => ({ default: m.WomensPortalRankingsPage })));
+const WomensPlayerFinderPage     = lazy(() => import("@/pages/womens/PlayerFinderPage").then(m => ({ default: m.WomensPlayerFinderPage })));
 const WomensInternationalPage    = lazy(() => import("@/pages/womens/InternationalPage").then(m => ({ default: m.WomensInternationalPage })));
 
 createRoot(document.getElementById("root")).render(
@@ -50,8 +49,10 @@ createRoot(document.getElementById("root")).render(
             <Route path="/board"   element={<BoardPage />} />
             <Route path="/sandbox" element={<Navigate to="/app" replace />} />
             <Route path="/compare"  element={<ComparePage />} />
-            <Route path="/rankings" element={<PortalRankingsPage />} />
-            <Route path="/portal"        element={<PortalPage />} />
+            <Route path="/finder"   element={<PlayerFinderPage />} />
+            {/* The portal pages were removed; old links land on the tab that replaced them. */}
+            <Route path="/rankings" element={<Navigate to="/finder" replace />} />
+            <Route path="/portal"        element={<Navigate to="/finder" replace />} />
             <Route path="/international" element={<InternationalPage />} />
             <Route path="/news"          element={<NewsPage />} />
             <Route path="/historical"    element={<HistoricalPage />} />
@@ -62,7 +63,8 @@ createRoot(document.getElementById("root")).render(
             <Route path="/w/app"           element={<WomensAppPage />} />
             <Route path="/w/board"         element={<WomensBoardPage />} />
             <Route path="/w/compare"       element={<WomensComparePage />} />
-            <Route path="/w/rankings"      element={<WomensPortalRankingsPage />} />
+            <Route path="/w/finder"        element={<WomensPlayerFinderPage />} />
+            <Route path="/w/rankings"      element={<Navigate to="/w/finder" replace />} />
             <Route path="/w/international" element={<WomensInternationalPage />} />
           </Route>
 

@@ -50,6 +50,7 @@ export function createRosterBoardHook(cfg) {
     try { sessionStorage.setItem(cfg.sessionBoardKey, JSON.stringify({ players, ts: Date.now(), v: cfg.sessionBoardVer })); } catch {}
   }
 
+  let _boardLoading = null;   // the request in flight, if any
   let _boardCache = loadSessionCache(); // warm from sessionStorage on module load
   const _rosterCache   = {}; // keyed by teamName
   const _incomingCache = {}; // keyed by teamName
@@ -225,12 +226,18 @@ export function createRosterBoardHook(cfg) {
     // ── Portal board ────────────────────────────────────────────────────────────
 
     const loadPortalBoard = useCallback(async () => {
-      // Return cached data immediately if already fetched this session
-      if (_boardCache.length > 0) {
-        setState(s => ({ ...s, board: _boardCache }));
-        return;
+      // Pages call this again when the team or user resolves, often mid-load:
+      // share the request instead of downloading the board two or three times.
+      if (_boardCache.length === 0) {
+        _boardLoading ??= fetchBoard().finally(() => { _boardLoading = null; });
+        if (!await _boardLoading) return false;
       }
+      setState(s => ({ ...s, board: _boardCache }));
+      return true;
+    }, []);
 
+    // Fills _boardCache. true if it loaded.
+    async function fetchBoard() {
       const all = [];
       const PAGE = 1000;
       let page = 0;
@@ -240,7 +247,7 @@ export function createRosterBoardHook(cfg) {
           .select("*")
           .order("name")
           .range(page * PAGE, (page + 1) * PAGE - 1);
-        if (error) { console.error("players fetch:", error); return; }
+        if (error) { console.error("players fetch:", error); return false; }
         all.push(...(data || []));
         if ((data || []).length < PAGE) break;
         page++;
@@ -326,8 +333,8 @@ export function createRosterBoardHook(cfg) {
 
       _boardCache = players;
       saveSessionCache(players);
-      setState(s => ({ ...s, board: players }));
-    }, []);
+      return true;
+    }
 
     // ── Returning roster ────────────────────────────────────────────────────────
 

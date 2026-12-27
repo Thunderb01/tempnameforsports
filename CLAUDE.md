@@ -1191,6 +1191,30 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
   up. The Pac-10/Pac-12 through 2024 counts as HM here, not today's HMM.
 - Tests: `python test_player_levels.py`.
 
+### Player Finder (`/finder`, 2026-12-27)
+
+A tab that replaced Portal Rankings and the hidden Portal Tracker (pages deleted by
+request, portal tables kept; old links redirect). Mentions of PortalRankings above
+are history. Three searches: By need, Replace a current player, and Find the next...
+(match a past season, men's only).
+- **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
+  percentiles within position group and season, equal weight ("Balanced", the only
+  option, by request). Read `archetype_inputs`, never the stored metrics: those are
+  shrunk from 2027 on and unshrunk before. Skills alone matched badly (a player's own
+  next season ranked 96th of ~820, against ~20th with style stats).
+- **Past-player search uses static files** from `build_finder_data.py`, because a name
+  search on `historical_stats` took 1-9 s or timed out: `public/finder-names.json`
+  (names, teams and seasons only; `public/` needs no sign-in, so never put ratings
+  there) and `src/data/finderCutoffs.json`. Seasons then load by `torvik_pid`.
+  One season is matched at a time. Re-run the script at rollover.
+- **The live side loads one position group at a time** (`useFinderGroup`). Loading all
+  5,200 players' inputs at once hit the statement timeout.
+- 2026 can't be matched until `supabase/add_archive_archetype_inputs.sql` has run,
+  then `python archetype_past_seasons.py --year 2026 --write`.
+- Own-team players are left out. "+ Roster" asks before marking the replaced player as
+  leaving. "Can play next season" uses `players.eligibility_years`, else class.
+- Tests: `scripts/test-player-match.mjs` (in `npm run build`).
+
 ### Eligibility (5-year rule) — written into `players.eligibility_years`
 
 Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the
@@ -1223,7 +1247,11 @@ way). Only for players with no saved retention or admin `player_status`.
 
 **Don't re-run `backfill_eligibility.py`** after this: it rewrites every row
 from the class label and would put qualifying players back on the 4-year
-scale. Values go stale every season: re-run `python
+scale. Written live 2026-12-27 with `--only-blank` (4,500 rows; the 22 values
+already there, possibly hand-entered, were kept). It reads `data/torvik_<year>.csv`
+first, since 2027's `trank_data_` file is the stale precursor. `vw_players` doesn't
+expose the column, so the roster builder still goes by class; Player Finder reads
+it from `players`. Values go stale every season: re-run `python
 compute_eligibility_remaining.py --year <season> --write` once the new
 season's CSV is in (not yet a `run_season_pipeline.py` step). Men's only:
 there's one season of women's data. Tests: `python
@@ -1247,10 +1275,10 @@ treat it as a source of truth — it's a leftover.
 
 Several things once forked have since been merged and are now shared, driven by
 a `sport` prop or config rather than duplicated files: `useRosterBoard` /
-`useWomensRosterBoard` (one factory), `BoardPage`, and `PortalRankingsPage`.
+`useWomensRosterBoard` (one factory), `BoardPage`, and `PlayerFinder`.
 `AppPage` remains genuinely forked.
 
-Pages currently forked: `AppPage`, `BoardPage`, `ComparePage`, `PortalRankingsPage`, `InternationalPage`. Exports are prefixed `Womens*`. Add new forks to `M_TO_W` in `SiteHeader.jsx` and the routes in `main.jsx`.
+Pages currently forked: `AppPage`, `BoardPage`, `ComparePage`, `PlayerFinderPage`, `InternationalPage`. Exports are prefixed `Womens*`. Add new forks to `M_TO_W` in `SiteHeader.jsx` and the routes in `main.jsx`.
 
 Why forked and not toggle-driven:
 - Women's NIL valuations and stat weights diverge from men's by design; a

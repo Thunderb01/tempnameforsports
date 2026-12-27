@@ -6,7 +6,7 @@ import { getTeamConference } from "@/lib/teamLookup";
 import { renderArticleBody } from "@/lib/renderArticle";
 import { nilFieldsFromRow } from "@/lib/nilBudget";
 
-// vw_players row → the shape PlayerModal expects (mirrors PortalRankingsPage.toModalPlayer).
+// vw_players row → the shape PlayerModal expects.
 function toModalPlayer(p) {
   return {
     id:           p.id,

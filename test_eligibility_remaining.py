@@ -34,6 +34,10 @@ got = plan_updates(players, computed)
 ok = got == want
 fails += not ok
 print(f"{'PASS' if ok else 'FAIL'}  plan_updates: got {got}, want {want}")
+got = plan_updates(players, computed, only_blank=True)      # "a" already has a value
+ok = got == {}
+fails += not ok
+print(f"{'PASS' if ok else 'FAIL'}  plan_updates only_blank: got {got}, want {{}}")
 if fails:
     raise SystemExit(f"{fails} failure(s)")
 print("all eligibility tests passed")

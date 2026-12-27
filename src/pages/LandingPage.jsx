@@ -221,10 +221,11 @@ export function LandingPage() {
             Every tool your staff needs, in one place
           </h2>
 
-          {/* 2×2 grid — all equal size */}
+          {/* Full Board across the top, the other two below */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 16 }}>
-            <BrowserFrame src="/screenshots/board.png"        alt="Full Board table view"                            label="Full Board"        />
-            <BrowserFrame src="/screenshots/rankings.png"     alt="Portal Rankings – rank programs by transfer class" label="Portal Rankings"  />
+            <div style={{ gridColumn: "1 / -1" }}>
+              <BrowserFrame src="/screenshots/board.png"        alt="Full Board table view"                            label="Full Board"        />
+            </div>
             <BrowserFrame src="/screenshots/board-cards.png"  alt="Full Board card view"                             label="Player Cards"      />
             <BrowserFrame src="/screenshots/player-modal.png" alt="Player Card – NIL valuation and skill profile"    label="Player Card"       />
           </div>

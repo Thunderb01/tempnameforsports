@@ -29,8 +29,8 @@ Sources: the same Torvik CSVs the database was built from, read through
 read_trank_csv() (CLAUDE.md: never a bare pd.read_csv on a trank CSV):
   - 2009-2025: data/trank_adv_<year>.csv (what import_historical.py loads into
     historical_stats)
-  - 2026+:     data/trank_data_<year>.csv (2026 is what season_board_archive was
-    built from; the current season is the live board's CSV)
+  - 2026:      data/trank_data_2026.csv (what season_board_archive was built from)
+  - live:      data/torvik_<year>.csv, the live board's CSV, whenever it exists
 Players are matched to `players` rows by torvik_pid ONLY, never by name
 (CLAUDE.md pid-only policy). Rows without a torvik_pid are not touched.
 
@@ -41,6 +41,7 @@ on the class-based scale — don't.
     python compute_eligibility_remaining.py --year 2027                 # preview, writes nothing
     python compute_eligibility_remaining.py --year 2027 --report out.csv
     python compute_eligibility_remaining.py --year 2027 --write
+    python compute_eligibility_remaining.py --year 2027 --write --only-blank   # never replaces a value
 
 --write needs SUPABASE_URL and SUPABASE_SERVICE_KEY (env, or .env.local if
 python-dotenv is installed).
@@ -74,7 +75,9 @@ def csv_path_for(season):
     """The CSV each season's database rows were built from (falls back to the other name)."""
     primary = f"trank_data_{season}.csv" if season >= FIRST_TRANK_DATA_SEASON else f"trank_adv_{season}.csv"
     fallback = f"trank_adv_{season}.csv" if season >= FIRST_TRANK_DATA_SEASON else f"trank_data_{season}.csv"
-    for name in (primary, fallback):
+    # torvik_<season>.csv is the live season's file; 2027's trank_data_ file is a
+    # stale precursor that misses about 1,000 current players.
+    for name in (f"torvik_{season}.csv", primary, fallback):
         path = os.path.join(HERE, "data", name)
         if os.path.exists(path):
             return path
@@ -140,7 +143,7 @@ def fetch_players(db):
         start += 1000
 
 
-def plan_updates(players, computed):
+def plan_updates(players, computed, only_blank=False):
     """Pure: players rows + computed -> {new_value: [player ids]} for rows whose value changes.
 
     Only rows whose torvik_pid is in `computed` are touched. Everyone else keeps
@@ -150,7 +153,7 @@ def plan_updates(players, computed):
     changes = {}
     for p in players:
         pid = p.get("torvik_pid")
-        if pid is None:
+        if pid is None or (only_blank and p.get(COLUMN) is not None):
             continue
         info = computed.get(int(pid))
         if not info:
@@ -165,6 +168,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--year", type=int, required=True, help="Current season (e.g. 2027 for 2026-27).")
     ap.add_argument("--write", action="store_true", help="Write to players.eligibility_years.")
+    ap.add_argument("--only-blank", action="store_true", help="Leave players who already have a value alone (it may be hand-entered).")
     ap.add_argument("--report", help="Write a per-player CSV (pid, name, first season, seasons used, years left).")
     args = ap.parse_args()
 
@@ -218,7 +222,7 @@ def main():
     print(f"\nplayers rows: {len(players)} ({with_pid} with a torvik_pid). "
           f"On the board: {len(on_board)}, of which "
           f"{sum(1 for p in on_board if p.get('torvik_pid') is not None and int(p['torvik_pid']) in computed)} get a value.")
-    changes = plan_updates(players, computed)
+    changes = plan_updates(players, computed, args.only_blank)
     total = sum(len(v) for v in changes.values())
     print(f"Rows to update: {total} " + str({k: len(v) for k, v in changes.items()}))
     for value, ids in changes.items():

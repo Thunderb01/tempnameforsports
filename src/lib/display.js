@@ -117,7 +117,7 @@ export function tierColor(label) {
 //   • Domestic mixes player-level + program-level ("HM Starter / MM All-Conference")
 //   • International is program-level only ("High Major", "Mid Major", etc.)
 // projectedTier() below maps NIL valuations to the DOMESTIC labels and is only
-// called from domestic pages (PortalPage, BoardPage, PlayerModal,
+// called from domestic pages (BoardPage, PlayerModal,
 // PlayerComparison). International uses this options array directly.
 export const PROJECTED_TIER_OPTIONS = [
   "High Major + / Pre-Draft",

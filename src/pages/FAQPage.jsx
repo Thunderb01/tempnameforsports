@@ -5,7 +5,7 @@ import logo from "/logo.jpg";
 const FAQS = [
   {
     q: "What is Beyond the Portal?",
-    a: "Beyond the Portal is a data platform built for Division I basketball programs. It gives coaching staffs NIL valuations for transfer portal players, a full recruiting board, portal class rankings, and access to international prospect matching — all in one place.",
+    a: "Beyond the Portal is a data platform built for Division I basketball programs. It gives coaching staffs NIL valuations for transfer portal players, a full recruiting board, a player finder that matches replacements to current and past players, and access to international prospect matching — all in one place.",
   },
   {
     q: "How does the NIL valuation model work?",
