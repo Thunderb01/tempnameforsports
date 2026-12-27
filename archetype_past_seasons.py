@@ -190,6 +190,23 @@ def fetch_season_rows(db, year):
             return rows
 
 
+def saved_inputs(p):
+    return {**p["inputs"], **{f"{k}_score": p["scores"][k] for k in A.COMPOSITES}}
+
+
+def archive_has_inputs(db):
+    """Player Finder matches past players on archetype_inputs."""
+    try:
+        run_query(db.table("season_board_archive").select("archetype_inputs").limit(1))
+        return True
+    except APIError as e:
+        if e.code != "42703":  # undefined column
+            raise
+        print("    season_board_archive has no archetype_inputs column: run "
+              "supabase/add_archive_archetype_inputs.sql, then this again, or Player Finder can't match this season")
+        return False
+
+
 def write_season(db, year, players):
     """Update rows already on file. Upserts carry the row's own key and
     required columns, so re-sending one is harmless."""
@@ -202,16 +219,17 @@ def write_season(db, year, players):
             if p:
                 rows.append({"torvik_pid": p["pid"], "year": year, "name": r["name"], **label_fields(p),
                              **p["assisted"], "shot_difficulty": p["scores"]["shot_difficulty"],
-                             "archetype_inputs": {**p["inputs"],
-                                                  **{f"{k}_score": p["scores"][k] for k in A.COMPOSITES}}})
+                             "archetype_inputs": saved_inputs(p)})
     else:
         table, conflict = "season_board_archive", "season_year,player_id"
+        has_inputs = archive_has_inputs(db)
         for r in fetch_all(db, table, "id, torvik_pid, player_id, name", eq={"season_year": year}):
             p = by_pid.get(r["torvik_pid"])
             if p:
                 rows.append({"season_year": year, "player_id": r["player_id"], "name": r["name"],
                              **label_fields(p), "archetypes": [p["result"]["label"]],
-                             "assisted_pct_rim": p["assisted"]["assisted_pct_rim"]})
+                             "assisted_pct_rim": p["assisted"]["assisted_pct_rim"],
+                             **({"archetype_inputs": saved_inputs(p)} if has_inputs else {})})
     for i in range(0, len(rows), BATCH):
         save_batch(db, table, rows[i:i + BATCH], conflict)
     print(f"    wrote {len(rows)} rows to {table} ({len(players) - len(rows)} labelled players have no row there)")

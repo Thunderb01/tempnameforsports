@@ -14,7 +14,7 @@ const M_HOME = "/app";
 const M_TO_W = {
   "/app":           "/w/app",
   "/board":         "/w/board",
-  "/rankings":      "/w/rankings",
+  "/finder":        "/w/finder",
   "/compare":       "/w/compare",
   "/international": "/w/international",
 };
@@ -102,8 +102,8 @@ export function SiteHeader({ stickyExtra = null }) {
           <NavLink to={pathForSport("/board", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
             Full Board
           </NavLink>
-          <NavLink to={pathForSport("/rankings", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-            Portal Rankings (beta)
+          <NavLink to={pathForSport("/finder", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
+            Player Finder
           </NavLink>
           <NavLink to={pathForSport("/compare", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
             Compare Players
@@ -117,9 +117,6 @@ export function SiteHeader({ stickyExtra = null }) {
           <NavLink to="/historical" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
             Time Machine
           </NavLink>
-          {/* <NavLink to="/portal" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
-            Portal Tracker
-          </NavLink> */}
           {isSuperAdmin && (
             <NavLink to="/admin" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}
               style={{ color: "#f5a623" }}>

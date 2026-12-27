@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, useRef, memo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { SiteHeader }       from "@/components/SiteHeader";
 import { PlayerCard }       from "@/components/PlayerCard";
 import { PlayerModal }      from "@/components/PlayerModal";
 import { SkillProfile }     from "@/components/SkillProfile";
 import { IntlPlayerModal }  from "@/components/IntlPlayerModal";
-import { PlayerFinder }     from "@/components/PlayerFinder";
 import { useAuth }          from "@/hooks/useAuth";
 import { useRosterBoard }   from "@/hooks/useRosterBoard";
 import { useAdminTeam }     from "@/hooks/useAdminTeam";
@@ -1158,6 +1158,7 @@ function TeamSkillProfileModal({ team, userTeam, scoringPool, allPlayers, active
 // ── Main component ────────────────────────────────────────────────────────────
 export function AppPage() {
   const { profile, user } = useAuth();
+  const navigate = useNavigate();
   const userId = user?.id || "";
   const { isAdmin, isNonAffiliate, activeTeam, selectedTeam, setSelectedTeam, allTeams } = useAdminTeam(profile);
   const board = useRosterBoard(activeTeam, userId);
@@ -1182,8 +1183,6 @@ export function AppPage() {
   const [intlBoard,     setIntlBoard]     = useState(null);       // null until loaded
   const [modal,           setModal]           = useState(null);
   const [settings,        setSettings]        = useState(null);
-  const [finderOpen,      setFinderOpen]      = useState(false);
-  const [replacingPlayer, setReplacingPlayer] = useState(null);
   const [drawerOpen,    setDrawerOpen]    = useState(false);
   const [myRosters,     setMyRosters]     = useState([]);
   const [teamRosters,   setTeamRosters]   = useState([]);
@@ -1520,7 +1519,7 @@ export function AppPage() {
                 const transfers = board.state.roster.map(r => { const p = board.byId(r.id); return p ? { ...p, _type: "Transfer In", nilOffer: r.nilOffer } : null; }).filter(Boolean);
                 exportRosterPDF({ team: activeTeam, settings: board.state.settings, players: [...returning, ...transfers], projectedLow: calc.projectedLow, projectedHigh: calc.projectedHigh });
               }}>Export as PDF</button>
-              <button className="btn btn-ghost" onClick={() => { setFinderOpen(true); track("finder_opened", {}); }}>Find Players</button>
+              <button className="btn btn-ghost" onClick={() => { track("finder_opened", {}); navigate("/finder"); }}>Find Players</button>
               <button className="btn btn-ghost" onClick={() => setDrawerOpen(true)}>Saved Rosters</button>
               <button className="btn btn-ghost" style={{ color: "#f77", borderColor: "rgba(220,70,70,.3)" }}
                 onClick={() => { if (confirm("Reset all roster data?")) board.reset(activeTeam); }}>Reset</button>
@@ -2062,35 +2061,12 @@ export function AppPage() {
             player={modal}
             onClose={() => setModal(null)}
             onReplace={["returning", "undecided", "transfer"].includes(modal._typeKey)
-              ? () => {
-                  setReplacingPlayer(modal);
-                  setModal(null);
-                  setFinderOpen(true);
-                }
+              ? () => navigate(`/finder?mode=current&replace=${modal.id}`)
               : undefined}
           />
         )
       )}
 
-      {finderOpen && (
-        <PlayerFinder
-          board={board}
-          returningPlayers={board.returningPlayers}
-          retentionById={board.state.retentionById}
-          onClose={() => { setFinderOpen(false); setReplacingPlayer(null); }}
-          initialMode={replacingPlayer ? "replace" : "need"}
-          initialReplaceId={replacingPlayer?.id ?? ""}
-          onRosterAdd={replacingPlayer ? () => {
-            if (replacingPlayer._typeKey === "transfer") {
-              board.removeFromRoster(replacingPlayer.id);
-            } else {
-              board.setRetention(replacingPlayer.id, "entering_portal");
-            }
-            setReplacingPlayer(null);
-            setFinderOpen(false);
-          } : undefined}
-        />
-      )}
     </>
   );
 }

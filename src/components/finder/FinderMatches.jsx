@@ -1,0 +1,163 @@
+import { useEffect, useMemo, useState } from "react";
+import { money, overallFor } from "@/lib/display";
+import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { FinderActions } from "@/components/finder/FinderActions";
+import { projectedLevelFor } from "@/lib/projectedLevel";
+import { valueCeilingFor } from "@/lib/nilBudget";
+import { useNilVisible } from "@/hooks/useNilVisible";
+import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, seasonsLeft } from "@/lib/playerMatch";
+
+const SHOWN = 8;
+const fitColor = f => (f >= 80 ? "#4ade80" : f >= 75 ? "#8fbcfa" : "#f5a623");
+const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
+const score = v => (v == null ? "—" : Math.round(v));
+
+/** The player being matched. target = { name, meta, archetype, box, profile, note } */
+export function TargetCard({ target }) {
+  return (
+    <div className="finder-target">
+      <div className="finder-target-name">{target.name}</div>
+      <div className="finder-muted">{target.meta}</div>
+      <ArchetypeLabel label={target.archetype} style={{ marginTop: 10 }} />
+      <div className="finder-muted">{target.box}</div>
+      {target.profile && (
+        <div className="finder-bars">
+          {SKILL_TRAITS.map(t => (
+            <div key={t.key} className="finder-bar">
+              <span>{t.label}</span>
+              <span className="track"><i style={{ width: `${target.profile.pct[t.key] ?? 0}%` }} /></span>
+              <b>{score(target.profile.pct[t.key])}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="finder-muted small">{target.note}</div>
+    </div>
+  );
+}
+
+function Comparison({ target, player, profile }) {
+  const rows = [...STYLE_TRAITS].reverse().filter(t => target.profile.raw[t.key] != null && profile.raw[t.key] != null);
+  return (
+    <div className="finder-compare">
+      <div>
+        <div className="finder-legend">
+          <span><i style={{ background: "#f2f4f8" }} />{target.name}{target.season ? ` ${target.season}` : ""}</span>
+          <span><i style={{ background: "#5b9cf6" }} />{player.name}</span>
+        </div>
+        {SKILL_TRAITS.map(t => (
+          <div key={t.key} className="finder-bar double">
+            <span>{t.label}</span>
+            <span>
+              <i style={{ width: `${target.profile.pct[t.key] ?? 0}%`, background: "#f2f4f8" }} />
+              <i style={{ width: `${profile.pct[t.key] ?? 0}%`, background: "#5b9cf6" }} />
+            </span>
+            <span>{score(target.profile.pct[t.key])}<br /><b>{score(profile.pct[t.key])}</b></span>
+          </div>
+        ))}
+      </div>
+      <table>
+        <thead><tr><th scope="col">Style</th><th scope="col">{lastName(target.name)}</th><th scope="col" style={{ color: "#8fbcfa" }}>{lastName(player.name)}</th></tr></thead>
+        <tbody>
+          {rows.map(t => (
+            <tr key={t.key}><th scope="row">{t.label}</th><td>{t.format(target.profile.raw[t.key])}</td><td><b>{t.format(profile.raw[t.key])}</b></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function useWide() {
+  const query = "(min-width: 1180px)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query), sync = () => setWide(m.matches);
+    m.addEventListener("change", sync);
+    return () => m.removeEventListener("change", sync);
+  }, []);
+  return wide;
+}
+
+/** The closest players to `target`, with filters and a side-by-side comparison. */
+export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, sport, onOpenPlayer }) {
+  const [nilVisible] = useNilVisible();
+  const wide = useWide();
+  const valueCeiling = valueCeilingFor({ sport });
+  const hasLevels = sport !== "womens";
+  const [level, setLevel] = useState("");
+  const [maxPrice, setMaxPrice] = useState(0);
+  const [canReturn, setCanReturn] = useState(true);
+  const [openId, setOpenId] = useState(null);
+  useEffect(() => { setOpenId(null); }, [target.key]);
+
+  const ranked = useMemo(() => closestPlayers(target.profile, pool, profiles), [target.profile, pool, profiles]);
+  const rows = ranked.filter(({ player: p }) =>
+    (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
+    && (!hasLevels || levelAtLeast(p.projectedLevel, level))
+    && (!nilVisible || !maxPrice || (p.nilValuation ?? 0) <= maxPrice)).slice(0, SHOWN);
+  // The side panel always shows someone; inline comparisons only open when asked.
+  const shown = rows.find(r => r.player.id === openId) ?? (wide ? rows[0] : null);
+
+  return (
+    <>
+      <section className="finder-main">
+        <div className="finder-filters">
+          {hasLevels && (
+            <label><span className="finder-label">Projected level</span>
+              <select className="input" value={level} onChange={e => setLevel(e.target.value)}>
+                <option value="">Any level</option><option value="MM">MM or higher</option><option value="MM+">MM+ or higher</option><option value="HM">HM only</option>
+              </select>
+            </label>
+          )}
+          {nilVisible && (
+            <label><span className="finder-label">Max price</span>
+              <select className="input" value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))}>
+                <option value={0}>No limit</option>
+                {[250_000, 500_000, 1_000_000, 2_000_000].map(v => <option key={v} value={v}>{money(v)}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="finder-check"><input type="checkbox" checked={canReturn} onChange={e => setCanReturn(e.target.checked)} />Can play next season</label>
+        </div>
+        <h2 className="finder-h2">Closest to {target.name}{target.season ? `, ${target.season}` : ""}</h2>
+        {rows.length === 0 && <p className="finder-muted">No one fits these filters. Try {nilVisible ? "a higher price or " : ""}any level.</p>}
+        <div className="finder-list">
+          {rows.map(({ player: p, fit }) => {
+            const open = shown?.player.id === p.id, profile = profiles.get(p.id), overall = overallFor(p, valueCeiling);
+            return (
+              <article key={p.id} className={"finder-card" + (open ? " open" : "")}>
+                <div className="finder-row">
+                  <div className="finder-fit" style={{ color: fitColor(Math.round(fit)) }}><b>{Math.round(fit)}</b><span>fit</span></div>
+                  <div className="finder-who">
+                    <button type="button" className="finder-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
+                    <div className="finder-muted">{[p.team, p.year, p.height].filter(Boolean).join(", ")}</div>
+                    <ArchetypeLabel label={p.archetype} style={{ marginTop: 4 }} />
+                  </div>
+                  <div className="finder-value">
+                    <ProjectedLevel value={projectedLevelFor(p, { sport })} player={p} valueCeiling={valueCeiling} emptyText="No projection yet" />
+                    <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
+                  </div>
+                </div>
+                <div className="finder-why">{fitReason(target.profile, profile)}</div>
+                <FinderActions board={board} player={p} replacing={replacing}>
+                  <button type="button" className="btn btn-ghost finder-btn" aria-pressed={wide ? open : undefined} aria-expanded={wide ? undefined : open}
+                    onClick={() => setOpenId(!wide && open ? null : p.id)}>{open ? (wide ? "Comparing" : "Hide comparison") : "Compare"}</button>
+                </FinderActions>
+                {open && !wide && <Comparison target={target} player={p} profile={profile} />}
+              </article>
+            );
+          })}
+        </div>
+        <p className="finder-muted small">Fit: 100 is identical, 50 is an average pair at the same position. Everyone not on your team is included, in the portal or not.</p>
+      </section>
+      {wide && shown && (
+        <aside className="finder-panel" aria-label="Comparison">
+          <h2 className="finder-h2">Side by side</h2>
+          <Comparison target={target} player={shown.player} profile={profiles.get(shown.player.id)} />
+        </aside>
+      )}
+    </>
+  );
+}
