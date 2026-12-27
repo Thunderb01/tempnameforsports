@@ -510,15 +510,25 @@ fixed on the display side instead:
 ### Adjusted Scoring Efficiency on the site (2026-12-23)
 
 `src/lib/skillMetrics.js` decides which scoring number is shown. Men's rows
-with `adjusted_sei` (2027 on) show it as "Adj. Scoring Efficiency" on the player
-card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
-women's and the career blend keep the original. On the card that row opens a
+with `adjusted_sei` (2025 on) show it as "Adj. Scoring Efficiency" on the player
+card, Full Board, Player Finder and Compare; the Time Machine, women's and the
+career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
 board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
 Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns
 and Player Finder priorities (default Off), hidden where a board has no data
 (`hasShotProfile()`: women's, Time Machine). **Display only**: NIL, OVR and roster/team
 scores still use `sei`, by decision.
+
+**2025 and 2026 (2026-12-27, by request): `archive_adjusted_sei.py`.** Fills the
+card's past-season buttons in `player_stats`. Those seasons' stored `sei` is
+from older formulas: Guard/Wing/Big groups, a 10% minutes pool, no shrinkage
+(2025 also without the Big TS% change). The adjusted score uses the same recipe,
+so it differs from `sei` only by shot difficulty; the script recomputes `sei`
+first and stops if it doesn't match. Not comparable with 2027's shrunk scores.
+Rows with no pid match in that season's CSV (52 in 2025, 26 in 2026) keep plain SEI. The Time
+Machine tables have no such column; `historical_stats.sei` was ranked against
+all players, so it needs its own recipe.
 
 ### Overall (multi-season) rating — a proven track record carries weight
 

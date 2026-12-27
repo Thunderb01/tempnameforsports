@@ -23,7 +23,8 @@ import { letterGrade } from "./display.js";
 import { metricBucketFor } from "./positions.js";
 
 export const GRADED_METRICS = ["sei", "ath", "ris", "dds", "cdi"];
-// Men's-only shot metrics (player_stats from 2027 on), graded the same way.
+// Men's-only shot metrics, graded the same way (2027 on; 2025 and 2026 hold
+// unshrunk values, graded raw like the rest of those seasons).
 export const SHOT_METRICS = ["adjusted_sei", "shot_creation", "shot_difficulty"];
 
 // A peer group smaller than this is too thin to rank against: fall back to

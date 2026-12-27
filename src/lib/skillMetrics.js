@@ -4,8 +4,9 @@
 //
 // Adjusted Scoring Efficiency (player_stats.adjusted_sei: Scoring Efficiency
 // moved by shot difficulty) replaces Scoring Efficiency wherever a row has it:
-// men's, 2026-27 (calendar_year 2027) on. Everything else keeps the original:
-// past seasons, the Time Machine, women's, the career ("Overall") blend.
+// men's, 2024-25 (calendar_year 2025) on. 2025 and 2026 were filled in by
+// archive_adjusted_sei.py. Everything else keeps the original: the Time
+// Machine, women's, the career ("Overall") blend.
 //
 // Display only. NIL, OVR and roster/team scores are computed from the original
 // `sei`, by decision (2026-12-23): don't swap this into btpPlayerScore.
