@@ -10,10 +10,12 @@ torvik_metrics.py (run_season_pipeline.py does, as its last data step).
   projected_level_ceiling  same, for what's realistic: a 1 in 3 chance to
                            start, 1 in 5 to be All-Conference (rarer, so a
                            lower line; at 1 in 5 for both, 57% of players had
-                           an HM ceiling)
+                           an HM ceiling). For a player who isn't a likely
+                           starter: anything with a 1 in 5 chance, at the level
+                           in their label or higher
 
 A player who isn't a starter anywhere gets the highest level where they'd be in
-the rotation, at the same chances; failing that, LM Bench. NULL = under 8 minutes a game or 5 games. A saved label only changes once the chance
+the rotation (50%+); failing that, LM Bench. NULL = under 8 minutes a game or 5 games. A saved label only changes once the chance
 is BUFFER past the line, so a 49%/51% player doesn't flip every week.
 
 Reads the season's CSV and play-by-play file from data/ (see
@@ -44,19 +46,29 @@ ROLES = ["Bench", "Rotation", "Starter", "All-Conference"]
 ROTATION, STARTER = 1, 2
 # Chance needed for Rotation, Starter, All-Conference.
 LIKELY, CEILING, BUFFER = (.50, .50, .50), (1 / 3, 1 / 3, .20), .03
+CEILING_NON_STARTER = (.20, .20, .20)
 COLUMNS = ("projected_level", "projected_level_ceiling")
 WRITE_BATCH = 100
 
 
-def headline(chances, cuts, shift=0.0):
-    """(level index, role index). chances: {level: (rotation+, starter+, all-conf)}."""
+def headline(chances, cuts, shift=0.0, floor=0):
+    """(level index, role index), looking only at levels from `floor` up.
+    chances: {level: (rotation+, starter+, all-conf)}."""
     def role(lvl):
         return max([i + 1 for i, p in enumerate(chances[lvl]) if p >= cuts[i] + shift], default=0)
     for wanted in (STARTER, ROTATION):
-        for i in reversed(range(len(LEVELS))):
+        for i in reversed(range(floor, len(LEVELS))):
             if role(LEVELS[i]) >= wanted:
                 return i, role(LEVELS[i])
-    return 0, 0
+    return floor, 0
+
+
+def ceiling(chances, likely, shift=0.0):
+    """Ceiling for a player whose projected level is `likely` (a rank)."""
+    if likely[1] >= STARTER:
+        return headline(chances, CEILING, shift)
+    # Never below the level in their label, so it always reads as a step up.
+    return max(likely, headline(chances, CEILING_NON_STARTER, shift, floor=likely[0]), key=order)
 
 
 def order(rank):
@@ -71,17 +83,21 @@ def text(rank):
 RANK = {text((i, r)): (i, r) for i in range(len(LEVELS)) for r in range(len(ROLES))}
 
 
-def label(chances, cuts, saved=None):
-    """The label at `cuts`, keeping `saved` while it's within BUFFER of the line."""
+def keep_or_move(rank_at, saved):
+    """rank_at(shift) -> rank. Keeps `saved` while it's within BUFFER of the line."""
     old = RANK.get(saved)
-    if old and order(headline(chances, cuts, BUFFER)) <= order(old) <= order(headline(chances, cuts, -BUFFER)):
-        return saved
-    return text(headline(chances, cuts))
+    if old and order(rank_at(BUFFER)) <= order(old) <= order(rank_at(-BUFFER)):
+        return old
+    return rank_at(0.0)
 
 
 def labels(chances, saved=None):
     saved = saved or {}
-    return {c: label(chances, cuts, saved.get(c)) for c, cuts in zip(COLUMNS, (LIKELY, CEILING))}
+    likely = keep_or_move(lambda s: headline(chances, LIKELY, s), saved.get(COLUMNS[0]))
+    top = keep_or_move(lambda s: ceiling(chances, likely, s), saved.get(COLUMNS[1]))
+    if likely[1] < STARTER and top[0] < likely[0]:  # saved for a lower label
+        top = ceiling(chances, likely)
+    return dict(zip(COLUMNS, (text(likely), text(top))))
 
 
 def main():

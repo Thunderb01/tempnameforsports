@@ -1142,7 +1142,9 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
   level where they're likely in the rotation (2026-12-27, by request: it used to
   fall back to the LM role, so a 19-mpg Clemson player showed "LM Rotation").
   After changing a rule, save with `--ignore-saved`. **Ceiling** =
-  same at 1 in 3 for Starter, 1 in 5 for All-Conference. At 1 in 5 for both, 57%
+  same at 1 in 3 for Starter, 1 in 5 for All-Conference. Non-starters
+  (2026-12-27, by request): anything at 1 in 5, at their label's level or higher,
+  so it always reads as a step up. At 1 in 5 for both, 57%
   of players had an HM ceiling. Saved labels move only once 3 points past a line.
 - The HMM tier (A-10, MWC, WCC, Amer, new P12) is shown as **"MM+"**, by the owner's
   choice; `SHOWN` in `assign_player_levels.py`. Saved labels hold the shown text,
