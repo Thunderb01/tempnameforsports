@@ -137,7 +137,7 @@ by hand. New rows need `source = "program"`; a check constraint rejects
 `"torvik"`.
 
 **Headshots and mislabeled seasons, same day (Supabase only).** New rows from
-the pipeline get no `espn_id`, so 2,269 on-board players had their ESPN ID
+the pipeline get no `espn_id`, so 2,296 on-board players had their ESPN ID
 filled from ESPN's team rosters: same team and name, plus height within an
 inch or the same hometown. Re-do this after a run that adds players. Also, 93
 players who sat out 2025-26 had their 2024-25 stats stored as
