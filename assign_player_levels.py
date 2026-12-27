@@ -12,8 +12,8 @@ torvik_metrics.py (run_season_pipeline.py does, as its last data step).
                            lower line; at 1 in 5 for both, 57% of players had
                            an HM ceiling)
 
-A player who isn't a starter anywhere gets their role at Low Major. NULL =
-under 8 minutes a game or 5 games. A saved label only changes once the chance
+A player who isn't a starter anywhere gets the highest level where they'd be in
+the rotation, at the same chances; failing that, LM Bench. NULL = under 8 minutes a game or 5 games. A saved label only changes once the chance
 is BUFFER past the line, so a 49%/51% player doesn't flip every week.
 
 Reads the season's CSV and play-by-play file from data/ (see
@@ -23,14 +23,14 @@ Needs: pip install scikit-learn, and supabase/add_projected_level.sql
     python assign_player_levels.py --year 2027                  # report only
     python assign_player_levels.py --year 2027 --preview-csv out.csv
     python assign_player_levels.py --year 2027 --write
+    python assign_player_levels.py --year 2027 --write --ignore-saved   # after a rule change
 """
 
 import argparse
 import os
 import sys
-import threading
-from collections import Counter
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 
 try:
     from dotenv import load_dotenv
@@ -41,21 +41,27 @@ except ImportError:
 LEVELS = ["LM", "MM", "HMM", "HM"]  # low to high, same order as transfer_study.LV
 SHOWN = {"LM": "LM", "MM": "MM", "HMM": "MM+", "HM": "HM"}
 ROLES = ["Bench", "Rotation", "Starter", "All-Conference"]
-STARTER = 2
+ROTATION, STARTER = 1, 2
 # Chance needed for Rotation, Starter, All-Conference.
 LIKELY, CEILING, BUFFER = (.50, .50, .50), (1 / 3, 1 / 3, .20), .03
 COLUMNS = ("projected_level", "projected_level_ceiling")
-WRITERS = 4
+WRITE_BATCH = 100
 
 
 def headline(chances, cuts, shift=0.0):
     """(level index, role index). chances: {level: (rotation+, starter+, all-conf)}."""
     def role(lvl):
         return max([i + 1 for i, p in enumerate(chances[lvl]) if p >= cuts[i] + shift], default=0)
-    for i in reversed(range(len(LEVELS))):
-        if role(LEVELS[i]) >= STARTER:
-            return i, role(LEVELS[i])
-    return 0, role(LEVELS[0])
+    for wanted in (STARTER, ROTATION):
+        for i in reversed(range(len(LEVELS))):
+            if role(LEVELS[i]) >= wanted:
+                return i, role(LEVELS[i])
+    return 0, 0
+
+
+def order(rank):
+    """Sort key: any starter label beats any rotation label, then level, then role."""
+    return min(rank[1], STARTER), rank
 
 
 def text(rank):
@@ -68,7 +74,7 @@ RANK = {text((i, r)): (i, r) for i in range(len(LEVELS)) for r in range(len(ROLE
 def label(chances, cuts, saved=None):
     """The label at `cuts`, keeping `saved` while it's within BUFFER of the line."""
     old = RANK.get(saved)
-    if old and headline(chances, cuts, BUFFER) <= old <= headline(chances, cuts, -BUFFER):
+    if old and order(headline(chances, cuts, BUFFER)) <= order(old) <= order(headline(chances, cuts, -BUFFER)):
         return saved
     return text(headline(chances, cuts))
 
@@ -84,6 +90,7 @@ def main():
     p.add_argument("--csv", help="Only checked: must be the season file the model reads")
     p.add_argument("--preview-csv")
     p.add_argument("--write", action="store_true")
+    p.add_argument("--ignore-saved", action="store_true", help="Skip the buffer (use after changing a rule)")
     args = p.parse_args()
 
     # Before numpy loads: one thread per process, the work is split by process.
@@ -136,7 +143,7 @@ def main():
         row = stats.get(player["id"])
         if not row or player.get("on_board") is False:
             continue
-        new = labels(chances[pid], row) if pid in chances else dict.fromkeys(COLUMNS)
+        new = labels(chances[pid], None if args.ignore_saved else row) if pid in chances else dict.fromkeys(COLUMNS)
         rows.append((player, row, new, chances.get(pid)))
     rated = [r for r in rows if r[3]]
     print(f"{len(rated)} players labelled, {len(rows) - len(rated)} without enough minutes")
@@ -144,7 +151,7 @@ def main():
         sys.exit("Fewer than half of the projected players matched the board. Nothing written.")
     counts = [Counter(r[2][c] for r in rated) for c in COLUMNS]
     print(f"\n  {'':<24}{'likely':>7}{'ceiling':>9}")
-    for name in sorted(RANK, key=RANK.get, reverse=True):
+    for name in sorted(RANK, key=lambda t: order(RANK[t]), reverse=True):
         if counts[0][name] or counts[1][name]:
             print(f"  {name:<24}{counts[0][name]:>7}{counts[1][name]:>9}")
 
@@ -159,15 +166,14 @@ def main():
     if not args.write:
         print(f"\nReport only: {len(todo)} rows would change. Re-run with --write to store them.")
         return
-    local = threading.local()
-
-    def write(item):
-        if not hasattr(local, "db"):
-            local.db = create_client(url, key)
-        run_query(local.db.table("player_stats").update(item[1]).eq("id", item[0]))
-    with ThreadPoolExecutor(WRITERS) as pool:
-        for _ in pool.map(write, todo):
-            pass
+    # Many players share a label pair, so update them by group.
+    groups = defaultdict(list)
+    for row_id, new in todo:
+        groups[tuple(new[c] for c in COLUMNS)].append(row_id)
+    for pair, ids in groups.items():
+        for i in range(0, len(ids), WRITE_BATCH):
+            run_query(db.table("player_stats").update(dict(zip(COLUMNS, pair)))
+                      .in_("id", ids[i:i + WRITE_BATCH]))
     print(f"\nWrote {len(todo)} changed rows to player_stats.")
 
 

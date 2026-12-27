@@ -1,5 +1,5 @@
 """python test_player_levels.py: label rules in assign_player_levels.py."""
-from assign_player_levels import CEILING, LIKELY, RANK, headline, label, labels
+from assign_player_levels import CEILING, LIKELY, RANK, headline, label, labels, order
 
 n = 0
 
@@ -21,7 +21,13 @@ eq(labels(mid), {"projected_level": "MM+ Starter", "projected_level_ceiling": "H
 sub = ch((.1, .02, 0), (.2, .05, 0), (.4, .1, 0), (.6, .15, 0))
 rare = ch((.95, .7, .25), (.95, .8, .4), (1, .9, .6), (1, .9, .8))
 eq(labels(rare), {"projected_level": "HM Starter", "projected_level_ceiling": "HM All-Conference"})
-eq(labels(sub), {"projected_level": "LM Rotation", "projected_level_ceiling": "LM Rotation"})
+eq(labels(sub), {"projected_level": "LM Rotation", "projected_level_ceiling": "MM Rotation"})
+# Not a starter anywhere (Dallas Thomas, Clemson): highest rotation level.
+bench = ch((.728, .293, .005), (.844, .429, .018), (.876, .484, .046), (.919, .497, .065))
+eq(labels(bench), {"projected_level": "HM Rotation", "projected_level_ceiling": "MM+ Starter"})
+eq(label(ch((.52, .1, 0), (.7, .2, 0), (.8, .2, 0), (.9, .3, 0)), LIKELY, "MM+ Rotation"), "MM+ Rotation")
+eq(label(bench, LIKELY, "LM Starter"), "LM Starter")
+eq(label(bench, LIKELY, "LM Rotation"), "HM Rotation")
 eq(labels(ch(*[(.1, 0, 0)] * 4))["projected_level"], "LM Bench")
 
 # Buffer: a saved label survives a wobble around the line, not a real move.
@@ -43,7 +49,7 @@ for a in range(0, 101, 7):
         c = ch((a / 100, b / 100, b / 200), *[(max(a, 60) / 100, max(b, 40) / 100, b / 150)] * 3)
         for s in RANK:
             got = labels(c, {"projected_level": s, "projected_level_ceiling": s})
-            assert RANK[got["projected_level"]] <= RANK[got["projected_level_ceiling"]]
-            assert headline(c, LIKELY) <= headline(c, CEILING)
+            assert order(RANK[got["projected_level"]]) <= order(RANK[got["projected_level_ceiling"]])
+            assert order(headline(c, LIKELY)) <= order(headline(c, CEILING))
 n += 1
 print(f"test_player_levels.py: {n} checks passed")
