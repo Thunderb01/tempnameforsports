@@ -1129,6 +1129,42 @@ without `--write` to see what it would assign.
 - Tests: `python test_off_ball_shooting.py`, `python test_archetypes.py` (includes the spec's Shot Difficulty
   worked example). Python-only, so it is not part of `npm run build`.
 
+### Projected level and ceiling (2026-12-26)
+
+"HM Starter / Ceiling: HM All-Conference" replaces the NIL-based
+`projected_tier` pill on live men's players (card, Full Board, Compare). The
+model is `transfer_study.py` (what players with this production, level and
+archetype did next, 2010 on; results in `exports/transfer_study/`).
+`assign_player_levels.py` writes `player_stats.projected_level` and
+`projected_level_ceiling` (`supabase/add_projected_level.sql`); it's the last
+pipeline step and needs scikit-learn. A failure there doesn't stop the run.
+- **Label** = highest level where the player likely (50%) starts; if none, highest
+  level where they're likely in the rotation (2026-12-27, by request: it used to
+  fall back to the LM role, so a 19-mpg Clemson player showed "LM Rotation").
+  After changing a rule, save with `--ignore-saved`. **Ceiling** =
+  same at 1 in 3 for Starter, 1 in 5 for All-Conference. Non-starters
+  (2026-12-27, by request): anything at 1 in 5, at their label's level or higher,
+  so it always reads as a step up. At 1 in 5 for both, 57%
+  of players had an HM ceiling. Saved labels move only once 3 points past a line.
+- The HMM tier (A-10, MWC, WCC, Amer, new P12) is shown as **"MM+"**, by the owner's
+  choice; `SHOWN` in `assign_player_levels.py`. Saved labels hold the shown text,
+  so a rename also has to update the saved rows.
+- **Starter = 22+ mpg**: about two thirds of players there are top five in
+  minutes on their team, at every position. 25 was too strict.
+- Site code goes through `projectedLevelFor()` (`src/lib/projectedLevel.js`),
+  drawn by `ProjectedLevel.jsx`. Women's, past seasons and rows without the
+  column keep the old pill. NULL = under 8 mpg or 5 games.
+- Label only: NIL, OVR and team scores don't read it. International players and
+  the Transfer Portal page's NIL color still use the old tier.
+- Known bias: it learns from players who actually moved, and high majors only
+  recruit the better ones, so low-major players' HM chances read high.
+- At rollover move `LIVE_YEAR` in `transfer_study.py` and add the season to
+  `paths()` in `archetype_past_seasons.py`. It reads the CSV and play-by-play
+  file saved in `data/`; `--fetch` doesn't refresh the play-by-play one.
+- Archetypes only help as 8 broad **families**, with their own effect when moving
+  up. The Pac-10/Pac-12 through 2024 counts as HM here, not today's HMM.
+- Tests: `python test_player_levels.py`.
+
 ### Eligibility (5-year rule) — written into `players.eligibility_years`
 
 Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the

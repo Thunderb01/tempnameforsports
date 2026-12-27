@@ -13,7 +13,8 @@
     "test:traits": "node scripts/test-trait-filters.mjs",
     "test:grades": "node scripts/test-metric-grades.mjs",
     "test:nil-budget": "node scripts/test-nil-budget.mjs",
-    "postbuild": "npm run test:archetypes",
+    "postbuild": "npm run test:archetypes && npm run test:levels",
+    "test:levels": "node scripts/test-projected-level.mjs",
     "test:archetypes": "node scripts/test-archetype-display.mjs"
   },
   "dependencies": {

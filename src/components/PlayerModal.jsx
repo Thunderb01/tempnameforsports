@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
-import { money, nilRange, tierColor, projectedTierFor, overallFor, overallColor } from "@/lib/display";
+import { projectedLevelFor } from "@/lib/projectedLevel";
+import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { money, nilRange, overallFor, overallColor } from "@/lib/display";
 import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
@@ -67,6 +69,8 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   const [nilVisible] = useNilVisible();
   const valueCeiling = valueCeilingFor({ sport, season });
   const overall = overallFor(player, valueCeiling);
+  // Pages that don't load the level fields fall back to the stats rows.
+  const level = projectedLevelFor(player, { sport, season, statsRow: stats?.[0] });
   // Multi-season blend (CLAUDE.md "Overall (multi-season) rating") -- a
   // different number from the market-value `overall` above. null on any
   // player the pipeline hasn't recomputed since the *_overall columns were
@@ -185,7 +189,8 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
 
           <>
 
-          <div className="modal-section">
+          <div className="modal-section" style={{ display: "flex", flexWrap: "wrap", gap: "14px 24px" }}>
+            <div style={{ flex: "1 1 220px" }}>
             <h4>Overall</h4>
             {overall != null ? (
               <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
@@ -198,15 +203,14 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 NIL value: {nilRange(player.marketLow, player.marketHigh)}
               </div>
             )}
-            {player.nilValuation > 0 && (() => {
-              const label = projectedTierFor(player, valueCeiling);
-              const color = tierColor(label);
-              return (
-                <div style={{ marginTop: 6, display: "inline-block", padding: "3px 10px", borderRadius: 20, fontSize: 12, fontWeight: 600, background: `${color}22`, color, border: `1px solid ${color}55` }}>
-                  {label}
-                </div>
-              );
-            })()}
+            {!level && (!loadingStats || season != null || sport === "womens") && <ProjectedLevel value={null} player={player} valueCeiling={valueCeiling} style={{ marginTop: 6 }} />}
+            </div>
+            {level && (
+              <div style={{ flex: "1 1 220px" }}>
+                <h4>Projected level</h4>
+                <ProjectedLevel value={level} size={19} emptyText="Not enough minutes yet" />
+              </div>
+            )}
           </div>
 
           <div className="modal-section">

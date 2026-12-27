@@ -15,7 +15,9 @@ Sequence (men's):
   4. scraper_to_supabase.py --sync-team-players-from-db
   5. assign_player_tags.py --year <year> --csv <csv> --write (men's only; under
      --dry-run it reports without --write)
-  6. bump sessionBoardVer in src/hooks/useRosterBoard.js
+  6. assign_player_levels.py --year <year> --csv <csv> --write (men's only; a
+     failure here is reported but doesn't stop the run)
+  7. bump sessionBoardVer in src/hooks/useRosterBoard.js
      (useWomensRosterBoard.js instead for --sport women)
 
 Women's has no team_players-equivalent sync script (w_team_players has no
@@ -180,10 +182,12 @@ def git_commit_and_push(csv_path, sport):
     print("\n✓ Committed and pushed.")
 
 
-def run_step(label, cmd):
+def run_step(label, cmd, required=True):
     print(f"\n{'═' * 70}\n▶ {label}\n  {' '.join(cmd)}\n{'═' * 70}")
     result = subprocess.run(cmd, cwd=HERE)
-    if result.returncode != 0:
+    if result.returncode != 0 and not required:
+        print(f"\n⚠ {label} failed; the saved values were left as they were. Continuing.")
+    elif result.returncode != 0:
         sys.exit(f"\n✗ Step failed ({label}), exit code {result.returncode}. Stopping -- no later step will run.")
 
 
@@ -243,18 +247,18 @@ def main():
         pbp_cmd += ["--json", args.pbp_json]
     if args.dry_run:
         pbp_cmd += ["--dry-run"]
-    run_step("1/5 Import PBP shot-assist data", pbp_cmd)
+    run_step("1/6 Import PBP shot-assist data", pbp_cmd)
 
     metrics_cmd = [sys.executable, metrics_script, "--csv", csv_path, "--year", str(args.year)]
     if args.dry_run:
         metrics_cmd += ["--dry-run"]
-    run_step("2/5 Refresh metrics + sync roster (torvik_metrics.py)", metrics_cmd)
+    run_step("2/6 Refresh metrics + sync roster (torvik_metrics.py)", metrics_cmd)
 
     if not args.skip_repair:
         repair_cmd = [sys.executable, metrics_script, "--repair-departed-on-board", csv_path]
         if args.dry_run:
             repair_cmd += ["--dry-run"]
-        run_step("3/5 Remove departed players from the board", repair_cmd)
+        run_step("3/6 Remove departed players from the board", repair_cmd)
     else:
         print("\n(skipped: --repair-departed-on-board)")
 
@@ -262,7 +266,7 @@ def main():
         sync_cmd = [sys.executable, "scraper_to_supabase.py", "--sync-team-players-from-db"]
         if args.dry_run:
             sync_cmd += ["--dry-run"]
-        run_step("4/5 Rebuild team_players from current_team", sync_cmd)
+        run_step("4/6 Rebuild team_players from current_team", sync_cmd)
     elif args.sport == "women":
         print("\n(skipped: no team_players sync script exists for women's -- w_team_players has no writer)")
     else:
@@ -273,7 +277,14 @@ def main():
         tags_cmd = [sys.executable, "assign_player_tags.py", "--year", str(args.year), "--csv", csv_path]
         if not args.dry_run:
             tags_cmd += ["--write"]
-        run_step("5/5 Assign player tags", tags_cmd)
+        run_step("5/6 Assign player tags", tags_cmd)
+
+        # Labels only, so a problem here (scikit-learn missing, migration not
+        # run) must not block the rest of the refresh.
+        level_cmd = [sys.executable, "assign_player_levels.py", "--year", str(args.year), "--csv", csv_path]
+        if not args.dry_run:
+            level_cmd += ["--write"]
+        run_step("6/6 Assign projected levels", level_cmd, required=False)
 
     if args.dry_run:
         print("\n(dry-run complete -- nothing was written, sessionBoardVer was not bumped)")

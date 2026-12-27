@@ -1,0 +1,193 @@
+{
+ "seasons": 86776,
+ "pairs": 37441,
+ "moves": 8109,
+ "ups": 2833,
+ "all 2020-26": {
+  "n": 5064.0,
+  "likely_exact": 0.505,
+  "likely_within1": 0.943,
+  "always_rotation": 0.303,
+  "same_role_as_before": 0.402,
+  "over_ceiling": 0.059,
+  "reach_ceiling": 0.526,
+  "old_n": 4217.0,
+  "old_exact": 0.376,
+  "new_exact_same": 0.503,
+  "old_miss": 0.799,
+  "new_miss": 0.553,
+  "old_bias": -0.106,
+  "new_bias": 0.122
+ },
+ "up 2020-26": {
+  "n": 1800.0,
+  "likely_exact": 0.504,
+  "likely_within1": 0.943,
+  "always_rotation": 0.292,
+  "same_role_as_before": 0.388,
+  "over_ceiling": 0.056,
+  "reach_ceiling": 0.509,
+  "old_n": 1351.0,
+  "old_exact": 0.411,
+  "new_exact_same": 0.503,
+  "old_miss": 0.759,
+  "new_miss": 0.557,
+  "old_bias": -0.284,
+  "new_bias": 0.153
+ },
+ "up to HM 2020-26": {
+  "n": 894.0,
+  "likely_exact": 0.502,
+  "likely_within1": 0.947,
+  "always_rotation": 0.29,
+  "same_role_as_before": 0.328,
+  "over_ceiling": 0.045,
+  "reach_ceiling": 0.488,
+  "old_n": 894.0,
+  "old_exact": 0.403,
+  "new_exact_same": 0.502,
+  "old_miss": 0.714,
+  "new_miss": 0.55,
+  "old_bias": -0.174,
+  "new_bias": 0.186
+ },
+ "same or down 2020-26": {
+  "n": 3264.0,
+  "likely_exact": 0.505,
+  "likely_within1": 0.943,
+  "always_rotation": 0.309,
+  "same_role_as_before": 0.41,
+  "over_ceiling": 0.062,
+  "reach_ceiling": 0.536,
+  "old_n": 2866.0,
+  "old_exact": 0.359,
+  "new_exact_same": 0.503,
+  "old_miss": 0.818,
+  "new_miss": 0.551,
+  "old_bias": -0.022,
+  "new_bias": 0.108
+ },
+ "THIS SEASON (2027)": {
+  "n": 1322.0,
+  "likely_exact": 0.494,
+  "likely_within1": 0.955,
+  "always_rotation": 0.352,
+  "same_role_as_before": 0.399,
+  "over_ceiling": 0.062,
+  "reach_ceiling": 0.453,
+  "old_n": 1059.0,
+  "old_exact": 0.383,
+  "new_exact_same": 0.491,
+  "old_miss": 0.771,
+  "new_miss": 0.553,
+  "old_bias": -0.08,
+  "new_bias": 0.106
+ },
+ "this season, up": {
+  "n": 488.0,
+  "likely_exact": 0.506,
+  "likely_within1": 0.957,
+  "always_rotation": 0.35,
+  "same_role_as_before": 0.357,
+  "over_ceiling": 0.053,
+  "reach_ceiling": 0.42,
+  "old_n": 346.0,
+  "old_exact": 0.405,
+  "new_exact_same": 0.509,
+  "old_miss": 0.743,
+  "new_miss": 0.54,
+  "old_bias": -0.095,
+  "new_bias": 0.136
+ },
+ "cal1": [
+  [
+   0.16,
+   0.0,
+   3.0
+  ],
+  [
+   0.36,
+   0.21,
+   19.0
+  ],
+  [
+   0.53,
+   0.51,
+   180.0
+  ],
+  [
+   0.73,
+   0.69,
+   1019.0
+  ],
+  [
+   0.91,
+   0.91,
+   3843.0
+  ]
+ ],
+ "cal2": [
+  [
+   0.08,
+   0.06,
+   16.0
+  ],
+  [
+   0.16,
+   0.14,
+   154.0
+  ],
+  [
+   0.32,
+   0.29,
+   1038.0
+  ],
+  [
+   0.5,
+   0.52,
+   1715.0
+  ],
+  [
+   0.69,
+   0.69,
+   1560.0
+  ],
+  [
+   0.86,
+   0.83,
+   581.0
+  ]
+ ],
+ "cal3": [
+  [
+   0.04,
+   0.04,
+   3990.0
+  ],
+  [
+   0.14,
+   0.15,
+   779.0
+  ],
+  [
+   0.27,
+   0.3,
+   244.0
+  ],
+  [
+   0.48,
+   0.42,
+   45.0
+  ],
+  [
+   0.66,
+   1.0,
+   5.0
+  ],
+  [
+   0.8,
+   1.0,
+   1.0
+  ]
+ ]
+}

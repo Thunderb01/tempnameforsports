@@ -177,6 +177,9 @@ def build_archive_rows(season, view_rows, tags_by_id):
         if "tags" in r:  # supabase/add_player_tags.sql (men's only)
             for col in TAG_COLS:
                 row[col] = r.get(col)
+        if "projected_level" in r:  # supabase/add_projected_level.sql
+            for col in ("projected_level", "projected_level_ceiling"):
+                row[col] = r.get(col)
         if "archetype_base" in r:  # supabase/add_archetypes_to_view.sql
             for col in ("archetype_base", "archetype_elite", "archetype_group"):
                 row[col] = r.get(col)
