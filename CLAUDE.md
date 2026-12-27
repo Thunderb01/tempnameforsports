@@ -1141,6 +1141,9 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
 - **Label** = highest level where the player likely (50%) starts. **Ceiling** =
   same at 1 in 3 for Starter, 1 in 5 for All-Conference. At 1 in 5 for both, 57%
   of players had an HM ceiling. Saved labels move only once 3 points past a line.
+- The HMM tier (A-10, MWC, WCC, Amer, new P12) is shown as **"MM+"**, by the owner's
+  choice; `SHOWN` in `assign_player_levels.py`. Saved labels hold the shown text,
+  so a rename also has to update the saved rows.
 - **Starter = 22+ mpg**: about two thirds of players there are top five in
   minutes on their team, at every position. 25 was too strict.
 - Site code goes through `projectedLevelFor()` (`src/lib/projectedLevel.js`),

@@ -39,7 +39,7 @@ except ImportError:
     pass
 
 LEVELS = ["LM", "MM", "HMM", "HM"]  # low to high, same order as transfer_study.LV
-SHOWN = {"LM": "LM", "MM": "MM", "HMM": "High-mid", "HM": "HM"}
+SHOWN = {"LM": "LM", "MM": "MM", "HMM": "MM+", "HM": "HM"}
 ROLES = ["Bench", "Rotation", "Starter", "All-Conference"]
 STARTER = 2
 # Chance needed for Rotation, Starter, All-Conference.
