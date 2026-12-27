@@ -120,6 +120,19 @@ of this specific merge that could exist, since neither a portal row
 given a `torvik_pid` in the first place, so "match these two by pid" isn't
 an option for that particular pairing.
 
+**Leftover same-name merges on 2027 freshmen were repaired by hand
+(2026-12-27).** 17 freshmen (Ethan Brown, Trent Perry, Marcus Johnson, ...)
+sat on an older player's `players` row, with that player's past seasons,
+height and `espn_id`. Fixed in Supabase only: old `player_stats` and
+`season_board_archive` rows moved to the older player's row by `torvik_pid`
+(nine got a new `on_board = false` row), and height, `espn_id` and the
+`*_overall` blends corrected. How to spot one: a `Fr` in the live CSV with
+`player_stats` rows from earlier seasons and a pid missing from last season's
+CSV. Confirm with hometown and ESPN first; redshirts look similar. Only
+freshmen were checked. The pipeline never overwrites a stored height, so a
+wrong one stays, and feeds NIL, until fixed by hand. New rows need
+`source = "program"`; a check constraint rejects `"torvik"`.
+
 **`merge_transfer_duplicates.py` is the one merge script that's actually
 safe, and is the template for any future one.** It groups `players`/
 `w_players` purely by `torvik_pid` and only ever merges rows *within* a
