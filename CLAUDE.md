@@ -136,6 +136,15 @@ overwrites a stored height, so a wrong one stays, and feeds NIL, until fixed
 by hand. New rows need `source = "program"`; a check constraint rejects
 `"torvik"`.
 
+**Headshots and mislabeled seasons, same day (Supabase only).** New rows from
+the pipeline get no `espn_id`, so 2,269 on-board players had their ESPN ID
+filled from ESPN's team rosters: same team and name, plus height within an
+inch or the same hometown. Re-do this after a run that adds players. Also, 93
+players who sat out 2025-26 had their 2024-25 stats stored as
+`calendar_year` 2026 (an old Sports-Reference import): 31 were relabeled, and
+62 that repeated an existing 2025 row were folded into it. 35 more such
+2026 rows match no Torvik season and were left alone.
+
 **`merge_transfer_duplicates.py` is the one merge script that's actually
 safe, and is the template for any future one.** It groups `players`/
 `w_players` purely by `torvik_pid` and only ever merges rows *within* a
