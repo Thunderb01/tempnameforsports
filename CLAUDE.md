@@ -1153,7 +1153,8 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
   minutes on their team, at every position. 25 was too strict.
 - Site code goes through `projectedLevelFor()` (`src/lib/projectedLevel.js`),
   drawn by `ProjectedLevel.jsx`. Women's, past seasons and rows without the
-  column keep the old pill. NULL = under 8 mpg or 5 games.
+  column keep the old pill. NULL = under 8 mpg or 5 games. The Full Board filter
+  uses `levelOptions()` there; a renamed level also goes in its `LEVEL_GROUPS`.
 - Label only: NIL, OVR and team scores don't read it. International players and
   the Transfer Portal page's NIL color still use the old tier.
 - Known bias: it learns from players who actually moved, and high majors only
