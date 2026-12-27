@@ -120,6 +120,31 @@ of this specific merge that could exist, since neither a portal row
 given a `torvik_pid` in the first place, so "match these two by pid" isn't
 an option for that particular pairing.
 
+**Leftover same-name merges were repaired by hand (2026-12-27), all
+classes checked.** 30 players (17 freshmen like Ethan Brown and Trent Perry,
+6 sophomores, 4 juniors, 3 seniors) sat on another player's `players` row,
+with that player's past seasons, height, `espn_id` and sometimes name (Chase
+Konieczny showed as J.R., EJ King as DarKaun, Casey Jones as RJ). Fixed in
+Supabase only: the other player's `player_stats` and `season_board_archive`
+rows moved to that player's own row by `torvik_pid` (created with
+`on_board = false` where missing), and height, `espn_id` and the `*_overall`
+blends corrected. How to spot one: a past `player_stats` row whose pid isn't
+in that season's CSV; find the CSV row it came from (name, school, GP), then
+compare hometown and ESPN. A new pid alone isn't proof: Torvik gave some
+returning players a second one (Leo Beath, Yaak Yaak). The pipeline never
+overwrites a stored height, so a wrong one stays, and feeds NIL, until fixed
+by hand. New rows need `source = "program"`; a check constraint rejects
+`"torvik"`.
+
+**Headshots and mislabeled seasons, same day (Supabase only).** New rows from
+the pipeline get no `espn_id`, so 2,296 on-board players had their ESPN ID
+filled from ESPN's team rosters: same team and name, plus height within an
+inch or the same hometown. Re-do this after a run that adds players. Also, 93
+players who sat out 2025-26 had their 2024-25 stats stored as
+`calendar_year` 2026 (an old Sports-Reference import): 31 were relabeled, and
+62 that repeated an existing 2025 row were folded into it. 35 more such
+2026 rows match no Torvik season and were left alone.
+
 **`merge_transfer_duplicates.py` is the one merge script that's actually
 safe, and is the template for any future one.** It groups `players`/
 `w_players` purely by `torvik_pid` and only ever merges rows *within* a
@@ -1153,7 +1178,8 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
   minutes on their team, at every position. 25 was too strict.
 - Site code goes through `projectedLevelFor()` (`src/lib/projectedLevel.js`),
   drawn by `ProjectedLevel.jsx`. Women's, past seasons and rows without the
-  column keep the old pill. NULL = under 8 mpg or 5 games.
+  column keep the old pill. NULL = under 8 mpg or 5 games. The Full Board filter
+  uses `levelOptions()` there; a renamed level also goes in its `LEVEL_GROUPS`.
 - Label only: NIL, OVR and team scores don't read it. International players and
   the Transfer Portal page's NIL color still use the old tier.
 - Known bias: it learns from players who actually moved, and high majors only
