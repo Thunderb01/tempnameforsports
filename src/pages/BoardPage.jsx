@@ -20,7 +20,7 @@ import { NLSearch } from "@/components/NLSearch";
 // detail (PG/SG/SF/PF/C) shows in the player modal.
 import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
-import { levelFieldsFromRow, projectedLevelFor } from "@/lib/projectedLevel";
+import { levelFieldsFromRow, projectedLevelFor, levelOptions, matchesLevel } from "@/lib/projectedLevel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
 import { traitFieldsFromRow, tagOptions, archetypeOptions, matchesTags, matchesArchetypes } from "@/lib/traitFilters";
 
@@ -187,6 +187,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const [heightMin,    setHeightMin]   = useState(null);
   const [heightMax,    setHeightMax]   = useState(null);
   const [stateFilter,  setStateFilter] = useState("all");
+  const [levelFilter,     setLevelFilter]     = useState([]);
   const [archetypeFilter, setArchetypeFilter] = useState([]);
   const [eliteOnly,       setEliteOnly]       = useState(false);
   const [tagFilter,       setTagFilter]       = useState([]);
@@ -494,11 +495,12 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
   // Built from the players on the board, so each filter hides itself where
   // there's no data (women's, older Time Machine seasons).
+  const levelOpts     = useMemo(() => levelOptions(players, { sport, season }), [players, sport, season]);
   const archetypeOpts = useMemo(() => archetypeOptions(players), [players]);
   const tagOpts       = useMemo(() => tagOptions(players), [players]);
 
   // Reset to page 0 whenever filters or sort change
-  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
+  useEffect(() => setPage(0), [search, teamFilter, posFilter, yearFilter, heightMin, heightMax, stateFilter, levelFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, confFilter, sortKey, sortDir, portalOnly, includeCommitted, includeUnevaluated, advcFilters]);
 
   // ── Filter ──────────────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
@@ -524,6 +526,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
         if (!confFilter.includes(pConf)) return false;
       }
       if (stateTerms && !matchesState(p.hometown || "", stateTerms)) return false;
+      if (!matchesLevel(p, levelFilter, { sport, season })) return false;
       if (!matchesArchetypes(p, archetypeFilter, eliteOnly)) return false;
       if (!matchesTags(p, tagFilter, tagMatch)) return false;
       if (!includeUnevaluated && !(p.marketHigh > 0)) return false;
@@ -539,7 +542,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       }
       return true;
     });
-  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds, conferenceOf]);
+  }, [players, search, teamFilter, posFilter, yearFilter, heightMin, heightMax, confFilter, stateFilter, levelFilter, archetypeFilter, eliteOnly, tagFilter, tagMatch, portalOnly, includeCommitted, includeUnevaluated, advcFilters, availableIds, allPortalIds, conferenceOf, sport, season]);
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
@@ -635,6 +638,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
     ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
     ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
+    ...levelFilter.map(l => ({ label: `Level: ${l}`, onClear: () => setLevelFilter(levelFilter.filter(x => x !== l)) })),
     ...archetypeFilter.map(a => ({ label: a, onClear: () => setArchetypeFilter(archetypeFilter.filter(x => x !== a)) })),
     ...(eliteOnly ? [{ label: "Elite archetypes", onClear: () => setEliteOnly(false) }] : []),
     ...tagFilter.map(t => ({ label: `Tag: ${t}`, onClear: () => setTagFilter(tagFilter.filter(x => x !== t)) })),
@@ -657,7 +661,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     setSearchInput("");
     setPosFilter([]); setYearFilter([]); setConfFilter([]); setTeamFilter([]);
     setHeightMin(null); setHeightMax(null); setStateFilter("all");
-    setArchetypeFilter([]); setEliteOnly(false); setTagFilter([]); setTagMatch("all");
+    setLevelFilter([]); setArchetypeFilter([]); setEliteOnly(false); setTagFilter([]); setTagMatch("all");
     setPortalOnly(false); setIncludeUnevaluated(false);
     setAdvcFilters(emptyAdvc());
   }
@@ -811,6 +815,11 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   {STATE_OPTIONS.map(o => <option key={o.label} value={o.label}>{o.label}</option>)}
                 </select>
               </FilterField>
+              {levelOpts.length > 0 && (
+                <FilterField label="Projected level">
+                  <MultiSelectFilter label="levels" options={levelOpts} value={levelFilter} onChange={setLevelFilter} width="100%" />
+                </FilterField>
+              )}
               {archetypeOpts.length > 0 && (
                 <FilterField label="Archetype">
                   <MultiSelectFilter label="archetypes" options={archetypeOpts} value={archetypeFilter} onChange={setArchetypeFilter} width="100%" searchable />
