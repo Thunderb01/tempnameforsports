@@ -238,9 +238,19 @@ match, where it previously would have.
   (roster, retention, NIL offers, intl cache, settings). State persists per
   `(user, team)` in localStorage; switching teams reloads that team's blob
   cleanly. Don't add component-local copies of roster state.
-- The portal board (`board.state.board`) is a session-cached snapshot of
-  `vw_players` + `portal_transfers` commit reassignment. Bump
-  `SESSION_BOARD_VER` whenever the per-player shape changes.
+- The player list (`board.state.board`; `useBoardList()` + `loadBoard()` on pages
+  without a roster) is one shared copy per sport, saved in the browser for 24 hours
+  (`src/lib/boardStore.js`, IndexedDB; 2026-12-28, by request). It outgrew
+  sessionStorage's ~5 MB limit, so every refresh was downloading it again. Bump
+  `sessionBoardVer` when the data changes or a view column is added; the raw view
+  rows are what's saved. Never fetch the whole view separately on a page.
+  - **Portal status is checked on every visit** (`STATUS_COLUMNS`, `mergeStatuses()`
+    in `src/lib/boardLoad.js`): one small query, applied after the saved list shows.
+    Any other hand edit reaches coaches within a day or by "Refresh players".
+  - **Pages download two at a time, with retries. Don't raise `PARALLEL`**: six at
+    once timed out on 5 of 6 requests once the database was busy.
+  - Signing out clears it. Admin writes to board fields call `clearBoardCache()`.
+  - Tests: `scripts/test-board-load.mjs` (in `npm run build`).
 
 ---
 
@@ -540,8 +550,8 @@ card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
 women's and the career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
 board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
-Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns
-and Player Finder priorities (default Off), hidden where a board has no data
+Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns,
+hidden where a board has no data
 (`hasShotProfile()`: women's, Time Machine). **Display only**: NIL, OVR and roster/team
 scores still use `sei`, by decision.
 
@@ -645,7 +655,7 @@ view — straight passthrough, `select("*")` already picks them up. Adding a
 field to the per-player shape required bumping `sessionBoardVer` (see
 "State that's local vs. shared" above) in both `MENS_CONFIG` and
 `WOMENS_CONFIG` so already-cached sessions refetch and pick up the new
-field instead of rendering `undefined` until their 4h TTL expires. Not
+field instead of rendering `undefined` until the saved list expires. Not
 wired into `team_freshmen`-sourced or `custom_roster_players`-sourced
 player objects (different tables, no `*_overall` columns, and freshmen in
 particular rarely have the multi-season history for this to say anything
@@ -1195,8 +1205,9 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
 
 A tab that replaced Portal Rankings and the hidden Portal Tracker (pages deleted by
 request, portal tables kept; old links redirect). Mentions of PortalRankings above
-are history. Three searches: By need, Replace a current player, and Find the next...
-(match a past season, men's only).
+are history. Two searches: Replace a current player, and Find the next... (match a past
+season, men's only). "By need" was removed 2026-12-28, by request: with a slider per
+skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
 - **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
   percentiles within position group and season, equal weight ("Balanced", the only
   option, by request). Read `archetype_inputs`, never the stored metrics: those are
@@ -1209,8 +1220,8 @@ are history. Three searches: By need, Replace a current player, and Find the nex
   One season is matched at a time. Re-run the script at rollover.
 - **The live side loads one position group at a time** (`useFinderGroup`). Loading all
   5,200 players' inputs at once hit the statement timeout.
-- 2026 can't be matched until `supabase/add_archive_archetype_inputs.sql` has run,
-  then `python archetype_past_seasons.py --year 2026 --write`.
+- 2026 was filled in 2026-12-28 (`archetype_past_seasons.py --year 2026 --write`); the
+  1,535 archive rows with no `torvik_pid` can't be matched for that season.
 - Own-team players are left out. "+ Roster" asks before marking the replaced player as
   leaving. "Can play next season" uses `players.eligibility_years`, else class.
 - Tests: `scripts/test-player-match.mjs` (in `npm run build`).

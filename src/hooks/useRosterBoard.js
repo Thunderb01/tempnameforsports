@@ -1,5 +1,5 @@
 import { archetypeFromRow } from "@/lib/archetypeDisplay";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
 import { money } from "@/lib/display";
 import {
@@ -12,11 +12,95 @@ import { MAX_PLAYER_SHARE, HM_RATING_CEILING, LEGACY_PLAYER_CEILING, valueForTea
 import { levelFieldsFromRow } from "@/lib/projectedLevel";
 import { traitFieldsFromRow } from "@/lib/traitFilters";
 import { shotMetricsFromRow } from "@/lib/skillMetrics";
+import { readBoard, writeBoard, deleteBoard, onClearSavedBoards } from "@/lib/boardStore";
+import { STATUS_COLUMNS, isFresh, loadPages, mergeStatuses } from "@/lib/boardLoad";
 
 // Roster-builder localStorage state shape (settings/roster/statusById/
 // retentionById/nilById/removedIncomings/intlPlayers) is identical across
 // sports and hasn't changed in this migration, so it stays one shared version.
 const STORAGE_VERSION = 15; // bump this whenever the state shape changes
+
+/** View rows as the player objects every page uses, commits already moved to their new team. */
+function playersFromRows(rows) {
+  const players = rows.map(row => ({
+    id:             row.id,
+    source:         row.source ?? "program",
+    name:           row.name,
+    team:           row.current_team,
+    // The view's conference column is empty for current-season rows, so the
+    // team table is the source; it also picks up realignment immediately.
+    conf:           getTeamConference(row.current_team) ?? row.conference ?? null,
+    pos:            row.primary_position,
+    positions:      row.positions ?? null,
+    year:           row.year,
+    height:            row.height            ?? null,
+    hometown:          row.hometown          ?? null,
+    espn_id:           row.espn_id           ?? null,
+    eligibility_years: row.eligibility_years ?? null,
+    ...nilFieldsFromRow(row),
+    ...levelFieldsFromRow(row),
+    archetype:         archetypeFromRow(row),
+    ...traitFieldsFromRow(row),
+    player_status:      row.player_status      ?? null,
+    transfer_status:    row.transfer_status    ?? null,
+    transfer_from_team: row.transfer_from_team ?? null,
+    transfer_to_team:   row.transfer_to_team   ?? null,
+    stats: {
+      ppg:         row.ppg,
+      rpg:         row.rpg,
+      apg:         row.apg,
+      usg:         row.usg,
+      ast_tov:     row.ast_tov,
+      fg_pct:      row.fg_pct,
+      "3p_pct":    row["3p_pct"],
+      ft_pct:      row.ft_pct,
+      sei:         row.sei,
+      ath:         row.ath,
+      ris:         row.ris,
+      dds:         row.dds,
+      cdi:         row.cdi,
+      ...shotMetricsFromRow(row),
+      calendar_year: row.calendar_year,
+    },
+    // Multi-season blend (see CLAUDE.md's "Overall (multi-season) rating")
+    // -- a separate number from the current-season `stats` above, computed
+    // by torvik_metrics.py/torvik_metrics_w.py and stored on players/
+    // w_players directly. null on any row the pipeline hasn't recomputed
+    // since the *_overall columns were added.
+    overall: {
+      sei: row.sei_overall,
+      ath: row.ath_overall,
+      ris: row.ris_overall,
+      dds: row.dds_overall,
+      cdi: row.cdi_overall,
+    },
+    nilValuationOverall: row.nil_valuation_overall ?? null,
+  }));
+
+  // Reassign committed transfers to their destination team for scoring
+  // purposes. Without this, a player committed to Texas but still shown
+  // under his old school counts toward the old school's roster strength,
+  // not Texas's — so every team's static score systematically misses
+  // their incoming class. player_status/transfer_status/transfer_to_team
+  // are now inline on the row itself (vw_players/vw_w_players were
+  // extended to expose them) — no second portal_transfers query needed.
+  players.forEach(p => {
+    // Require player_status === "transferring" too — transfer_status can
+    // be stale/leftover for a player who has since declared, graduated,
+    // or otherwise moved off "transferring" (e.g. a bulk backfill that
+    // only guarded player_status against clobbering, not transfer_status).
+    if (p.player_status === "transferring" && p.transfer_status === "committed" && p.transfer_to_team) {
+      p._original_team = p.team;
+      p._original_conf = p.conf;
+      p.team           = p.transfer_to_team;
+      p._committed_to  = p.transfer_to_team;
+      // Conference must follow the new team — otherwise the card shows the
+      // destination school next to the old school's conference.
+      p.conf           = getTeamConference(p.transfer_to_team) ?? null;
+    }
+  });
+  return players;
+}
 
 /**
  * Factory producing one fully independent roster-board hook per sport.
@@ -25,7 +109,7 @@ const STORAGE_VERSION = 15; // bump this whenever the state shape changes
  * merged here since CLAUDE.md's men's/women's fork exists for scoring
  * divergence, not for hooks with zero business-logic difference.
  *
- * Each call creates its own closure-scoped module caches (_boardCache,
+ * Each call creates its own closure-scoped module caches (_list,
  * _rosterCache, _incomingCache) so the men's and women's instances never
  * share state, exactly as the two separate files never did.
  */
@@ -33,40 +117,82 @@ export function createRosterBoardHook(cfg) {
   // Per-player dollar ceiling this sport's valuations are computed under
   // (see valueCeilingFor in src/lib/nilBudget.js).
   const MARKET_SCORE_SCALE = LEGACY_PLAYER_CEILING / (cfg.valueCeiling ?? LEGACY_PLAYER_CEILING);
-  function loadSessionCache() {
+
+  // ── The player list ───────────────────────────────────────────────────────
+  // One copy per sport, shared by every page. Stats and prices come from the copy
+  // saved in the browser for up to a day (boardStore.js); portal status is checked
+  // on every visit, because that's what coaches need to be current.
+  let _list = { players: [], status: "idle", updatedAt: null };   // status: idle | loading | loaded | failed
+  let _loading = null;   // the load in flight, if any
+  let _epoch = 0;        // goes up when the list is thrown away, so a slower load can't bring it back
+  const _subscribers = new Set();
+
+  function setList(patch) {
+    _list = { ..._list, ...patch };
+    _subscribers.forEach(fn => fn());
+  }
+  const subscribe = fn => { _subscribers.add(fn); return () => _subscribers.delete(fn); };
+  const useBoardList = () => useSyncExternalStore(subscribe, () => _list);
+
+  async function download(epoch) {
+    const rows = await loadPages((from, to) => supabase
+      .from(cfg.vwPlayersTable).select("*").order("name").order("id").range(from, to));
+    if (epoch !== _epoch) return;
+    const ts = Date.now();
+    setList({ players: playersFromRows(rows), status: "loaded", updatedAt: ts });
+    if (rows.length) writeBoard(cfg.sessionBoardKey, { rows, ts, v: cfg.sessionBoardVer });
+  }
+
+  // Runs after the saved list is already on screen, so a slow check never holds it up.
+  async function refreshStatuses(rows, epoch) {
     try {
-      const raw = sessionStorage.getItem(cfg.sessionBoardKey);
-      if (!raw) return [];
-      const { players, ts, v } = JSON.parse(raw);
-      if (v !== cfg.sessionBoardVer || Date.now() - ts > SESSION_BOARD_TTL) {
-        sessionStorage.removeItem(cfg.sessionBoardKey);
-        return [];
+      const statuses = await loadPages((from, to) => supabase
+        .from(cfg.vwPlayersTable).select(["id", ...STATUS_COLUMNS].join(","))
+        .not("player_status", "is", null).order("id").range(from, to), { parallel: 1 });
+      if (epoch !== _epoch) return;
+      const merged = mergeStatuses(rows, statuses);
+      if (merged.unknown) await download(epoch);   // someone new was added since the list was saved
+      else if (merged.changed) setList({ players: playersFromRows(merged.rows) });
+    } catch (err) { console.error("portal status check:", err); }   // the saved statuses stay
+  }
+
+  /** Loads the list if it isn't already. fresh = skip the saved copy. Resolves true if there's a list to show. */
+  async function loadBoard({ fresh = false } = {}) {
+    if (_loading) {   // pages ask again when the team or user resolves: share the answer
+      await _loading;
+      if (!fresh) return _list.status === "loaded";
+    }
+    if (_list.status === "loaded" && !fresh) return true;
+    _loading ??= (async () => {
+      const epoch = _epoch, had = _list;
+      setList({ status: "loading" });
+      try {
+        const saved = fresh ? null : await readBoard(cfg.sessionBoardKey);
+        if (epoch !== _epoch) return;
+        if (isFresh(saved, cfg.sessionBoardVer)) {
+          setList({ players: playersFromRows(saved.rows), status: "loaded", updatedAt: saved.ts });
+          refreshStatuses(saved.rows, epoch);
+        } else await download(epoch);
+      } catch (err) {
+        console.error("players fetch:", err);
+        if (epoch === _epoch) setList({ ...had, status: "failed" });   // a failed refresh keeps the old list
       }
-      return players ?? [];
-    } catch { return []; }
+    })().finally(() => { _loading = null; });
+    await _loading;
+    return _list.status === "loaded";
   }
 
-  function saveSessionCache(players) {
-    try { sessionStorage.setItem(cfg.sessionBoardKey, JSON.stringify({ players, ts: Date.now(), v: cfg.sessionBoardVer })); } catch {}
+  // Admin writes that change what's on the board must call this, or the admin's
+  // own browser keeps showing its saved copy.
+  function clearBoardCache() {
+    _epoch++;
+    setList({ players: [], status: "idle", updatedAt: null });
+    return deleteBoard(cfg.sessionBoardKey);
   }
+  onClearSavedBoards(() => { _epoch++; setList({ players: [], status: "idle", updatedAt: null }); });
 
-  let _boardLoading = null;   // the request in flight, if any
-  let _boardCache = loadSessionCache(); // warm from sessionStorage on module load
   const _rosterCache   = {}; // keyed by teamName
   const _incomingCache = {}; // keyed by teamName
-
-  function getBoardCache() { return _boardCache; }
-  function setBoardCache(players) { _boardCache = players; }
-
-  // Drop the cached board snapshot so the next loadPortalBoard() refetches.
-  // Admin writes that change what belongs on the board (player_status,
-  // transfer detail) must call this — otherwise the change isn't visible
-  // until the 4h TTL expires or the tab is closed, since sessionStorage
-  // survives even a hard refresh.
-  function clearBoardCache() {
-    _boardCache = [];
-    try { sessionStorage.removeItem(cfg.sessionBoardKey); } catch {}
-  }
 
   // Each (user, team) pair gets its own slot so switching teams loads the right
   // roster and edits to one team don't bleed into another.
@@ -190,10 +316,12 @@ export function createRosterBoardHook(cfg) {
    * Components just call the returned actions — no state management needed inline.
    */
   function useBoard(team, userId) {
-    const [state, _setState] = useState(() => {
+    const [build, _setState] = useState(() => {
       const saved = loadLocal(team, userId);
       return saved ?? defaultState(team);
     });
+    const list  = useBoardList();
+    const state = useMemo(() => ({ ...build, board: list.players }), [build, list.players]);
 
     // When team or userId resolves (e.g. auth finishes) OR the team changes,
     // reload that team's saved roster — or fully reset to defaults if none.
@@ -202,10 +330,7 @@ export function createRosterBoardHook(cfg) {
     useEffect(() => {
       if (!team && !userId) return;
       const saved = loadLocal(team, userId);
-      _setState(prev => {
-        const base = saved ?? defaultState(team);
-        return { ...base, board: prev.board };  // keep the in-memory portal board cache
-      });
+      _setState(saved ?? defaultState(team));
       // Clear the non-state caches that don't belong to the new team. They'll
       // refill when loadReturningRoster / loadCustomPlayers run for the new team.
       setReturningPlayers([]);
@@ -216,124 +341,9 @@ export function createRosterBoardHook(cfg) {
     function setState(updater) {
       _setState(prev => {
         const next = typeof updater === "function" ? updater(prev) : updater;
-        // Only persist user-driven state — never the fetched board (too large for localStorage)
-        const { board: _omit, ...persist } = next;
-        saveLocal(persist, team, userId);
+        saveLocal(next, team, userId);
         return next;
       });
-    }
-
-    // ── Portal board ────────────────────────────────────────────────────────────
-
-    const loadPortalBoard = useCallback(async () => {
-      // Pages call this again when the team or user resolves, often mid-load:
-      // share the request instead of downloading the board two or three times.
-      if (_boardCache.length === 0) {
-        _boardLoading ??= fetchBoard().finally(() => { _boardLoading = null; });
-        if (!await _boardLoading) return false;
-      }
-      setState(s => ({ ...s, board: _boardCache }));
-      return true;
-    }, []);
-
-    // Fills _boardCache. true if it loaded.
-    async function fetchBoard() {
-      const all = [];
-      const PAGE = 1000;
-      let page = 0;
-      while (true) {
-        const { data, error } = await supabase
-          .from(cfg.vwPlayersTable)
-          .select("*")
-          .order("name")
-          .range(page * PAGE, (page + 1) * PAGE - 1);
-        if (error) { console.error("players fetch:", error); return false; }
-        all.push(...(data || []));
-        if ((data || []).length < PAGE) break;
-        page++;
-      }
-
-      const players = all.map(row => ({
-        id:             row.id,
-        source:         row.source ?? "program",
-        name:           row.name,
-        team:           row.current_team,
-        // The view's conference column is empty for current-season rows, so the
-        // team table is the source; it also picks up realignment immediately.
-        conf:           getTeamConference(row.current_team) ?? row.conference ?? null,
-        pos:            row.primary_position,
-        positions:      row.positions ?? null,
-        year:           row.year,
-        height:            row.height            ?? null,
-        hometown:          row.hometown          ?? null,
-        espn_id:           row.espn_id           ?? null,
-        eligibility_years: row.eligibility_years ?? null,
-        ...nilFieldsFromRow(row),
-        ...levelFieldsFromRow(row),
-        archetype:         archetypeFromRow(row),
-        ...traitFieldsFromRow(row),
-        player_status:      row.player_status      ?? null,
-        transfer_status:    row.transfer_status    ?? null,
-        transfer_from_team: row.transfer_from_team ?? null,
-        transfer_to_team:   row.transfer_to_team   ?? null,
-        stats: {
-          ppg:         row.ppg,
-          rpg:         row.rpg,
-          apg:         row.apg,
-          usg:         row.usg,
-          ast_tov:     row.ast_tov,
-          fg_pct:      row.fg_pct,
-          "3p_pct":    row["3p_pct"],
-          ft_pct:      row.ft_pct,
-          sei:         row.sei,
-          ath:         row.ath,
-          ris:         row.ris,
-          dds:         row.dds,
-          cdi:         row.cdi,
-          ...shotMetricsFromRow(row),
-          calendar_year: row.calendar_year,
-        },
-        // Multi-season blend (see CLAUDE.md's "Overall (multi-season) rating")
-        // -- a separate number from the current-season `stats` above, computed
-        // by torvik_metrics.py/torvik_metrics_w.py and stored on players/
-        // w_players directly. null on any row the pipeline hasn't recomputed
-        // since the *_overall columns were added.
-        overall: {
-          sei: row.sei_overall,
-          ath: row.ath_overall,
-          ris: row.ris_overall,
-          dds: row.dds_overall,
-          cdi: row.cdi_overall,
-        },
-        nilValuationOverall: row.nil_valuation_overall ?? null,
-      }));
-
-      // Reassign committed transfers to their destination team for scoring
-      // purposes. Without this, a player committed to Texas but still shown
-      // under his old school counts toward the old school's roster strength,
-      // not Texas's — so every team's static score systematically misses
-      // their incoming class. player_status/transfer_status/transfer_to_team
-      // are now inline on the row itself (vw_players/vw_w_players were
-      // extended to expose them) — no second portal_transfers query needed.
-      players.forEach(p => {
-        // Require player_status === "transferring" too — transfer_status can
-        // be stale/leftover for a player who has since declared, graduated,
-        // or otherwise moved off "transferring" (e.g. a bulk backfill that
-        // only guarded player_status against clobbering, not transfer_status).
-        if (p.player_status === "transferring" && p.transfer_status === "committed" && p.transfer_to_team) {
-          p._original_team = p.team;
-          p._original_conf = p.conf;
-          p.team           = p.transfer_to_team;
-          p._committed_to  = p.transfer_to_team;
-          // Conference must follow the new team — otherwise the card shows the
-          // destination school next to the old school's conference.
-          p.conf           = getTeamConference(p.transfer_to_team) ?? null;
-        }
-      });
-
-      _boardCache = players;
-      saveSessionCache(players);
-      return true;
     }
 
     // ── Returning roster ────────────────────────────────────────────────────────
@@ -924,7 +934,9 @@ export function createRosterBoardHook(cfg) {
       teamFreshmen,
       allTeamFreshmen,
       calc,
-      loadPortalBoard,
+      boardStatus: list.status,
+      boardUpdatedAt: list.updatedAt,
+      loadPortalBoard: loadBoard,
       loadReturningRoster,
       loadCustomPlayers,
       byId, inRoster, inShort,
@@ -935,10 +947,8 @@ export function createRosterBoardHook(cfg) {
     };
   }
 
-  return { useBoard, getBoardCache, setBoardCache, clearBoardCache };
+  return { useBoard, useBoardList, loadBoard, clearBoardCache };
 }
-
-const SESSION_BOARD_TTL = 4 * 60 * 60 * 1000; // 4 hours, shared across sports
 
 const MENS_CONFIG = {
   vwPlayersTable:             "vw_players",
@@ -959,6 +969,6 @@ const MENS_CONFIG = {
 
 const _mens = createRosterBoardHook(MENS_CONFIG);
 export const useRosterBoard  = _mens.useBoard;
-export const getBoardCache   = _mens.getBoardCache;
-export const setBoardCache   = _mens.setBoardCache;
+export const useBoardList    = _mens.useBoardList;
+export const loadBoard       = _mens.loadBoard;
 export const clearBoardCache = _mens.clearBoardCache;

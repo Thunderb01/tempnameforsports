@@ -22,6 +22,7 @@ import { LEGACY_BUCKETS, legacyBucketFor } from "@/lib/positions";
 import { normalizeYear } from "@/lib/yearLookup";
 import { levelFieldsFromRow, projectedLevelFor, levelOptions, matchesLevel } from "@/lib/projectedLevel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { BoardFreshness } from "@/components/BoardFreshness";
 import { traitFieldsFromRow, tagOptions, archetypeOptions, matchesTags, matchesArchetypes } from "@/lib/traitFilters";
 
 // Display-only: the team CSV mixes "Murray State" and "Jackson St.", so the
@@ -131,6 +132,9 @@ function mapArchiveRow(row) {
   };
 }
 
+// Archive rows can carry several labels; a live row carries one.
+const archetypeLabels = p => (p.archetypes?.length ? p.archetypes : [p.archetype].filter(Boolean));
+
 async function loadArchiveBoard(table, season) {
   const PAGE = 1000;
   let from = 0, all = [];
@@ -226,7 +230,6 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [confFilter,  setConfFilter]  = useState([]);
-  const [archetypesById,   setArchetypesById]   = useState({});
   const [nilVisible] = useNilVisible();
   // The scoring column shows Adjusted Scoring Efficiency where rows have it.
   const scoringLabel = scoringLabelFor(archiveMode ? null : board.state.board);
@@ -354,44 +357,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       const table = isWomens ? "w_season_board_archive" : "season_board_archive";
       loadArchiveBoard(table, season).then(rows => {
         setArchiveRows(rows);
-        // Archive rows already carry each player's archetypes inline (unlike
-        // the live board, which needs a second players-table fetch below) —
-        // derive the same archetypesById shape from what we just loaded.
-        if (!isWomens) {
-          const map = {};
-          rows.forEach(r => { if (r.archetypes?.length) map[r.id] = r.archetypes; });
-          setArchetypesById(map);
-        }
         setLoading(false);
       });
     } else {
       board.loadPortalBoard().then(() => setLoading(false));
-    }
-
-    if (!isWomens) {
-      // Each player's archetype comes from the players table.
-      // (The archetype filter was removed for now; labels still show.)
-      // Men's-only: women's archetype assignment isn't built out yet.
-      if (!archiveMode) (async () => {
-        const PAGE = 1000;
-        let from = 0, map = {};
-        for (;;) {
-          const { data, error } = await supabase
-            .from("players").select("id, archetype, archetypes")
-            .not("archetype", "is", null)
-            .order("id")
-            .range(from, from + PAGE - 1);
-          if (error || !data) break;
-          data.forEach(r => {
-            const list = Array.isArray(r.archetypes) && r.archetypes.length
-              ? r.archetypes : (r.archetype ? [r.archetype] : []);
-            if (list.length) map[r.id] = list;
-          });
-          if (data.length < PAGE) break;
-          from += PAGE;
-        }
-        setArchetypesById(map);
-      })();
     }
   }, [isWomens, archiveMode, season]);
 
@@ -933,6 +902,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 : (sortDir === "desc" ? "high → low" : "low → high")}`}
               {viewMode === "table" && !loading && " · click a header to sort"}
             </div>
+            {!archiveMode && <BoardFreshness status={board.boardStatus} updatedAt={board.boardUpdatedAt} onRefresh={board.loadPortalBoard} />}
           </div>
 
         </div>
@@ -996,7 +966,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           ].filter(Boolean).join("  ·  ");
                           return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
                         })()}
-                        {!isWomens && (archetypesById[p.id] || []).map(name => (
+                        {!isWomens && archetypeLabels(p).map(name => (
                           <ArchetypeLabel key={name} label={name} style={{ marginTop: 7 }} />
                         ))}
                         {!levelOf(p) && <ProjectedLevel value={null} player={p} valueCeiling={valueCeiling} style={{ marginTop: 6 }} />}

@@ -586,8 +586,6 @@ select.input { cursor: pointer; }
 .finder-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .finder-chip { padding: 0 12px; border-radius: 8px; }
 .finder-chip.tall { padding: 4px 12px; text-align: left; }
-.finder-chip.small { min-height: 34px; padding: 0 10px; font-size: 13px; }
-.finder-priority { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 
 .finder-hits { list-style: none; margin: 6px 0 0; padding: 0; }
 .finder-hits button { width: 100%; min-height: 44px; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: #fff; text-align: left; cursor: pointer; }
@@ -615,7 +613,6 @@ select.input { cursor: pointer; }
 .finder-card { padding: 12px 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(255,255,255,.03); }
 .finder-card.open { border-color: rgba(91,156,246,.75); background: rgba(91,156,246,.07); }
 .finder-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; }
-.finder-rank { flex: 0 0 24px; font-weight: 700; color: rgba(255,255,255,.62); }
 .finder-fit { flex: 0 0 40px; }
 .finder-fit b { display: block; font-size: 24px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .finder-fit span { font-size: 13px; color: rgba(255,255,255,.62); }
@@ -624,8 +621,6 @@ select.input { cursor: pointer; }
 .finder-name { padding: 0; border: 0; background: none; color: #fff; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
 .finder-name:hover { text-decoration: underline; }
 .finder-why { margin-top: 8px; color: rgba(255,255,255,.78); }
-.finder-scores { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 13px; }
-.finder-scores span, .finder-scores b { display: block; }
 .finder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .finder-ask { margin-top: 10px; font-weight: 600; }
 
@@ -637,3 +632,7 @@ select.input { cursor: pointer; }
 .finder-compare th:first-child { padding-left: 0; text-align: left; }
 .finder-compare thead th { color: rgba(255,255,255,.66); }
 .finder-compare tbody tr:last-child > * { border-bottom: 0; }
+
+.board-freshness { font-size: 13px; color: rgba(255,255,255,.66); }
+.board-refresh { padding: 6px 0; border: 0; background: none; color: #8fbcfa; font: inherit; text-decoration: underline; cursor: pointer; }
+.board-refresh:focus-visible { outline: 2px solid #8fbcfa; outline-offset: 2px; }

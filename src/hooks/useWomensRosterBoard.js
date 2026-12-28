@@ -15,6 +15,6 @@ const WOMENS_CONFIG = {
 
 const _womens = createRosterBoardHook(WOMENS_CONFIG);
 export const useWomensRosterBoard = _womens.useBoard;
-export const getBoardCache        = _womens.getBoardCache;
-export const setBoardCache        = _womens.setBoardCache;
+export const useBoardList         = _womens.useBoardList;
+export const loadBoard            = _womens.loadBoard;
 export const clearBoardCache      = _womens.clearBoardCache;

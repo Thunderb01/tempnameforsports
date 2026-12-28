@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
+import { clearSavedBoards } from "@/lib/boardStore";
 
 export function useAuth() {
   const [session, setSession] = useState(undefined); // undefined = not yet checked
@@ -54,6 +55,7 @@ export function useAuth() {
     //    a null INITIAL_SESSION event redirects the user before the session is restored.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, newSession) => {
+        if (_event === "SIGNED_OUT") clearSavedBoards();
         if (!mounted || !initDone.current) return;
         setSession(newSession ?? null);
 

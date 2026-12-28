@@ -56,4 +56,6 @@ eq([top.name, top.first, top.last, top.own], ["Jalen Brunson", 2016, 2018, true]
 ok(M.searchNames(index, "").every(p => p.own), "no query: own program");
 eq(M.searchNames(index, "zzzq"), []);
 eq(M.seasonLabel(2010), "2009-10");
+for (const [t, v] of [["", null], ["  ", null], ["750,000", 750000], ["$750k", 750000], ["1.5M", 1500000], [".5m", 500000], ["1.", 1], ["0", 0]]) eq(M.parsePrice(t), v, `price ${t}`);
+for (const t of ["abc", "1.5.2", "-5", "2mk", "$k"]) ok(Number.isNaN(M.parsePrice(t)), `not a price: ${t}`);
 console.log(`test-player-match: ${n} checks passed`);

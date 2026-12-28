@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { PlayerFinder } from "@/components/PlayerFinder";
+import { BoardFreshness } from "@/components/BoardFreshness";
 import { TeamAutocomplete } from "@/components/TeamAutocomplete";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminTeam } from "@/hooks/useAdminTeam";
@@ -11,13 +12,8 @@ export function WomensPlayerFinderPage() {
   const { isAdmin, activeTeam, selectedTeam, setSelectedTeam, allTeams } = useAdminTeam(profile);
   const board = useWomensRosterBoard(activeTeam, user?.id || "");
 
-  const [boardStatus, setBoardStatus] = useState("loading");   // "loading" | "loaded" | "failed"
-  function loadBoard() {
-    setBoardStatus("loading");
-    board.loadPortalBoard().then(ok => setBoardStatus(ok ? "loaded" : "failed"));
-  }
   useEffect(() => {
-    loadBoard();
+    board.loadPortalBoard();
     if (activeTeam) board.loadReturningRoster(activeTeam);
   }, [activeTeam, user?.id]);
 
@@ -28,8 +24,9 @@ export function WomensPlayerFinderPage() {
         <div className="app-top finder-top">
           <h1>Player Finder</h1>
           {isAdmin && <TeamAutocomplete value={selectedTeam} onChange={setSelectedTeam} teams={allTeams} placeholder="Select team…" />}
+          <BoardFreshness status={board.boardStatus} updatedAt={board.boardUpdatedAt} onRefresh={board.loadPortalBoard} style={{ marginLeft: "auto" }} />
         </div>
-        <PlayerFinder board={board} team={activeTeam} boardStatus={boardStatus} onReloadBoard={loadBoard} sport="womens" />
+        <PlayerFinder board={board} team={activeTeam} sport="womens" />
       </div>
     </>
   );
