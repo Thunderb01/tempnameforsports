@@ -262,7 +262,7 @@ function LegacyHistoricalBoard({ year, yearSelect }) {
             Metrics are percentile ranks <strong>within each season</strong> — comparable within a
             year, not across eras (yet). NIL values and OVR are what each player would be worth in
             today's market — a production-based estimate, not verified market data.
-            Seasons before the full board archive have no tags or transfer-portal history, and
+            Seasons before the full board archive have no traits or transfer-portal history, and
             2009 has no archetypes.
           </div>
 

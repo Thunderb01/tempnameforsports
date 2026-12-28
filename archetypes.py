@@ -36,6 +36,8 @@ condition reading it is "not met" and the player falls to the next rule.
     drb_pct     defensive rebound %, whole number
     stl_40      steals per 40 minutes
     min_pct     share of team minutes played, whole number (40 = 40%)
+    ast_pct     assist rate: % of teammates' baskets assisted, whole number
+    ast_rank    ast_pct's percentile within position (rank_within_position)
 
 `bucket` is the 4-bucket peer group (Guard/Wing/Forward/Big, same vocabulary
 as torvik_metrics.normalise_pos / src/lib/positions.js legacyBucketFor()).
@@ -58,7 +60,7 @@ from collections import defaultdict
 COMPOSITES = ["sei", "ath", "ris", "dds", "cdi", "shot_difficulty"]
 # off_ball_shooter: 0 = no, 1 = qualifies, 2 = proven elite (off_ball_shooting.py).
 RAW_STATS = ["usg", "three_pct", "tpa_pg", "ast_to", "blk_40", "rim_share", "rim_fg_pct", "off_ball_shooter",
-             "orb_pct", "drb_pct", "stl_40", "min_pct"]
+             "orb_pct", "drb_pct", "stl_40", "min_pct", "ast_pct", "ast_rank"]
 ALL_INPUTS = COMPOSITES + RAW_STATS
 
 # The five composites the star counts run over. Shot Difficulty is excluded
@@ -82,11 +84,25 @@ GROUPS = ["guard", "wing", "forward", "big"]
 # A rule with conditions=None is the group's catch-all Role label.
 # All-Around Star has no usage minimum and needs three metrics at 90+, not four
 # (2026-12-24, by request). Superstar and Dominant keep USG 20+.
+#
+# 2026-12-28, by request: All-Around Star was "any three metrics at 90+", which
+# covered 300 players and didn't say what they do well. It now needs scoring,
+# playmaking and defense all at 90+. The rest get their normal archetype with the
+# Elite prefix (see classify()).
+_ALL_AROUND = [("sei", ">=", 90), ("cdi", ">=", 90), ("dds", ">=", 90)]
+
+# Rare skill first (2026-12-28, by request): a big, forward or wing in the top 5%
+# of their position in assist rate is labelled for the passing, before the common
+# scoring and rim-protecting rules get a look. No AST/TO bar, by decision (the
+# Turnover-Prone trait covers it). Uses the actual assist rate, not cdi, which
+# mixes in other things. The label's normal rule still applies further down.
+_RARE_PASSER = [("ast_rank", ">=", 95), ("min_pct", ">=", 20)]
+
 RULES = {
     "guard": [
         ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
         ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
-        ("all_around_star",    "All-Around Star Guard",   [("count90", ">=", 3)]),
+        ("all_around_star",    "All-Around Star Guard", _ALL_AROUND),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
         ("scoring_guard",      "Scoring Guard",           [("usg", ">", 22), ("any", [("sei", ">=", 65), ("shot_difficulty", ">=", 70)])]),
@@ -107,8 +123,9 @@ RULES = {
     ],
     "wing": [
         ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Wing",    [("count90", ">=", 3)]),
+        ("all_around_star",    "All-Around Star Wing", _ALL_AROUND),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
+        ("rare_passer",        "Playmaking Wing",         _RARE_PASSER),
         ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
         ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
         ("athletic_slasher",   "Athletic Slasher",        [("ath", ">=", 75), ("ris", ">=", 65), ("rim_share", ">=", 0.35)]),
@@ -131,8 +148,9 @@ RULES = {
     # Cutoffs are first drafts, to be tuned against the preview.
     "forward": [
         ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Forward", [("count90", ">=", 3)]),
+        ("all_around_star",    "All-Around Star Forward", _ALL_AROUND),
         ("off_ball_shooter",   "Off-Ball Shooting Forward", [("off_ball_shooter", ">=", 1)]),
+        ("rare_passer",        "Point Forward",           _RARE_PASSER),
         ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
         # Inside-Out and Interior come before Shot-Creating: they're the more
         # specific high-usage profiles, and Shot-Creating otherwise took 127
@@ -159,7 +177,8 @@ RULES = {
     "big": [
         ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
         ("dominant",           "Dominant Big",            [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Big",     [("count90", ">=", 3)]),
+        ("all_around_star",    "All-Around Star Big", _ALL_AROUND),
+        ("rare_passer",        "Hub Big",                 _RARE_PASSER),
         ("rim_protector",      "Rim Protector",           [("blk_40", ">", 1.5), ("dds", ">=", 70), ("tpa_pg", "<", 1)]),
         ("inside_out",         "Inside-Out Scoring Big",  [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("stretch",            "Stretch Big",             [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
@@ -180,9 +199,15 @@ RULES = {
     ],
 }
 
+# Labels that are stars by name; they never get the Elite prefix.
+STAR_LABELS = {label for rules in RULES.values() for slug, label, _conds in rules
+               if slug.startswith(("superstar", "dominant", "all_around"))}
+
 # ── Elite modifier (spec section 9) ───────────────────────────────────────────
-# Base archetype -> the two composites that must BOTH clear the elite bar.
-# Superstar / All-Around / Dominant / Role labels are deliberately absent:
+# Two ways to earn it: three or more of the five metrics at 90+ (any archetype but
+# star and Role ones; 2026-12-28, by request), or this archetype's own pair:
+# base archetype -> the two composites that must BOTH clear the elite bar.
+# Star labels (STAR_LABELS) and Role labels are deliberately absent:
 # they never get the prefix.
 ELITE_COMPOSITES = {
     "Lead Creator":           ("cdi", "sei"),
@@ -252,6 +277,7 @@ def _build_default_params():
         "star.high": 95,     # "count at 95"
         "star.low": 90,      # "count at 90"
         "elite.threshold": 95,
+        "elite.count90_min": 3,
     }
     for group, rules in RULES.items():
         for slug, _label, conds in rules:
@@ -335,7 +361,7 @@ MIN_PEER_POOL = 25
 def rank_within_position(entries, keys=COMPOSITES, min_pool=MIN_PEER_POOL):
     """entries: list of (bucket, inputs). Returns a new inputs dict per entry
     with every `keys` value replaced by its percentile (0-100) among the
-    entries in the same bucket. Missing stays missing."""
+    entries in the same bucket. Missing stays missing. Also adds ast_rank."""
     pools = defaultdict(list)
     for bucket, inputs in entries:
         for k in keys:
@@ -355,7 +381,26 @@ def rank_within_position(entries, keys=COMPOSITES, min_pool=MIN_PEER_POOL):
             lo, hi = bisect.bisect_left(pool, v), bisect.bisect_right(pool, v)
             ranked[k] = (lo + (hi - lo) / 2) / len(pool) * 100
         out.append(ranked)
-    return out
+    return add_passing_rank(out, [b for b, _ in entries], min_pool)
+
+
+PASSING_POOL_MIN_PCT = 20   # same "who counts" cutoff as torvik_metrics.py
+
+
+def add_passing_rank(rows, buckets, min_pool=MIN_PEER_POOL):
+    """Sets ast_rank on each inputs dict: the share of position peers (20%+ of
+    minutes) with a lower assist rate. Unknown when the pool is too small."""
+    pools = defaultdict(list)
+    for b, r in zip(buckets, rows):
+        a, m = _num(r.get("ast_pct")), _num(r.get("min_pct"))
+        if a is not None and m is not None and m >= PASSING_POOL_MIN_PCT:
+            pools[b].append(a)
+    for pool in pools.values():
+        pool.sort()
+    for b, r in zip(buckets, rows):
+        a, pool = _num(r.get("ast_pct")), pools.get(b, [])
+        r["ast_rank"] = None if a is None or len(pool) < min_pool else bisect.bisect_left(pool, a) / len(pool) * 100
+    return rows
 
 
 def group_for_bucket(bucket):
@@ -397,6 +442,8 @@ def classify(inputs, bucket, params=None):
     elif base in OFF_BALL_SHOOTER_LABELS:
         # Elite = the same proven group that gets the NIL bonus.
         elite = values["off_ball_shooter"] >= 2
+    if base not in STAR_LABELS and not base.startswith("Role ") and c_lo >= p["elite.count90_min"]:
+        elite = True
 
     return {
         "group": group,
@@ -431,9 +478,13 @@ DISPLAY_RULES_PATH = "data/archetype_rules.json"
 
 
 def display_rules():
+    # A label can have an earlier shortcut rule (rare_passer) besides its normal one.
+    shortcut = {g: {label: conds for slug, label, conds in rules if slug == "rare_passer"} for g, rules in RULES.items()}
     return {
+        "stars": sorted(STAR_LABELS),
+        "shortcuts": {g: r for g, r in shortcut.items() if r},
         "elite": {k: list(v) for k, v in ELITE_COMPOSITES.items()},
-        "rules": {g: {label: conds or [] for _slug, label, conds in rules} for g, rules in RULES.items()},
+        "rules": {g: {label: conds or [] for slug, label, conds in rules if slug != "rare_passer"} for g, rules in RULES.items()},
     }
 
 

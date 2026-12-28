@@ -47,14 +47,22 @@ check(A.star_counts({"shot_difficulty": 99}) == (0, 0), "Shot Difficulty exclude
 star = dict(sei=96, ath=96, ris=96, dds=80, cdi=96, usg=25)
 check(label("Guard", **star) == "Superstar Lead Guard", "superstar lead guard")
 check(label("Guard", **{**star, "cdi": 80, "dds": 96}) == "Superstar Two-Way Guard", "two-way")
-check(label("Guard", **{**star, "usg": 19}) == "All-Around Star Guard", "superstar needs USG 20+, else all-around")
-check(label("Guard", **{**star, "usg": None}) == "All-Around Star Guard", "missing usage blocks superstar, not all-around")
+check(label("Guard", **{**star, "usg": 19}) not in A.STAR_LABELS, "superstar needs USG 20+")
+check(label("Guard", **{**star, "usg": None}) not in A.STAR_LABELS, "missing usage blocks superstar")
 check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=19) == "All-Around Star Big", "big superstar tiers need USG 20+")
 for grp in ("Guard", "Wing", "Forward", "Big"):
-    check(label(grp, sei=91, ath=91, ris=91, dds=50, cdi=50, usg=12) == f"All-Around Star {grp}", f"{grp}: three at 90+ is a star at any usage")
-    check("Star" not in label(grp, sei=91, ath=91, ris=89, dds=50, cdi=50, usg=30), f"{grp}: two at 90+ isn't a star")
+    # All-Around Star = scoring, playmaking and defense at 90+, at any usage.
+    check(label(grp, sei=91, cdi=91, dds=91, usg=12) == f"All-Around Star {grp}", f"{grp}: all three")
+    for low in ("sei", "cdi", "dds"):
+        vals = {**dict(sei=91, cdi=91, dds=91, ath=91, ris=91, usg=12), low: 89}
+        check(label(grp, **vals) not in A.STAR_LABELS, f"{grp}: not all-around with {low} at 89")
 check(not any("usg" in k for k in A.DEFAULT_PARAMS if "all_around" in k), "all-around star doesn't read usage")
-check(label("Guard", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Guard", "all-around")
+# Three metrics at 90+ makes the normal archetype Elite, pair or no pair.
+rp = dict(blk_40=2.2, tpa_pg=0.2, usg=20.6)
+check(label("Big", sei=91, ath=91, ris=60, dds=91, **rp) == "Elite Rim Protector", "three at 90+ -> Elite")
+check(label("Big", sei=91, ath=60, ris=60, dds=91, **rp) == "Rim Protector", "two at 90+ isn't Elite")
+check(label("Big", sei=60, ath=60, ris=95, dds=95, **rp) == "Elite Rim Protector", "the 95+ pair still works")
+check(label("Guard", sei=50, ath=91, ris=91, dds=91) == "Role Guard", "a Role label never gets the prefix")
 check(label("Guard", usg=23, cdi=75, shot_difficulty=60) == "Lead Creator", "lead creator")
 check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lead creator usg is strictly > 22")
 # Scoring Guard's either/or
@@ -88,7 +96,7 @@ check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant 
 
 # ── Forward (Wing/Big mix + Point Forward) ───────────────────────────────────
 check(label("Forward", sei=96, ath=96, ris=96, dds=96, cdi=10, usg=20) == "Superstar Forward", "superstar forward")
-check(label("Forward", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "All-Around Star Forward", "all-around forward")
+check(label("Forward", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "Elite Secondary Scoring Forward", "forward without playmaking isn't all-around")
 check(label("Forward", cdi=75, ast_to=1.3, usg=18) == "Point Forward", "point forward")
 check(label("Forward", cdi=75, ast_to=1.3, usg=17) != "Point Forward", "point forward needs usage")
 check(label("Forward", cdi=80, ast_to=2.0, usg=25, shot_difficulty=90) == "Point Forward",
@@ -145,6 +153,22 @@ for grp in ("Guard", "Wing", "Forward", "Big"):
     check(label(grp, tpa_pg=4, three_pct=0.25) == "Volume Shooter", f"{grp}: volume shooter")
     check(label(grp, tpa_pg=4, three_pct=0.24) == f"Role {grp}", f"{grp}: under 25% isn't a volume shooter")
 
+# ── Rare skill first: top-5% passers (2026-12-28) ────────────────────────────
+rare = dict(ast_rank=95, min_pct=20)
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, **rare) == "Hub Big", "passing beats interior scoring")
+check(label("Big", blk_40=2, dds=90, tpa_pg=0.5, **rare) == "Hub Big", "passing beats rim protection")
+check(label("Forward", usg=24, ris=97, tpa_pg=0.5, cdi=89, ast_to=0.8, **rare) == "Point Forward", "no AST/TO bar for a top-5% passer")
+check(label("Wing", usg=25, shot_difficulty=90, **rare) == "Playmaking Wing", "passing wing")
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, ast_rank=94.9, min_pct=60) == "Interior Scorer", "just under the top 5%")
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, ast_rank=99, min_pct=19) == "Interior Scorer", "needs 20% of minutes")
+check(label("Guard", usg=23, sei=65, ast_rank=99, min_pct=60) == "Scoring Guard", "guards have no shortcut: passing isn't rare there")
+check(label("Big", sei=91, cdi=91, dds=91, **rare) == "All-Around Star Big", "stars still come first")
+peers = [("Big", dict(ast_pct=float(i), min_pct=50)) for i in range(100)]
+pr = A.rank_within_position(peers + [("Big", dict(ast_pct=99.5, min_pct=5)), ("Big", dict(ast_pct=None, min_pct=50))])
+check(pr[95]["ast_rank"] == 95 and pr[94]["ast_rank"] == 94, "assist rate ranked within position; low-minute players aren't peers")
+check(pr[101]["ast_rank"] is None, "missing assist rate stays unknown")
+check(A.rank_within_position(peers[:10])[9]["ast_rank"] is None, "small pool: unknown, not a raw score")
+
 # ── Exported rules for the site ──
 with open(A.DISPLAY_RULES_PATH, encoding="utf-8") as f:
     check(f.read() == A.display_rules_json(), "data/archetype_rules.json is current (run: python archetypes.py)")
@@ -155,8 +179,8 @@ check(label("Big", usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=94) == "Stretch 
 r = A.classify(dict(usg=18, tpa_pg=3, three_pct=0.4, sei=95, ath=95), "Big")
 check(r["base"] == "Stretch Big" and r["elite"], "base stays unprefixed for coach-fit grouping")
 check(label("Guard", ris=40, rim_share=0.1, sei=99, ath=99) == "Role Guard", "Role never gets Elite")
-check(all(not b.startswith(("Superstar", "All-Around", "Dominant", "Role")) for b in A.ELITE_COMPOSITES),
-      "no Superstar/All-Around/Dominant/Role in the Elite table")
+check(all(b not in A.STAR_LABELS and not b.startswith("Role") for b in A.ELITE_COMPOSITES),
+      "no star or Role label in the Elite table")
 all_labels = {lab for rules in A.RULES.values() for _s, lab, _c in rules}
 check(set(A.ELITE_COMPOSITES) <= all_labels, "every Elite entry names a real base archetype")
 

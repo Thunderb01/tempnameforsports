@@ -1,4 +1,60 @@
 {
+ "stars": [
+  "All-Around Star Big",
+  "All-Around Star Forward",
+  "All-Around Star Guard",
+  "All-Around Star Wing",
+  "Dominant Big",
+  "Superstar Forward",
+  "Superstar Hub Big",
+  "Superstar Lead Guard",
+  "Superstar Two-Way Guard",
+  "Superstar Wing"
+ ],
+ "shortcuts": {
+  "wing": {
+   "Playmaking Wing": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  },
+  "forward": {
+   "Point Forward": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  },
+  "big": {
+   "Hub Big": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  }
+ },
  "elite": {
   "Lead Creator": [
    "cdi",
@@ -167,9 +223,19 @@
    ],
    "All-Around Star Guard": [
     [
-     "count90",
+     "sei",
      ">=",
-     3
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
     ]
    ],
    "Off-Ball Shooter": [
@@ -412,9 +478,19 @@
    ],
    "All-Around Star Wing": [
     [
-     "count90",
+     "sei",
      ">=",
-     3
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
     ]
    ],
    "Off-Ball Shooter": [
@@ -652,9 +728,19 @@
    ],
    "All-Around Star Forward": [
     [
-     "count90",
+     "sei",
      ">=",
-     3
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
     ]
    ],
    "Off-Ball Shooting Forward": [
@@ -960,9 +1046,19 @@
    ],
    "All-Around Star Big": [
     [
-     "count90",
+     "sei",
      ">=",
-     3
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
     ]
    ],
    "Rim Protector": [

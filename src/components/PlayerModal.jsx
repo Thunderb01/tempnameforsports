@@ -8,6 +8,7 @@ import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { PlayerTags } from "@/components/PlayerTags";
 import { archetypeWhy } from "@/lib/archetypeDisplay";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
@@ -57,6 +58,21 @@ const ADV_ROWS = [
 //   { key: "ris", label: "RIS" },
 // ];
 
+// Opens and closes an optional part of the card (Traits, Advanced).
+function TogglePill({ open, onClick, children }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onClick} style={{
+      fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20, cursor: "pointer", border: "1px solid",
+      background:  open ? "rgba(91,156,246,.2)" : "transparent",
+      color:       open ? "#5b9cf6" : "rgba(255,255,255,.4)",
+      borderColor: open ? "rgba(91,156,246,.5)" : "rgba(255,255,255,.15)",
+      transition: "all .15s",
+    }}>
+      {children}
+    </button>
+  );
+}
+
 // `season`: pass when showing an archived season, so pre-revamp valuations
 // are rated on the legacy dollar scale (see valueCeilingFor in @/lib/nilBudget).
 export function PlayerModal({ player, onClose, onReplace, sport = "mens", season = null }) {
@@ -65,12 +81,21 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   const [loadingStats, setLoadingStats] = useState(true);
   const [profileIdx, setProfileIdx] = useState(0);
   const [showAdv, setShowAdv] = useState(false);
+  const [showTags, setShowTags] = useState(false);
   const [archetypes, setArchetypes] = useState([]);
   const [nilVisible] = useNilVisible();
   const valueCeiling = valueCeilingFor({ sport, season });
   const overall = overallFor(player, valueCeiling);
   // Pages that don't load the level fields fall back to the stats rows.
   const level = projectedLevelFor(player, { sport, season, statsRow: stats?.[0] });
+  // Tags are per season and men's only. An archived season uses its own; the
+  // live card uses the newest season's, never an older one's.
+  const tags = sport === "womens" ? null
+    : season != null ? player.tags
+    : stats?.[0]?.tags ?? player.tags;
+  // Same cutoff as MIN_MINUTES_PCT in player_tags.py.
+  const tooFewMinutes = sport !== "womens" && season == null && stats?.[0]?.torvik_min_pct < 20;
+  const hasTags = tags != null || tooFewMinutes; // otherwise no button
   // Multi-season blend (CLAUDE.md "Overall (multi-season) rating") -- a
   // different number from the market-value `overall` above. null on any
   // player the pipeline hasn't recomputed since the *_overall columns were
@@ -216,21 +241,12 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
           <div className="modal-section">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
               <h4 style={{ margin: 0 }}>Stats</h4>
-              {stats && (
-                <button
-                  onClick={() => setShowAdv(v => !v)}
-                  style={{
-                    fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20, cursor: "pointer", border: "1px solid",
-                    background: showAdv ? "rgba(91,156,246,.2)" : "transparent",
-                    color:      showAdv ? "#5b9cf6" : "rgba(255,255,255,.4)",
-                    borderColor: showAdv ? "rgba(91,156,246,.5)" : "rgba(255,255,255,.15)",
-                    transition: "all .15s",
-                  }}
-                >
-                  Advanced
-                </button>
-              )}
+              <div style={{ display: "flex", gap: 6 }}>
+                {hasTags && <TogglePill open={showTags} onClick={() => setShowTags(v => !v)}>Traits</TogglePill>}
+                {stats && <TogglePill open={showAdv} onClick={() => setShowAdv(v => !v)}>Advanced</TogglePill>}
+              </div>
             </div>
+            {hasTags && showTags && <PlayerTags tags={tags} emptyText="Not enough minutes yet (needs 20% of team minutes)" />}
             {stats && stats[0]?.torvik_min_pct != null && stats[0].torvik_min_pct < 30 && (
               <div style={{
                 display: "flex", alignItems: "flex-start", gap: 8,

@@ -329,6 +329,12 @@ rather than guessing.
   Archetypes come from `vw_players.archetype_base/_elite/_group`
   (`supabase/add_archetypes_to_view.sql`). The view has no plain `archetype`
   column; build the label with `archetypeFromRow()` (`archetypeDisplay.js`).
+- **Coaches see these as "Traits"** (2026-12-28, by request); code and columns say tags.
+- **Player card (2026-12-28, by request)**: a "Traits" button beside
+  "Advanced", closed by default, opens `PlayerTags.jsx`: the newest season's
+  tags as Strengths and Limitations, each with its threshold, because the all-around archetypes don't say what a player does well. Text and the
+  strength/limitation split are in `src/lib/tagDisplay.js`; the build test checks
+  its cutoffs against `player_tags.py`, so change both together.
 - Runs last in `run_season_pipeline.py`; `archive_season.py` archives the
   result. Known: Non-Passer lands on 52% of players (the average is pulled up
   by a few great passers); kept as on the sheet.
@@ -1081,6 +1087,22 @@ without `--write` to see what it would assign.
   keep USG 20+. A star label replaces the style label, by decision. Specialists
   (elite scorers, elite shooters) keep their role label and aren't stars.
   Player tags (`playerTags.js`) will show beside the archetype and be a filter.
+- **All-Around Star needs scoring, playmaking and defense all at 90+
+  (2026-12-28, by request; replaces the rule above).** "Any three metrics" held
+  300 players on the 2027 board and didn't say what they do well; 18 are left.
+  The other 282 get their normal archetype, and **three or more metrics at 90+
+  now earns the Elite prefix** on any archetype but star and Role ones, besides
+  the old route (the archetype's own pair at 95+). The transfer study's "Star"
+  family is `count90 >= 3`, not the label, so projected levels don't change.
+- **Rare skill first: passing (2026-12-28, by request).** A big, forward or wing
+  in the top 5% of their position in assist rate (`ast_rank`, 20%+ of minutes) is
+  labelled Hub Big, Point Forward or Playmaking Wing before the scoring and
+  rim-protecting rules are read (`_RARE_PASSER`). Interior scorers are common,
+  passing bigs aren't. No AST/TO bar, by decision. It reads the actual assist
+  rate, not `cdi`. Moves 51 players on the 2027 board. Stars and off-ball shooters
+  still come first. The card's "why" reads these rules from `shortcuts` in
+  `archetype_rules.json`. Shot-blocking and rebounding guards are rare too but have
+  no archetype yet.
 - **Rotation archetypes (2026-12-24, by request: everyone playing 10-15+ mpg
   should have one).** Secondary Scoring, Perimeter Stopper / Lockdown Forward,
   Spot-Up Shooter, Two-Way Big, rebounders and others sit just above each
