@@ -9,7 +9,7 @@ const both = { level: "HM Starter", ceiling: "HM All-Conference" };
 
 eq(projectedLevelFor(levelFieldsFromRow(db("HM Starter", "HM All-Conference"))), both, "mapped player");
 eq(projectedLevelFor(db("HM Starter", "HM All-Conference")), both, "raw row");
-eq(projectedLevelFor(levelFieldsFromRow(db("LM Starter", "LM Starter"))), { level: "LM Starter", ceiling: null }, "same ceiling hidden");
+eq(projectedLevelFor(levelFieldsFromRow(db("LM Starter", "LM Starter"))), { level: "LM Starter", ceiling: "LM Starter" }, "same ceiling still shown");
 eq(projectedLevelFor(levelFieldsFromRow(db(null, null))), { level: null, ceiling: null }, "not enough minutes");
 // No column yet -> old label (null). Same for women's and past seasons.
 eq(projectedLevelFor(levelFieldsFromRow({})), null, "column missing");

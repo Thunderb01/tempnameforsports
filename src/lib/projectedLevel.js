@@ -13,7 +13,7 @@ export function levelFieldsFromRow(row) {
 /**
  * null  -> no new label here: show the old tier label.
  * {level: null} -> live men's player without enough minutes for one.
- * {level, ceiling} -> ceiling is null when it equals the level.
+ * {level, ceiling} -> ceiling can equal the level, and is shown anyway (by request).
  * statsRow: newest player_stats row, for pages that don't load the fields.
  */
 export function projectedLevelFor(p, { sport = "mens", season = null, statsRow = null } = {}) {
@@ -21,7 +21,7 @@ export function projectedLevelFor(p, { sport = "mens", season = null, statsRow =
   const own = p.projectedLevel !== undefined ? levelPair(p) : fromRow(p);
   const found = own ?? (season == null ? fromRow(statsRow) : null);
   if (!found || (season != null && !found.level)) return null;
-  return { level: found.level, ceiling: found.ceiling === found.level ? null : found.ceiling };
+  return { level: found.level, ceiling: found.ceiling };
 }
 
 // Best first, as filter groups. Names match SHOWN and ROLES in assign_player_levels.py.
