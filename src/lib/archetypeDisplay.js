@@ -54,21 +54,28 @@ const FORMAT = {
   rim_share:  v => `${share(v)} of shots at the rim`,
   rim_fg_pct: v => `${share(v)} shooting at the rim`,
   min_pct:    v => `${pct(v)} of minutes`,
+  ast_pct:    v => `${pct(v)} assist rate`,
 };
 const LAST = ["usg", "min_pct"]; // context, not the reason itself
 
 /** The inputs behind a label, most telling first. */
 export function archetypeReasonFields(label, group, inputs) {
   const { elite, base } = splitArchetype(label);
-  const conds = RULES.rules[group]?.[base];
-  if (!conds?.length || !inputs) return [];
+  const normal = RULES.rules[group]?.[base];
+  if (!normal?.length || !inputs) return [];
   const num = f => (typeof inputs[f] === "number" ? inputs[f] : null);
+
+  // A top-5% passer got the label for that alone, so say so first.
+  const shortcut = RULES.shortcuts[group]?.[base];
+  const rarePasser = shortcut?.every(([f, o, c]) => num(f) != null && OPS[o](num(f), c));
+  const conds = rarePasser ? [] : normal;
 
   // Elite comes from the archetype's own pair at 95+, else from three or more
   // metrics at 90+: then those are the reason, best first.
   const pair = RULES.elite[base] ?? [];
   const at90 = STAR_COMPOSITES.filter(f => num(f) >= 90).sort((a, b) => num(b) - num(a));
-  const fields = !elite ? [] : at90.length >= 3 && !pair.every(f => num(f) >= 95) ? at90 : [...pair];
+  const fields = rarePasser ? ["ast_pct", "cdi"] : [];
+  fields.push(...(!elite ? [] : at90.length >= 3 && !pair.every(f => num(f) >= 95) ? at90 : pair));
   for (const [field, op, cut] of conds) {
     if (field === "count95" || field === "count90") {
       const bar = field === "count95" ? 95 : 90;

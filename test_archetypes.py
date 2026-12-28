@@ -153,6 +153,22 @@ for grp in ("Guard", "Wing", "Forward", "Big"):
     check(label(grp, tpa_pg=4, three_pct=0.25) == "Volume Shooter", f"{grp}: volume shooter")
     check(label(grp, tpa_pg=4, three_pct=0.24) == f"Role {grp}", f"{grp}: under 25% isn't a volume shooter")
 
+# ── Rare skill first: top-5% passers (2026-12-28) ────────────────────────────
+rare = dict(ast_rank=95, min_pct=20)
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, **rare) == "Hub Big", "passing beats interior scoring")
+check(label("Big", blk_40=2, dds=90, tpa_pg=0.5, **rare) == "Hub Big", "passing beats rim protection")
+check(label("Forward", usg=24, ris=97, tpa_pg=0.5, cdi=89, ast_to=0.8, **rare) == "Point Forward", "no AST/TO bar for a top-5% passer")
+check(label("Wing", usg=25, shot_difficulty=90, **rare) == "Playmaking Wing", "passing wing")
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, ast_rank=94.9, min_pct=60) == "Interior Scorer", "just under the top 5%")
+check(label("Big", usg=26, ris=91, tpa_pg=0.5, ast_rank=99, min_pct=19) == "Interior Scorer", "needs 20% of minutes")
+check(label("Guard", usg=23, sei=65, ast_rank=99, min_pct=60) == "Scoring Guard", "guards have no shortcut: passing isn't rare there")
+check(label("Big", sei=91, cdi=91, dds=91, **rare) == "All-Around Star Big", "stars still come first")
+peers = [("Big", dict(ast_pct=float(i), min_pct=50)) for i in range(100)]
+pr = A.rank_within_position(peers + [("Big", dict(ast_pct=99.5, min_pct=5)), ("Big", dict(ast_pct=None, min_pct=50))])
+check(pr[95]["ast_rank"] == 95 and pr[94]["ast_rank"] == 94, "assist rate ranked within position; low-minute players aren't peers")
+check(pr[101]["ast_rank"] is None, "missing assist rate stays unknown")
+check(A.rank_within_position(peers[:10])[9]["ast_rank"] is None, "small pool: unknown, not a raw score")
+
 # ── Exported rules for the site ──
 with open(A.DISPLAY_RULES_PATH, encoding="utf-8") as f:
     check(f.read() == A.display_rules_json(), "data/archetype_rules.json is current (run: python archetypes.py)")

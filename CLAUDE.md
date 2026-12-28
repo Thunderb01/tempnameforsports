@@ -1094,6 +1094,15 @@ without `--write` to see what it would assign.
   now earns the Elite prefix** on any archetype but star and Role ones, besides
   the old route (the archetype's own pair at 95+). The transfer study's "Star"
   family is `count90 >= 3`, not the label, so projected levels don't change.
+- **Rare skill first: passing (2026-12-28, by request).** A big, forward or wing
+  in the top 5% of their position in assist rate (`ast_rank`, 20%+ of minutes) is
+  labelled Hub Big, Point Forward or Playmaking Wing before the scoring and
+  rim-protecting rules are read (`_RARE_PASSER`). Interior scorers are common,
+  passing bigs aren't. No AST/TO bar, by decision. It reads the actual assist
+  rate, not `cdi`. Moves 51 players on the 2027 board. Stars and off-ball shooters
+  still come first. The card's "why" reads these rules from `shortcuts` in
+  `archetype_rules.json`. Shot-blocking and rebounding guards are rare too but have
+  no archetype yet.
 - **Rotation archetypes (2026-12-24, by request: everyone playing 10-15+ mpg
   should have one).** Secondary Scoring, Perimeter Stopper / Lockdown Forward,
   Spot-Up Shooter, Two-Way Big, rebounders and others sit just above each

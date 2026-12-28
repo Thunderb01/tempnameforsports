@@ -11,6 +11,50 @@
   "Superstar Two-Way Guard",
   "Superstar Wing"
  ],
+ "shortcuts": {
+  "wing": {
+   "Playmaking Wing": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  },
+  "forward": {
+   "Point Forward": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  },
+  "big": {
+   "Hub Big": [
+    [
+     "ast_rank",
+     ">=",
+     95
+    ],
+    [
+     "min_pct",
+     ">=",
+     20
+    ]
+   ]
+  }
+ },
  "elite": {
   "Lead Creator": [
    "cdi",

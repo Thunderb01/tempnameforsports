@@ -118,6 +118,8 @@ INPUT_SOURCES = {
     "drb_pct":         ("csv", "drb_pct"),
     "stl_40":          ("csv", "stl_40"),
     "min_pct":         ("csv", "min_pct"),
+    "ast_pct":         ("csv", "ast_pct"),
+    "ast_rank":        None,  # added by archetypes.rank_within_position
     "off_ball_shooter": ("csv", "off_ball_shooter"),  # added by add_off_ball_shooters
 }
 
@@ -176,6 +178,7 @@ def derive_csv_stats(row):
         "drb_pct":    g("DRB_per"),
         "stl_40":     stl_40 * 40 if stl_40 is not None else None,
         "min_pct":    g("Min_per"),
+        "ast_pct":    g("AST_per"),
         "_role":      row.get("role"),
     }
 
@@ -321,7 +324,7 @@ def print_report(records, n_no_bucket, n_no_stats):
         print(f"\n  ── {g.title()}s ({len(rows)}) {'─' * 50}")
         counts = Counter(r["result"]["base"] for r in rows)
         elites = Counter(r["result"]["base"] for r in rows if r["result"]["elite"])
-        order = [label for _s, label, _c in A.RULES[g]]
+        order = list(dict.fromkeys(label for _s, label, _c in A.RULES[g]))
         for label in order:
             n = counts.get(label, 0)
             e = elites.get(label, 0)
@@ -437,7 +440,7 @@ def main():
         print(f"  Ranking composites within position ({args.year} metrics are shrunk toward 50)")
         ranked = A.rank_within_position([(r["bucket"], r["scores"]) for r in pending])
     else:
-        ranked = [r["scores"] for r in pending]
+        ranked = A.add_passing_rank([dict(r["scores"]) for r in pending], [r["bucket"] for r in pending])
 
     records = []
     for r, inputs in zip(pending, ranked):

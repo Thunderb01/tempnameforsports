@@ -30,6 +30,10 @@ eq(archetypeReasonFields("Elite Rim Protector", "big", { sei: 99, ath: 99, ris: 
   "Elite from the archetype's own pair is explained by the pair");
 eq(archetypeReasonFields("Perimeter Stopper", "guard", { dds: 90, min_pct: 60, stl_40: 1, blk_40: 0.7, drb_pct: 20 }),
   ["dds", "blk_40", "min_pct"], "the first condition actually met explains an 'any'");
+eq(archetypeWhy("Hub Big", row("Hub Big", "big", { ast_rank: 99, ast_pct: 28.4, min_pct: 60, cdi: 98, ast_to: 0.9 })),
+  "28% assist rate  ·  Playmaking 98th", "a rare passer is explained by the passing");
+eq(archetypeReasonFields("Elite Hub Big", "big", { ast_rank: 99, ast_pct: 28, min_pct: 60, cdi: 99, ath: 98, ris: 91 }), ["ast_pct", "cdi", "ath"]);
+eq(archetypeReasonFields("Hub Big", "big", { ast_rank: 80, ast_pct: 14, min_pct: 60, cdi: 75, ast_to: 1.6 }), ["cdi", "ast_to"], "the normal rule keeps its own reason");
 eq(archetypeWhy("Table Setter", row("Role Guard", "guard", { cdi: 71 })), null, "another label's numbers never explain this one");
 eq(archetypeWhy("Role Guard", row("Role Guard", "guard", { cdi: 71 })), null);
 eq(archetypeWhy("Table Setter", null), null);
