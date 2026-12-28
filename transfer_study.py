@@ -37,7 +37,6 @@ from concurrent.futures import ProcessPoolExecutor
 warnings.filterwarnings("ignore")
 import numpy as np
 import pandas as pd
-from archetypes import STAR_LABELS
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
@@ -57,8 +56,10 @@ FAM_WORDS = [  # first match wins; set before looking at any result
 NUM = ["val", "bpm", "mp", "ppg", "usg", "W", "yr_n", "cs", "hasb", "d_val", "d_bpm", "d_mp"]
 
 
-def family(b):
-    if b in STAR_LABELS:
+def family(b, count90=0):
+    # Star = three metrics at 90+, whatever the label says. That's who the family
+    # has always held, so relabelling them doesn't move projected levels.
+    if count90 >= 3:
         return "Star"
     return next((f for f, ws in FAM_WORDS if any(w in b for w in ws)), "Connector")
 
@@ -71,7 +72,7 @@ def level(conf, year):
 
 def season_table(y):
     import archetypes as A, archetype_past_seasons as B, torvik_metrics as T
-    lab = pd.DataFrame([{"pid": p["pid"], "base": p["result"]["base"]} for p in B.label_season(y, A.resolve_params({}))])
+    lab = pd.DataFrame([{"pid": p["pid"], "base": p["result"]["base"], "count90": p["result"]["count90"]} for p in B.label_season(y, A.resolve_params({}))])
     df = T.read_trank_csv(B.paths(y)[0])
     df["pid"] = pd.to_numeric(df["pid"], errors="coerce")
     df = df[df["pid"].notna()].drop_duplicates("pid").reset_index(drop=True)
@@ -96,7 +97,7 @@ def load():
     P["lvl"] = [level(c, y) for c, y in zip(P.conf, P.season)]
     P["val"] = P.porpag.fillna(0) + P.dporpag.fillna(0)
     P["base"] = P.base.fillna("Role (none)")
-    P["fam"] = P.base.map(family)
+    P["fam"] = [family(b, c) for b, c in zip(P.base, P["count90"].fillna(0))]
     rot = (P.mp >= 12) & (P.GP >= 5)
     P["pct"] = np.nan
     for _, i in P.groupby(["season", "lvl"]).groups.items():
@@ -268,7 +269,7 @@ def main():
     p0 = pd.DataFrame(pr[False], index=T.index)
     U = U.assign(**{f"e{r}_0": p0.loc[U.index, r - 1] for r in (1, 2, 3)})
     fa = vs(U.groupby("fam"), "fam"); fa.to_csv(f"{a.out}/by_family.csv"); print("moving up, actual vs expected from production alone"); print(fa.to_string())
-    ar = vs(U.groupby("base"), "base"); ar.insert(0, "family", [family(b) for b in ar.index]); ar.to_csv(f"{a.out}/by_archetype.csv"); print(ar[ar.moves_up >= 25].to_string())
+    ar = vs(U.groupby("base"), "base"); ar.insert(0, "family", [U[U.base == b].fam.mode().iat[0] for b in ar.index]); ar.to_csv(f"{a.out}/by_archetype.csv"); print(ar[ar.moves_up >= 25].to_string())
 
     # ── Preview: today's players at every level ───────────────────────────────
     N, ps = project(P, X, Z[True])

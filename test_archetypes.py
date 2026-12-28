@@ -47,33 +47,22 @@ check(A.star_counts({"shot_difficulty": 99}) == (0, 0), "Shot Difficulty exclude
 star = dict(sei=96, ath=96, ris=96, dds=80, cdi=96, usg=25)
 check(label("Guard", **star) == "Superstar Lead Guard", "superstar lead guard")
 check(label("Guard", **{**star, "cdi": 80, "dds": 96}) == "Superstar Two-Way Guard", "two-way")
-check(label("Guard", **{**star, "usg": 19}) == "Scoring Lead Guard", "superstar needs USG 20+, else all-around")
-check(label("Guard", **{**star, "usg": None}) == "Scoring Lead Guard", "missing usage blocks superstar, not all-around")
-check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=19) in A.STAR_LABELS, "big superstar tiers need USG 20+")
+check(label("Guard", **{**star, "usg": 19}) not in A.STAR_LABELS, "superstar needs USG 20+")
+check(label("Guard", **{**star, "usg": None}) not in A.STAR_LABELS, "missing usage blocks superstar")
+check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=91, usg=19) == "All-Around Star Big", "big superstar tiers need USG 20+")
 for grp in ("Guard", "Wing", "Forward", "Big"):
-    check(label(grp, sei=91, ath=91, ris=91, dds=50, cdi=50, usg=12) in A.STAR_LABELS, f"{grp}: three at 90+ is a star at any usage")
-    check(label(grp, sei=91, ath=91, ris=89, dds=50, cdi=50, usg=30) not in A.STAR_LABELS, f"{grp}: two at 90+ isn't a star")
-check(not any("usg" in k for k in A.DEFAULT_PARAMS if "all_around" in k or ".star_" in k), "all-around star doesn't read usage")
-check(label("Guard", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "Two-Way Scoring Guard", "scoring + defense")
-# All-Around Star is split by which of scoring / playmaking / defense hit 90.
-STYLES = {  # (sei, cdi, dds) at 90+
-    "Guard": {(1, 1, 1): "All-Around Star Guard", (1, 1, 0): "Scoring Lead Guard", (1, 0, 1): "Two-Way Scoring Guard",
-              (0, 1, 1): "Two-Way Lead Guard", (1, 0, 0): "Downhill Scoring Guard", (0, 0, 1): "Slashing Stopper",
-              (0, 1, 0): "Downhill Playmaker"},
-    "Big":   {(1, 1, 1): "All-Around Star Big", (1, 1, 0): "Scoring Hub Big", (1, 0, 1): "Two-Way Scoring Big",
-              (0, 1, 1): "Two-Way Hub Big", (1, 0, 0): "Power Scoring Big", (0, 0, 1): "Defensive Anchor",
-              (0, 1, 0): "Athletic Hub Big"},
-}
-for grp in ("Guard", "Wing", "Forward", "Big"):
-    seen = set()
-    for combo in [(a, b, c) for a in (0, 1) for b in (0, 1) for c in (0, 1) if a + b + c]:
-        s_, p_, d_ = (91 if x else 60 for x in combo)
-        got = label(grp, sei=s_, cdi=p_, dds=d_, ath=91, ris=91, usg=15)
-        seen.add(got)
-        check(got in A.STAR_LABELS, f"{grp} {combo}: three at 90+ is always a star style, got {got}")
-        if grp in STYLES:
-            check(got == STYLES[grp][combo], f"{grp} {combo}: got {got}")
-    check(len(seen) == 7, f"{grp}: seven different styles")
+    # All-Around Star = scoring, playmaking and defense at 90+, at any usage.
+    check(label(grp, sei=91, cdi=91, dds=91, usg=12) == f"All-Around Star {grp}", f"{grp}: all three")
+    for low in ("sei", "cdi", "dds"):
+        vals = {**dict(sei=91, cdi=91, dds=91, ath=91, ris=91, usg=12), low: 89}
+        check(label(grp, **vals) not in A.STAR_LABELS, f"{grp}: not all-around with {low} at 89")
+check(not any("usg" in k for k in A.DEFAULT_PARAMS if "all_around" in k), "all-around star doesn't read usage")
+# Three metrics at 90+ makes the normal archetype Elite, pair or no pair.
+rp = dict(blk_40=2.2, tpa_pg=0.2, usg=20.6)
+check(label("Big", sei=91, ath=91, ris=60, dds=91, **rp) == "Elite Rim Protector", "three at 90+ -> Elite")
+check(label("Big", sei=91, ath=60, ris=60, dds=91, **rp) == "Rim Protector", "two at 90+ isn't Elite")
+check(label("Big", sei=60, ath=60, ris=95, dds=95, **rp) == "Elite Rim Protector", "the 95+ pair still works")
+check(label("Guard", sei=50, ath=91, ris=91, dds=91) == "Role Guard", "a Role label never gets the prefix")
 check(label("Guard", usg=23, cdi=75, shot_difficulty=60) == "Lead Creator", "lead creator")
 check(label("Guard", usg=22, cdi=75, shot_difficulty=60) != "Lead Creator", "lead creator usg is strictly > 22")
 # Scoring Guard's either/or
@@ -107,7 +96,7 @@ check(label("Big", sei=96, ath=96, ris=96, dds=96, cdi=50, usg=20) == "Dominant 
 
 # ── Forward (Wing/Big mix + Point Forward) ───────────────────────────────────
 check(label("Forward", sei=96, ath=96, ris=96, dds=96, cdi=10, usg=20) == "Superstar Forward", "superstar forward")
-check(label("Forward", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "Two-Way Scoring Forward", "two-way scoring forward")
+check(label("Forward", sei=91, ath=91, ris=91, dds=91, cdi=50, usg=20) == "Elite Secondary Scoring Forward", "forward without playmaking isn't all-around")
 check(label("Forward", cdi=75, ast_to=1.3, usg=18) == "Point Forward", "point forward")
 check(label("Forward", cdi=75, ast_to=1.3, usg=17) != "Point Forward", "point forward needs usage")
 check(label("Forward", cdi=80, ast_to=2.0, usg=25, shot_difficulty=90) == "Point Forward",

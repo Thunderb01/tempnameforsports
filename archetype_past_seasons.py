@@ -253,7 +253,7 @@ def report(year, players):
     core = [p for p in players if (p["mpg"] or 0) >= 10 and (p["gp"] or 0) >= 5]
     missing = [p for p in core if not p["has_pbp"]]
     role = sum(p["result"]["base"].startswith("Role ") for p in core)
-    star = sum(p["result"]["base"] in A.STAR_LABELS for p in core)
+    star = sum(p["result"]["count90"] >= 3 for p in core)
     elite = sum(p["result"]["elite"] for p in core)
     print(f"  {year}: {len(players)} labelled | 10+ mpg: {len(core)}, with play-by-play "
           f"{len(core) - len(missing)} ({1 - len(missing) / len(core):.2%}), relinked {sum(p['linked'] for p in core)} | "

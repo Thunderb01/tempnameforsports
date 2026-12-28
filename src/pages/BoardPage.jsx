@@ -795,14 +795,14 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                 </FilterField>
               )}
               {tagOpts.length > 0 && (
-                <FilterField label="Player tags">
+                <FilterField label="Player traits">
                   <div style={{ display: "flex", gap: 4 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <MultiSelectFilter label="tags" options={tagOpts} value={tagFilter} onChange={setTagFilter} width="100%" searchable />
+                      <MultiSelectFilter label="traits" options={tagOpts} value={tagFilter} onChange={setTagFilter} width="100%" searchable />
                     </div>
                     {tagFilter.length > 1 && (
                       <button type="button" className="btn btn-ghost" style={{ padding: "6px 7px", flexShrink: 0, fontSize: 11, whiteSpace: "nowrap" }}
-                        title={tagMatch === "all" ? "Showing players with every selected tag (click for any)" : "Showing players with at least one selected tag (click for all)"}
+                        title={tagMatch === "all" ? "Showing players with every selected trait (click for any)" : "Showing players with at least one selected trait (click for all)"}
                         onClick={() => setTagMatch(m => (m === "all" ? "any" : "all"))}>
                         {tagMatch === "all" ? "Has all" : "Has any"}
                       </button>

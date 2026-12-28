@@ -58,7 +58,7 @@ const ADV_ROWS = [
 //   { key: "ris", label: "RIS" },
 // ];
 
-// Opens and closes an optional part of the card (Tags, Advanced).
+// Opens and closes an optional part of the card (Traits, Advanced).
 function TogglePill({ open, onClick, children }) {
   return (
     <button type="button" aria-expanded={open} onClick={onClick} style={{
@@ -242,7 +242,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
               <h4 style={{ margin: 0 }}>Stats</h4>
               <div style={{ display: "flex", gap: 6 }}>
-                {hasTags && <TogglePill open={showTags} onClick={() => setShowTags(v => !v)}>Tags</TogglePill>}
+                {hasTags && <TogglePill open={showTags} onClick={() => setShowTags(v => !v)}>Traits</TogglePill>}
                 {stats && <TogglePill open={showAdv} onClick={() => setShowAdv(v => !v)}>Advanced</TogglePill>}
               </div>
             </div>

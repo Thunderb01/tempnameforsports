@@ -64,7 +64,11 @@ export function archetypeReasonFields(label, group, inputs) {
   if (!conds?.length || !inputs) return [];
   const num = f => (typeof inputs[f] === "number" ? inputs[f] : null);
 
-  const fields = elite ? [...(RULES.elite[base] ?? [])] : [];
+  // Elite comes from the archetype's own pair at 95+, else from three or more
+  // metrics at 90+: then those are the reason, best first.
+  const pair = RULES.elite[base] ?? [];
+  const at90 = STAR_COMPOSITES.filter(f => num(f) >= 90).sort((a, b) => num(b) - num(a));
+  const fields = !elite ? [] : at90.length >= 3 && !pair.every(f => num(f) >= 95) ? at90 : [...pair];
   for (const [field, op, cut] of conds) {
     if (field === "count95" || field === "count90") {
       const bar = field === "count95" ? 95 : 90;
