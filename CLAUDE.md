@@ -329,9 +329,9 @@ rather than guessing.
   Archetypes come from `vw_players.archetype_base/_elite/_group`
   (`supabase/add_archetypes_to_view.sql`). The view has no plain `archetype`
   column; build the label with `archetypeFromRow()` (`archetypeDisplay.js`).
-- **Player card (2026-12-28, by request)**: `PlayerTags.jsx` lists the newest
-  season's tags as Strengths and Limitations, each with its threshold, because
-  the all-around archetypes don't say what a player does well. Text and the
+- **Player card (2026-12-28, by request)**: a "Tags" button beside
+  "Advanced", closed by default, opens `PlayerTags.jsx`: the newest season's
+  tags as Strengths and Limitations, each with its threshold, because the all-around archetypes don't say what a player does well. Text and the
   strength/limitation split are in `src/lib/tagDisplay.js`; the build test checks
   its cutoffs against `player_tags.py`, so change both together.
 - Runs last in `run_season_pipeline.py`; `archive_season.py` archives the

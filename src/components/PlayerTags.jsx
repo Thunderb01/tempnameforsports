@@ -25,16 +25,17 @@ function TagList({ title, items, columns, grow }) {
   );
 }
 
-// The player card's tags, each with what it takes to earn it.
-// tags null = not rated (renders nothing unless `emptyText`); [] = none earned.
+// The panel behind the player card's "Tags" button: each tag with what it takes
+// to earn it. tags null = not rated, shown as `emptyText`; [] = none earned.
 export function PlayerTags({ tags, emptyText = null }) {
   const { strengths, limitations } = splitTags(tags);
-  if (!strengths.length && !limitations.length) {
-    const text = tags ? "No tags earned this season" : emptyText;
-    return text && <div className="modal-section"><h4>Strengths</h4><div className="modal-sub">{text}</div></div>;
-  }
+  const empty = !strengths.length && !limitations.length;
   return (
-    <div className="modal-section" style={{ display: "flex", flexWrap: "wrap", gap: "14px 24px" }}>
+    <div style={{
+      display: "flex", flexWrap: "wrap", gap: "14px 24px", marginBottom: 12, padding: "12px 14px",
+      background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.1)", borderRadius: 8,
+    }}>
+      {empty && <div className="modal-sub">{tags ? "No tags earned this season" : emptyText}</div>}
       {strengths.length > 0 && <TagList title="Strengths" items={strengths} columns grow={2} />}
       {limitations.length > 0 && <TagList title="Limitations" items={limitations} grow={1} />}
     </div>
