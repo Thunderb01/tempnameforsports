@@ -20,6 +20,8 @@ eq(M.percentileFromCutoffs(cuts, null), null, "missing stays unknown");
 const prof = (v, group = "guard") => ({ group, minutesOk: true, raw: {}, pct: { sei: v, cdi: v, usg: v } });
 eq(M.fitScore(prof(80), prof(80)), 100);
 eq(M.fitScore(prof(80), prof(40)), 50);
+// A 40-point gap in a skill (weight 1.5) costs more than the same gap in a style stat (weight 1).
+eq([{ sei: 40, usg: 80 }, { sei: 80, usg: 40 }].map(pct => M.fitScore({ pct: { sei: 80, usg: 80 } }, { pct }).toFixed(1)), ["61.3", "68.4"]);
 eq(M.fitScore({ pct: {} }, prof(1)), null, "nothing shared");
 eq(M.fitScore({ pct: { sei: 80, cdi: null } }, prof(80)), 100, "unknown traits are skipped, not 0");
 eq(M.fitReason({ pct: { sei: 90, cdi: 80, usg: 70, height: 50 } }, { pct: { sei: 90, cdi: 79, usg: 75, height: 90 } }),

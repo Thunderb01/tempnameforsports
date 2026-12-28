@@ -8,8 +8,8 @@
 // archetype_past_seasons.py scores past seasons with the live formulas.
 //
 // Five skills alone matched poorly: a past player's own next season came up
-// 96th of ~820 at the position. With the style traits it was about 20th. All
-// traits count equally, by the owner's decision ("Balanced", no options).
+// 96th of ~820 at the position. With the style traits it was about 20th. Each
+// skill counts SKILL_WEIGHT times a style stat, by the owner's decision.
 import { percentileOf } from "./metricGrades.js";
 import { metricBucketFor } from "./positions.js";
 import { skillValue } from "./skillMetrics.js";
@@ -39,6 +39,9 @@ export const STYLE_TRAITS = [
 ];
 const SKILLS = SKILL_TRAITS.map(t => t.key), STYLES = STYLE_TRAITS.map(t => t.key);
 const ALL = [...SKILLS, ...STYLES];
+// Own-next-season test, 2015-2026, median rank of ~820: 23rd at 1, 26th at 1.5, 29th at 2, 36th at 3.
+const SKILL_WEIGHT = 1.5;
+const weightOf = k => (SKILLS.includes(k) ? SKILL_WEIGHT : 1);
 const WORDS = Object.fromEntries([...SKILL_TRAITS.map(t => [t.key, t.label.toLowerCase()]), ...STYLE_TRAITS.map(t => [t.key, t.words])]);
 /** Below this share of team minutes a player isn't ranked against or suggested (MIN_PCT in build_finder_data.py). */
 export const MIN_MINUTES_PCT = 20;
@@ -111,7 +114,8 @@ const shared = (a, b) => ALL.filter(k => a.pct[k] != null && b.pct[k] != null);
 export function fitScore(a, b) {
   const keys = shared(a, b);
   if (!keys.length) return null;
-  const rms = Math.sqrt(keys.reduce((s, k) => s + (a.pct[k] - b.pct[k]) ** 2, 0) / keys.length);
+  const total = keys.reduce((s, k) => s + weightOf(k), 0);
+  const rms = Math.sqrt(keys.reduce((s, k) => s + weightOf(k) * (a.pct[k] - b.pct[k]) ** 2, 0) / total);
   return Math.max(0, 100 - 1.25 * rms);
 }
 

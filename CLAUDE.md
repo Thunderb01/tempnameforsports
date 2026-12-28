@@ -1209,8 +1209,8 @@ are history. Two searches: Replace a current player, and Find the next... (match
 season, men's only). "By need" was removed 2026-12-28, by request: with a slider per
 skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
 - **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
-  percentiles within position group and season, equal weight ("Balanced", the only
-  option, by request). Read `archetype_inputs`, never the stored metrics: those are
+  percentiles within position group and season. Each skill counts 1.5x a style stat
+  (`SKILL_WEIGHT`, 2026-12-28, by request; no options). Tags aren't used. Read `archetype_inputs`, never the stored metrics: those are
   shrunk from 2027 on and unshrunk before. Skills alone matched badly (a player's own
   next season ranked 96th of ~820, against ~20th with style stats).
 - **Past-player search uses static files** from `build_finder_data.py`, because a name
