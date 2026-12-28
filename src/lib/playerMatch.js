@@ -172,3 +172,11 @@ export function searchNames(index, query, limit = 8) {
 
 /** 2018 -> "2017-18" */
 export const seasonLabel = y => `${y - 1}-${String(y).slice(2)}`;
+
+/** A typed price as dollars: "750,000", "$750k", "1.5m". null = blank, NaN = not a price. */
+export function parsePrice(text) {
+  const t = String(text ?? "").toLowerCase().replace(/[$,\s]/g, "");
+  if (!t) return null;
+  const m = /^(\d+\.?\d*|\.\d+)([km]?)$/.exec(t);
+  return m ? Math.round(Number(m[1]) * { "": 1, k: 1e3, m: 1e6 }[m[2]]) : NaN;
+}

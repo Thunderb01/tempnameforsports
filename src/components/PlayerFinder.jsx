@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PlayerModal } from "@/components/PlayerModal";
-import { FinderByNeed } from "@/components/finder/FinderByNeed";
 import { FinderMatches, TargetCard } from "@/components/finder/FinderMatches";
 import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
 import { loadPastSeasons, useFinderGroup } from "@/hooks/useFinderData";
@@ -11,7 +10,6 @@ import { positionLabel } from "@/lib/positions";
 import { track } from "@/lib/track";
 
 const MODES = [
-  { key: "need",    label: "By need",                  sub: "Search by skills and budget" },
   { key: "current", label: "Replace a current player", sub: "Someone on your roster now" },
   { key: "past",    label: "Find the next...",         sub: "Match a player from a past season", mensOnly: true },
 ];
@@ -23,12 +21,12 @@ const boxScore = s => [[s?.ppg, "ppg"], [s?.rpg, "rpg"], [s?.apg, "apg"]]
 /**
  * The Player Finder tab, shared by both sports. `board` comes from the page's own
  * roster hook. What's selected lives in the URL, so Back and refresh keep it:
- * ?mode=need|current|past, ?replace=<player id>, ?past=<torvik_pid>&season=<year>.
+ * ?mode=current|past, ?replace=<player id>, ?past=<torvik_pid>&season=<year>.
  */
 export function PlayerFinder({ board, team, sport = "mens", boardStatus, onReloadBoard }) {
   const [params, setParams] = useSearchParams();
   const modes = MODES.filter(m => !m.mensOnly || sport !== "womens");
-  const mode = modes.some(m => m.key === params.get("mode")) ? params.get("mode") : "need";
+  const mode = modes.some(m => m.key === params.get("mode")) ? params.get("mode") : "current";
   const replaceId = params.get("replace") ?? "", pid = Number(params.get("past")) || null;
   const update = next => setParams(prev => {
     const out = new URLSearchParams(prev);
@@ -101,7 +99,7 @@ export function PlayerFinder({ board, team, sport = "mens", boardStatus, onReloa
   // A past player who is still in college isn't their own next version.
   const matchPool = useMemo(() => (mode === "past" ? pool.filter(p => rows?.get(p.id)?.torvik_pid !== pid) : pool), [pool, mode, rows, pid]);
 
-  const picked = mode === "need" || (mode === "past" ? season : current);
+  const picked = mode === "past" ? season : current;
   const notice = !picked ? (mode === "past" ? "Pick a player and a season to see who plays most like them now." : "Pick a player to see who is closest to them.")
     : boardStatus === "failed" || failed
       ? <>This season's players didn't load. <button type="button" className="finder-link" onClick={failed ? retry : onReloadBoard}>Try again</button></>
@@ -115,47 +113,44 @@ export function PlayerFinder({ board, team, sport = "mens", boardStatus, onReloa
 
   return (
     <div className="finder">
-      <div className="finder-modes">
-        {modes.map(m => (
-          <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => update({ mode: m.key })}>
-            <b>{m.label}</b><span className="finder-muted">{m.sub}</span>
-          </button>
-        ))}
-      </div>
-
-      {mode === "need" && !players.length && <p className="finder-muted">{notice}</p>}
-      {mode === "need" && players.length > 0 && <FinderByNeed board={board} pool={pool} onOpenPlayer={setModal} />}
-
-      {mode !== "need" && (
-        <div className={"finder-cols" + (target?.profile ? " with-panel" : "")}>
-          <section className="finder-side">
-            {mode === "current" && (
-              <div>
-                <label className="finder-label" htmlFor="finder-current">Player to replace</label>
-                <select id="finder-current" className="input" value={current ? replaceId : ""} onChange={e => update({ replace: e.target.value })}>
-                  <option value="">Select a player</option>
-                  {optgroup("Leaving", leaving)}
-                  {optgroup("Returning", staying)}
-                  {optgroup("Added to your roster", added)}
-                </select>
-                {!team && <p className="finder-muted">Pick your team first to see its players.</p>}
-              </div>
-            )}
-            {mode === "past" && (
-              <PastPlayerPicker team={team} pid={pid} seasons={seasons} season={season?.year}
-                onPick={v => update({ past: v, season: null })} onSeason={v => update({ season: v })} />
-            )}
-            {mode === "past" && pid && past.pid !== pid && <p className="finder-muted">Loading their seasons…</p>}
-            {mode === "past" && past.failed && <p className="finder-muted">Their seasons didn't load. Pick them again to retry.</p>}
-            {mode === "past" && pid && past.pid === pid && !past.failed && !season && <p className="finder-muted">No season of theirs can be matched yet. Last season is added in a later update.</p>}
-            {target && <TargetCard target={target} />}
-          </section>
-          {!(target && (profiles || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
-          {target?.profile && profiles && (
-            <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} sport={sport} onOpenPlayer={setModal} />
-          )}
+      {modes.length > 1 && (
+        <div className="finder-modes">
+          {modes.map(m => (
+            <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => update({ mode: m.key })}>
+              <b>{m.label}</b><span className="finder-muted">{m.sub}</span>
+            </button>
+          ))}
         </div>
       )}
+
+      <div className={"finder-cols" + (target?.profile ? " with-panel" : "")}>
+        <section className="finder-side">
+          {mode === "current" && (
+            <div>
+              <label className="finder-label" htmlFor="finder-current">Player to replace</label>
+              <select id="finder-current" className="input" value={current ? replaceId : ""} onChange={e => update({ replace: e.target.value })}>
+                <option value="">Select a player</option>
+                {optgroup("Leaving", leaving)}
+                {optgroup("Returning", staying)}
+                {optgroup("Added to your roster", added)}
+              </select>
+              {!team && <p className="finder-muted">Pick your team first to see its players.</p>}
+            </div>
+          )}
+          {mode === "past" && (
+            <PastPlayerPicker team={team} pid={pid} seasons={seasons} season={season?.year}
+              onPick={v => update({ past: v, season: null })} onSeason={v => update({ season: v })} />
+          )}
+          {mode === "past" && pid && past.pid !== pid && <p className="finder-muted">Loading their seasons…</p>}
+          {mode === "past" && past.failed && <p className="finder-muted">Their seasons didn't load. Pick them again to retry.</p>}
+          {mode === "past" && pid && past.pid === pid && !past.failed && !season && <p className="finder-muted">None of their seasons can be matched.</p>}
+          {target && <TargetCard target={target} />}
+        </section>
+        {!(target && (profiles || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
+        {target?.profile && profiles && (
+          <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} sport={sport} onOpenPlayer={setModal} />
+        )}
+      </div>
 
       {modal && <PlayerModal player={modal} sport={sport} onClose={() => setModal(null)} />}
     </div>

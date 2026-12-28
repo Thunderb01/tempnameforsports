@@ -540,8 +540,8 @@ card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
 women's and the career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
 board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
-Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns
-and Player Finder priorities (default Off), hidden where a board has no data
+Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns,
+hidden where a board has no data
 (`hasShotProfile()`: women's, Time Machine). **Display only**: NIL, OVR and roster/team
 scores still use `sei`, by decision.
 
@@ -1195,8 +1195,9 @@ pipeline step and needs scikit-learn. A failure there doesn't stop the run.
 
 A tab that replaced Portal Rankings and the hidden Portal Tracker (pages deleted by
 request, portal tables kept; old links redirect). Mentions of PortalRankings above
-are history. Three searches: By need, Replace a current player, and Find the next...
-(match a past season, men's only).
+are history. Two searches: Replace a current player, and Find the next... (match a past
+season, men's only). "By need" was removed 2026-12-28, by request: with a slider per
+skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
 - **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
   percentiles within position group and season, equal weight ("Balanced", the only
   option, by request). Read `archetype_inputs`, never the stored metrics: those are
@@ -1209,8 +1210,8 @@ are history. Three searches: By need, Replace a current player, and Find the nex
   One season is matched at a time. Re-run the script at rollover.
 - **The live side loads one position group at a time** (`useFinderGroup`). Loading all
   5,200 players' inputs at once hit the statement timeout.
-- 2026 can't be matched until `supabase/add_archive_archetype_inputs.sql` has run,
-  then `python archetype_past_seasons.py --year 2026 --write`.
+- 2026 was filled in 2026-12-28 (`archetype_past_seasons.py --year 2026 --write`); the
+  1,535 archive rows with no `torvik_pid` can't be matched for that season.
 - Own-team players are left out. "+ Roster" asks before marking the replaced player as
   leaving. "Can play next season" uses `players.eligibility_years`, else class.
 - Tests: `scripts/test-player-match.mjs` (in `npm run build`).

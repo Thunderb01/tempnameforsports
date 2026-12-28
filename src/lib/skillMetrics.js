@@ -15,7 +15,7 @@
 export const SCORING_LABEL     = "Scoring Efficiency";
 export const ADJ_SCORING_LABEL = "Adj. Scoring Efficiency";
 
-/** The two metrics behind Adjusted Scoring Efficiency, for filters, columns and Finder priorities. */
+/** The two metrics behind Adjusted Scoring Efficiency, for filters and columns. */
 export const SHOT_PROFILE_METRICS = [
   { key: "shot_creation",   label: "Shot Creation",   short: "CREATE" },
   { key: "shot_difficulty", label: "Shot Difficulty", short: "DIFF"   },

@@ -6,7 +6,7 @@ import { FinderActions } from "@/components/finder/FinderActions";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { valueCeilingFor } from "@/lib/nilBudget";
 import { useNilVisible } from "@/hooks/useNilVisible";
-import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, seasonsLeft } from "@/lib/playerMatch";
+import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, parsePrice, seasonsLeft } from "@/lib/playerMatch";
 
 const SHOWN = 8;
 const fitColor = f => (f >= 80 ? "#4ade80" : f >= 75 ? "#8fbcfa" : "#f5a623");
@@ -80,6 +80,25 @@ function useWide() {
   return wide;
 }
 
+/** Type any amount. Applies on a pause in typing, so half a number never empties the list. */
+function MaxPrice({ value, onChange }) {
+  const [text, setText] = useState(value == null ? "" : money(value));
+  const parsed = parsePrice(text), bad = Number.isNaN(parsed);
+  useEffect(() => {
+    if (bad) return;
+    const t = setTimeout(() => onChange(parsed), 600);
+    return () => clearTimeout(t);
+  }, [parsed]);
+  const tidy = () => { if (!bad) { onChange(parsed); setText(parsed == null ? "" : money(parsed)); } };
+  return (
+    <label><span className="finder-label">Max price</span>
+      <input className="input" type="text" inputMode="decimal" autoComplete="off" placeholder="No limit" value={text} aria-invalid={bad}
+        onChange={e => setText(e.target.value)} onBlur={tidy} onKeyDown={e => { if (e.key === "Enter") tidy(); }} />
+      {bad && <span className="finder-muted small">Try 750,000, 750k or 1.5m</span>}
+    </label>
+  );
+}
+
 /** The closest players to `target`, with filters and a side-by-side comparison. */
 export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, sport, onOpenPlayer }) {
   const [nilVisible] = useNilVisible();
@@ -87,7 +106,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
   const valueCeiling = valueCeilingFor({ sport });
   const hasLevels = sport !== "womens";
   const [level, setLevel] = useState("");
-  const [maxPrice, setMaxPrice] = useState(0);
+  const [maxPrice, setMaxPrice] = useState(null);   // null = no limit
   const [canReturn, setCanReturn] = useState(true);
   const [openId, setOpenId] = useState(null);
   useEffect(() => { setOpenId(null); }, [target.key]);
@@ -96,7 +115,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
   const rows = ranked.filter(({ player: p }) =>
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
     && (!hasLevels || levelAtLeast(p.projectedLevel, level))
-    && (!nilVisible || !maxPrice || (p.nilValuation ?? 0) <= maxPrice)).slice(0, SHOWN);
+    && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice)).slice(0, SHOWN);
   // The side panel always shows someone; inline comparisons only open when asked.
   const shown = rows.find(r => r.player.id === openId) ?? (wide ? rows[0] : null);
 
@@ -111,14 +130,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
               </select>
             </label>
           )}
-          {nilVisible && (
-            <label><span className="finder-label">Max price</span>
-              <select className="input" value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))}>
-                <option value={0}>No limit</option>
-                {[250_000, 500_000, 1_000_000, 2_000_000].map(v => <option key={v} value={v}>{money(v)}</option>)}
-              </select>
-            </label>
-          )}
+          {nilVisible && <MaxPrice value={maxPrice} onChange={setMaxPrice} />}
           <label className="finder-check"><input type="checkbox" checked={canReturn} onChange={e => setCanReturn(e.target.checked)} />Can play next season</label>
         </div>
         <h2 className="finder-h2">Closest to {target.name}{target.season ? `, ${target.season}` : ""}</h2>
