@@ -238,9 +238,19 @@ match, where it previously would have.
   (roster, retention, NIL offers, intl cache, settings). State persists per
   `(user, team)` in localStorage; switching teams reloads that team's blob
   cleanly. Don't add component-local copies of roster state.
-- The portal board (`board.state.board`) is a session-cached snapshot of
-  `vw_players` + `portal_transfers` commit reassignment. Bump
-  `SESSION_BOARD_VER` whenever the per-player shape changes.
+- The player list (`board.state.board`; `useBoardList()` + `loadBoard()` on pages
+  without a roster) is one shared copy per sport, saved in the browser for 24 hours
+  (`src/lib/boardStore.js`, IndexedDB; 2026-12-28, by request). It outgrew
+  sessionStorage's ~5 MB limit, so every refresh was downloading it again. Bump
+  `sessionBoardVer` when the data changes or a view column is added; the raw view
+  rows are what's saved. Never fetch the whole view separately on a page.
+  - **Portal status is checked on every visit** (`STATUS_COLUMNS`, `mergeStatuses()`
+    in `src/lib/boardLoad.js`): one small query, applied after the saved list shows.
+    Any other hand edit reaches coaches within a day or by "Refresh players".
+  - **Pages download two at a time, with retries. Don't raise `PARALLEL`**: six at
+    once timed out on 5 of 6 requests once the database was busy.
+  - Signing out clears it. Admin writes to board fields call `clearBoardCache()`.
+  - Tests: `scripts/test-board-load.mjs` (in `npm run build`).
 
 ---
 
@@ -645,7 +655,7 @@ view — straight passthrough, `select("*")` already picks them up. Adding a
 field to the per-player shape required bumping `sessionBoardVer` (see
 "State that's local vs. shared" above) in both `MENS_CONFIG` and
 `WOMENS_CONFIG` so already-cached sessions refetch and pick up the new
-field instead of rendering `undefined` until their 4h TTL expires. Not
+field instead of rendering `undefined` until the saved list expires. Not
 wired into `team_freshmen`-sourced or `custom_roster_players`-sourced
 player objects (different tables, no `*_overall` columns, and freshmen in
 particular rarely have the multi-season history for this to say anything

@@ -23,7 +23,7 @@ const boxScore = s => [[s?.ppg, "ppg"], [s?.rpg, "rpg"], [s?.apg, "apg"]]
  * roster hook. What's selected lives in the URL, so Back and refresh keep it:
  * ?mode=current|past, ?replace=<player id>, ?past=<torvik_pid>&season=<year>.
  */
-export function PlayerFinder({ board, team, sport = "mens", boardStatus, onReloadBoard }) {
+export function PlayerFinder({ board, team, sport = "mens" }) {
   const [params, setParams] = useSearchParams();
   const modes = MODES.filter(m => !m.mensOnly || sport !== "womens");
   const mode = modes.some(m => m.key === params.get("mode")) ? params.get("mode") : "current";
@@ -101,9 +101,9 @@ export function PlayerFinder({ board, team, sport = "mens", boardStatus, onReloa
 
   const picked = mode === "past" ? season : current;
   const notice = !picked ? (mode === "past" ? "Pick a player and a season to see who plays most like them now." : "Pick a player to see who is closest to them.")
-    : boardStatus === "failed" || failed
-      ? <>This season's players didn't load. <button type="button" className="finder-link" onClick={failed ? retry : onReloadBoard}>Try again</button></>
-      : boardStatus === "loaded" && !players.length ? "There are no players on the board yet." : "Loading this season's players…";
+    : board.boardStatus === "failed" || failed
+      ? <>This season's players didn't load. <button type="button" className="finder-link" onClick={failed ? retry : () => board.loadPortalBoard()}>Try again</button></>
+      : board.boardStatus === "loaded" && !players.length ? "There are no players on the board yet." : "Loading this season's players…";
 
   const optgroup = (label, list) => list.length > 0 && (
     <optgroup label={label}>

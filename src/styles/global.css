@@ -632,3 +632,7 @@ select.input { cursor: pointer; }
 .finder-compare th:first-child { padding-left: 0; text-align: left; }
 .finder-compare thead th { color: rgba(255,255,255,.66); }
 .finder-compare tbody tr:last-child > * { border-bottom: 0; }
+
+.board-freshness { font-size: 13px; color: rgba(255,255,255,.66); }
+.board-refresh { padding: 6px 0; border: 0; background: none; color: #8fbcfa; font: inherit; text-decoration: underline; cursor: pointer; }
+.board-refresh:focus-visible { outline: 2px solid #8fbcfa; outline-offset: 2px; }

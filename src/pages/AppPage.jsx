@@ -1,3 +1,4 @@
+import { BoardFreshness } from "@/components/BoardFreshness";
 import { useState, useEffect, useMemo, useRef, memo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
@@ -1525,6 +1526,8 @@ export function AppPage() {
                 onClick={() => { if (confirm("Reset all roster data?")) board.reset(activeTeam); }}>Reset</button>
             </div>
           </div>
+
+          <BoardFreshness status={board.boardStatus} updatedAt={board.boardUpdatedAt} onRefresh={board.loadPortalBoard} style={{ marginBottom: 12 }} />
 
           {/* Summary strip */}
           <div style={{ background: "rgba(255,255,255,.04)", border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden" }}>
