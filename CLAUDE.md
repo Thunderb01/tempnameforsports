@@ -1382,6 +1382,13 @@ themselves are left untouched — an admin still owns clearing those out
 manually if they want the placeholder gone entirely; this just stops it
 from rendering a second time once a real row exists.
 
+**All 281 `team_freshmen` rows were deleted 2026-12-28, by request** (backup:
+`exports/team_freshmen_deleted_2026-12-28.json`; the women's table was already
+empty). The name filter above only covers the View Roster list: misspelled
+names slipped past it, and roster/team scores never used it, so those counted
+each freshman twice. Clear the table at rollover once the pipeline has loaded
+the real freshmen.
+
 ---
 
 ## Season rollover: clearing the board vs. the Time Machine archive
