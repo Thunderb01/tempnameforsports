@@ -82,11 +82,33 @@ GROUPS = ["guard", "wing", "forward", "big"]
 # A rule with conditions=None is the group's catch-all Role label.
 # All-Around Star has no usage minimum and needs three metrics at 90+, not four
 # (2026-12-24, by request). Superstar and Dominant keep USG 20+.
+#
+# 2026-12-28, by request: All-Around Star covered 300 players and didn't say what
+# they do well. Three metrics at 90+ is now split by which of scoring (sei),
+# playmaking (cdi) and defense (dds) are among them. One always is, since only
+# athleticism and rim impact are left, so the last three rules catch everyone.
+# All-Around Star now means all three.
+def _star_styles(all_three, score_play, score_defend, defend_play, score, defend, play):
+    three = ("count90", ">=", 3)
+    sei, cdi, dds = ("sei", ">=", 90), ("cdi", ">=", 90), ("dds", ">=", 90)
+    # Skills first: the card's "why" line lists them in this order.
+    return [
+        ("all_around_star",    all_three,    [sei, cdi, dds, three]),
+        ("star_score_play",    score_play,   [sei, cdi, three]),
+        ("star_score_defend",  score_defend, [sei, dds, three]),
+        ("star_defend_play",   defend_play,  [dds, cdi, three]),
+        ("star_score",         score,        [sei, three]),
+        ("star_defend",        defend,       [dds, three]),
+        ("star_play",          play,         [cdi, three]),
+    ]
+
+
 RULES = {
     "guard": [
         ("superstar_lead",     "Superstar Lead Guard",    [("usg", ">=", 20), ("count95", ">=", 3), ("cdi", ">=", 95)]),
         ("superstar_two_way",  "Superstar Two-Way Guard", [("usg", ">=", 20), ("count95", ">=", 3), ("dds", ">=", 90)]),
-        ("all_around_star",    "All-Around Star Guard",   [("count90", ">=", 3)]),
+        *_star_styles("All-Around Star Guard", "Scoring Lead Guard", "Two-Way Scoring Guard", "Two-Way Lead Guard",
+                      "Downhill Scoring Guard", "Slashing Stopper", "Downhill Playmaker"),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("lead_creator",       "Lead Creator",            [("usg", ">", 22), ("cdi", ">=", 75), ("shot_difficulty", ">=", 60)]),
         ("scoring_guard",      "Scoring Guard",           [("usg", ">", 22), ("any", [("sei", ">=", 65), ("shot_difficulty", ">=", 70)])]),
@@ -107,7 +129,8 @@ RULES = {
     ],
     "wing": [
         ("superstar",          "Superstar Wing",          [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Wing",    [("count90", ">=", 3)]),
+        *_star_styles("All-Around Star Wing", "Scoring Playmaker", "Two-Way Scoring Wing", "Two-Way Playmaking Wing",
+                      "Downhill Scoring Wing", "Slashing Stopper", "Downhill Playmaking Wing"),
         ("off_ball_shooter",   "Off-Ball Shooter",        [("off_ball_shooter", ">=", 1)]),
         ("shot_creating",      "Shot-Creating Wing",      [("usg", ">", 22), ("shot_difficulty", ">=", 70)]),
         ("three_and_d",        "3&D Wing",                [("three_pct", ">=", 0.36), ("tpa_pg", ">=", 3), ("dds", ">=", 65)]),
@@ -131,7 +154,8 @@ RULES = {
     # Cutoffs are first drafts, to be tuned against the preview.
     "forward": [
         ("superstar",          "Superstar Forward",       [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Forward", [("count90", ">=", 3)]),
+        *_star_styles("All-Around Star Forward", "Scoring Point Forward", "Two-Way Scoring Forward", "Two-Way Point Forward",
+                      "Power Scoring Forward", "Athletic Lockdown Forward", "Athletic Point Forward"),
         ("off_ball_shooter",   "Off-Ball Shooting Forward", [("off_ball_shooter", ">=", 1)]),
         ("point_forward",      "Point Forward",           [("cdi", ">=", 75), ("ast_to", ">=", 1.3), ("usg", ">=", 18)]),
         # Inside-Out and Interior come before Shot-Creating: they're the more
@@ -159,7 +183,8 @@ RULES = {
     "big": [
         ("superstar_hub",      "Superstar Hub Big",       [("usg", ">=", 20), ("count95", ">=", 4), ("cdi", ">=", 90)]),
         ("dominant",           "Dominant Big",            [("usg", ">=", 20), ("count95", ">=", 4)]),
-        ("all_around_star",    "All-Around Star Big",     [("count90", ">=", 3)]),
+        *_star_styles("All-Around Star Big", "Scoring Hub Big", "Two-Way Scoring Big", "Two-Way Hub Big",
+                      "Power Scoring Big", "Defensive Anchor", "Athletic Hub Big"),
         ("rim_protector",      "Rim Protector",           [("blk_40", ">", 1.5), ("dds", ">=", 70), ("tpa_pg", "<", 1)]),
         ("inside_out",         "Inside-Out Scoring Big",  [("usg", ">", 22), ("ris", ">=", 75), ("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
         ("stretch",            "Stretch Big",             [("tpa_pg", ">=", 2.5), ("three_pct", ">=", 0.34)]),
@@ -180,9 +205,14 @@ RULES = {
     ],
 }
 
+# Every label that needs a star count. Use this, not the label's wording, to tell
+# whether an archetype is a star one.
+STAR_LABELS = {label for rules in RULES.values() for _slug, label, conds in rules
+               if any(c[0] in ("count95", "count90") for c in conds or [])}
+
 # ── Elite modifier (spec section 9) ───────────────────────────────────────────
 # Base archetype -> the two composites that must BOTH clear the elite bar.
-# Superstar / All-Around / Dominant / Role labels are deliberately absent:
+# Star labels (STAR_LABELS) and Role labels are deliberately absent:
 # they never get the prefix.
 ELITE_COMPOSITES = {
     "Lead Creator":           ("cdi", "sei"),
@@ -432,6 +462,7 @@ DISPLAY_RULES_PATH = "data/archetype_rules.json"
 
 def display_rules():
     return {
+        "stars": sorted(STAR_LABELS),
         "elite": {k: list(v) for k, v in ELITE_COMPOSITES.items()},
         "rules": {g: {label: conds or [] for _slug, label, conds in rules} for g, rules in RULES.items()},
     }

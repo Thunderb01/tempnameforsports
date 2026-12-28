@@ -24,7 +24,9 @@ eq(archetypeWhy("Table Setter", row("Table Setter", "guard", { cdi: 71, ast_to: 
   "Playmaking 71st  ·  2.4 AST/TO  ·  17% usage");
 eq(archetypeWhy("Off-Ball Shooter", row("Off-Ball Shooter", "wing", { off_ball_shooter: 1, three_pct: 0.42, tpa_pg: 7 })),
   "42% from three  ·  7.0 threes a game");
-eq(archetypeReasonFields("All-Around Star Big", "big", { sei: 91, ath: 50, ris: 99, dds: 93, cdi: 89.9 }), ["ris", "dds", "sei"]);
+eq(splitArchetype("Defensive Anchor").level, "star");
+eq(archetypeReasonFields("Two-Way Scoring Big", "big", { sei: 91, ath: 50, ris: 99, dds: 93, cdi: 89.9 }), ["sei", "dds", "ris"],
+  "the skills the label is named for come first");
 eq(archetypeReasonFields("Perimeter Stopper", "guard", { dds: 90, min_pct: 60, stl_40: 1, blk_40: 0.7, drb_pct: 20 }),
   ["dds", "blk_40", "min_pct"], "the first condition actually met explains an 'any'");
 eq(archetypeWhy("Table Setter", row("Role Guard", "guard", { cdi: 71 })), null, "another label's numbers never explain this one");

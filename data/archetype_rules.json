@@ -1,4 +1,39 @@
 {
+ "stars": [
+  "All-Around Star Big",
+  "All-Around Star Forward",
+  "All-Around Star Guard",
+  "All-Around Star Wing",
+  "Athletic Hub Big",
+  "Athletic Lockdown Forward",
+  "Athletic Point Forward",
+  "Defensive Anchor",
+  "Dominant Big",
+  "Downhill Playmaker",
+  "Downhill Playmaking Wing",
+  "Downhill Scoring Guard",
+  "Downhill Scoring Wing",
+  "Power Scoring Big",
+  "Power Scoring Forward",
+  "Scoring Hub Big",
+  "Scoring Lead Guard",
+  "Scoring Playmaker",
+  "Scoring Point Forward",
+  "Slashing Stopper",
+  "Superstar Forward",
+  "Superstar Hub Big",
+  "Superstar Lead Guard",
+  "Superstar Two-Way Guard",
+  "Superstar Wing",
+  "Two-Way Hub Big",
+  "Two-Way Lead Guard",
+  "Two-Way Playmaking Wing",
+  "Two-Way Point Forward",
+  "Two-Way Scoring Big",
+  "Two-Way Scoring Forward",
+  "Two-Way Scoring Guard",
+  "Two-Way Scoring Wing"
+ ],
  "elite": {
   "Lead Creator": [
    "cdi",
@@ -166,6 +201,108 @@
     ]
    ],
    "All-Around Star Guard": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Scoring Lead Guard": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Scoring Guard": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Lead Guard": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Downhill Scoring Guard": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Slashing Stopper": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Downhill Playmaker": [
+    [
+     "cdi",
+     ">=",
+     90
+    ],
     [
      "count90",
      ">=",
@@ -412,6 +549,108 @@
    ],
    "All-Around Star Wing": [
     [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Scoring Playmaker": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Scoring Wing": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Playmaking Wing": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Downhill Scoring Wing": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Slashing Stopper": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Downhill Playmaking Wing": [
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
      "count90",
      ">=",
      3
@@ -651,6 +890,108 @@
     ]
    ],
    "All-Around Star Forward": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Scoring Point Forward": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Scoring Forward": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Point Forward": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Power Scoring Forward": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Athletic Lockdown Forward": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Athletic Point Forward": [
+    [
+     "cdi",
+     ">=",
+     90
+    ],
     [
      "count90",
      ">=",
@@ -959,6 +1300,108 @@
     ]
    ],
    "All-Around Star Big": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Scoring Hub Big": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Scoring Big": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Two-Way Hub Big": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "cdi",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Power Scoring Big": [
+    [
+     "sei",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Defensive Anchor": [
+    [
+     "dds",
+     ">=",
+     90
+    ],
+    [
+     "count90",
+     ">=",
+     3
+    ]
+   ],
+   "Athletic Hub Big": [
+    [
+     "cdi",
+     ">=",
+     90
+    ],
     [
      "count90",
      ">=",

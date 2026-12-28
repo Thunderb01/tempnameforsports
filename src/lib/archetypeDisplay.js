@@ -11,7 +11,7 @@ export function splitArchetype(label) {
   const elite = /^Elite /.test(label ?? "");
   const base = (label ?? "").replace(/^Elite /, "");
   const level = elite ? "elite"
-    : /^(Superstar|Dominant|All-Around Star) /.test(base) ? "star"
+    : RULES.stars.includes(base) ? "star"
     : /^Role /.test(base) ? "role" : "regular";
   return { elite, base, level };
 }

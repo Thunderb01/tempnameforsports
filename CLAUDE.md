@@ -1086,6 +1086,13 @@ without `--write` to see what it would assign.
   keep USG 20+. A star label replaces the style label, by decision. Specialists
   (elite scorers, elite shooters) keep their role label and aren't stars.
   Player tags (`playerTags.js`) will show beside the archetype and be a filter.
+- **All-Around Star is split into playstyles (2026-12-28, by request).** It held
+  300 players on the 2027 board and didn't say what they do well. Three metrics
+  at 90+ now gives one of seven labels per position, by which of scoring,
+  playmaking and defense are among them (`_star_styles()`); All-Around Star is
+  left for all three (18 players). No other label moved. `STAR_LABELS` says which
+  archetypes are star ones (weight on the site, the transfer study's "Star"
+  family, so projected levels don't change): never go by the wording.
 - **Rotation archetypes (2026-12-24, by request: everyone playing 10-15+ mpg
   should have one).** Secondary Scoring, Perimeter Stopper / Lockdown Forward,
   Spot-Up Shooter, Two-Way Big, rebounders and others sit just above each

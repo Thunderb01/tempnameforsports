@@ -37,6 +37,7 @@ from concurrent.futures import ProcessPoolExecutor
 warnings.filterwarnings("ignore")
 import numpy as np
 import pandas as pd
+from archetypes import STAR_LABELS
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
@@ -47,7 +48,7 @@ ROLES = ["Bench", "Rotation", "Starter", "All-Conference"]
 CONF = json.load(open("data/nil_budget_tiers.json"))["conferences"]
 FAM = ["Star", "Playmaker", "Scorer", "Shooter", "Rim", "Defender", "Connector", "Role"]
 FAM_WORDS = [  # first match wins; set before looking at any result
-    ("Star", ("Superstar", "All-Around", "Dominant")), ("Role", ("Role ",)),
+    ("Role", ("Role ",)),
     ("Playmaker", ("Lead", "Table", "General", "Playmaking", "Hub", "Ball-Moving", "Point", "Game Man")),
     ("Shooter", ("Off-Ball", "Spot-Up", "Volume", "Stretch", "Floor", "3&D")),
     ("Defender", ("Rim Prot", "Defensive", "Stopper", "Lockdown", "Two-Way")),
@@ -57,6 +58,8 @@ NUM = ["val", "bpm", "mp", "ppg", "usg", "W", "yr_n", "cs", "hasb", "d_val", "d_
 
 
 def family(b):
+    if b in STAR_LABELS:
+        return "Star"
     return next((f for f, ws in FAM_WORDS if any(w in b for w in ws)), "Connector")
 
 
