@@ -4,12 +4,32 @@ import { readFileSync } from "node:fs";
 import {
   TAG_CATEGORIES, traitFieldsFromRow, tagOptions, archetypeOptions, matchesTags, matchesArchetypes,
 } from "../src/lib/traitFilters.js";
+import { TAG_INFO, splitTags } from "../src/lib/tagDisplay.js";
 
 // The tag list must match the pipeline's rules, in order and by category.
 const py = readFileSync(new URL("../player_tags.py", import.meta.url), "utf8");
 const rules = [...py.matchAll(/^ {4}\("([^"]+)", "([^"]+)",/gm)].map(m => [m[2], m[1]]);
 assert.equal(rules.length, 31);
 assert.deepEqual(TAG_CATEGORIES.flatMap(([c, tags]) => tags.map(t => [c, t])), rules);
+
+// Card text: every tag has an entry, and every cutoff in its rule is in the text,
+// as itself, as a percentage, or as a distance from 100 (the average).
+assert.deepEqual(Object.keys(TAG_INFO), rules.map(r => r[1]));
+for (const [, tag, rule] of py.matchAll(/^ {4}\("([^"]+)",[^\n]*\n\s+lambda p: (.*)\),$/gm)) {
+  const shown = new Set((TAG_INFO[tag].text.match(/[\d.]+/g) ?? []).map(Number));
+  for (const [, n] of rule.matchAll(/[<>=] ?(\d[\d.]*)/g)) {
+    const v = Number(n);
+    const ok = v === 100 ? /average/.test(TAG_INFO[tag].text)
+      : [v, Math.round(v * 100), Math.abs(v - 100)].some(x => shown.has(x));
+    assert.ok(ok, `${tag}: cutoff ${n} in player_tags.py isn't in its card text`);
+  }
+}
+const names = list => list.map(x => x.tag);
+const split = splitTags(["Non-Passer", "Elite Shooter", "Disruptive Defender", "Elite Disruptor", "Brand New Tag"]);
+assert.deepEqual(names(split.strengths), ["Elite Shooter", "Elite Disruptor", "Brand New Tag"]);
+assert.deepEqual(names(split.limitations), ["Non-Passer"]);
+assert.deepEqual(names(splitTags(["Disruptive Defender"]).strengths), ["Disruptive Defender"]);
+assert.deepEqual(splitTags(null), { strengths: [], limitations: [] });
 
 const row = (tags, base, group, elite = false) =>
   traitFieldsFromRow({ tags, archetype_base: base, archetype_group: group, archetype_elite: elite });

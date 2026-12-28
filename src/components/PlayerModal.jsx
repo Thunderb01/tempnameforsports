@@ -8,6 +8,7 @@ import { valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { PlayerTags } from "@/components/PlayerTags";
 import { archetypeWhy } from "@/lib/archetypeDisplay";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useMetricGradeIndex } from "@/hooks/useMetricGrades";
@@ -71,6 +72,13 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
   const overall = overallFor(player, valueCeiling);
   // Pages that don't load the level fields fall back to the stats rows.
   const level = projectedLevelFor(player, { sport, season, statsRow: stats?.[0] });
+  // Tags are per season and men's only. An archived season uses its own; the
+  // live card uses the newest season's, never an older one's.
+  const tags = sport === "womens" ? null
+    : season != null ? player.tags
+    : stats?.[0]?.tags ?? player.tags;
+  // Same cutoff as MIN_MINUTES_PCT in player_tags.py.
+  const tooFewMinutes = sport !== "womens" && season == null && stats?.[0]?.torvik_min_pct < 20;
   // Multi-season blend (CLAUDE.md "Overall (multi-season) rating") -- a
   // different number from the market-value `overall` above. null on any
   // player the pipeline hasn't recomputed since the *_overall columns were
@@ -212,6 +220,8 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
               </div>
             )}
           </div>
+
+          <PlayerTags tags={tags} emptyText={tooFewMinutes ? "Not enough minutes yet (needs 20% of team minutes)" : null} />
 
           <div className="modal-section">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
