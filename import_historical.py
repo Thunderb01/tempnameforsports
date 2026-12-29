@@ -61,6 +61,7 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
+from db_retry import run_when_free
 # Reuse the exact metric formulas + helpers from the live pipeline.
 from torvik_metrics import (
     compute_cdi, compute_dds, compute_sei, compute_ath, compute_ris,
@@ -81,7 +82,7 @@ def _client():
     return _local.sb
 
 def _upsert_chunk(chunk):
-    _client().table("historical_stats").upsert(chunk, on_conflict="torvik_pid,year").execute()
+    run_when_free(lambda: _client().table("historical_stats").upsert(chunk, on_conflict="torvik_pid,year"))
     return len(chunk)
 
 # Conference codes Barttorvik used for a league that has since been renamed.
@@ -236,9 +237,10 @@ def fetch_stored_metrics(year):
     # land in `out`, so len(out) would lag and re-read (or loop on) a page.
     out, page, offset = {}, 1000, 0
     while True:
-        res = (_client().table("historical_stats")
-               .select("torvik_pid," + ",".join(METRIC_KEYS))
-               .eq("year", year).order("id").range(offset, offset + page - 1).execute())
+        # (name, id) is indexed within a year; ordering by id alone scans every season.
+        res = run_when_free(lambda: _client().table("historical_stats")
+                            .select("torvik_pid," + ",".join(METRIC_KEYS))
+                            .eq("year", year).order("name").order("id").range(offset, offset + page - 1))
         offset += len(res.data or [])
         for r in res.data or []:
             if r.get("torvik_pid") is not None:

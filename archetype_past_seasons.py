@@ -32,7 +32,6 @@ import csv
 import json
 import os
 import sys
-import time
 from collections import Counter
 
 try:
@@ -47,7 +46,7 @@ from postgrest.exceptions import APIError
 import archetypes as A
 import torvik_metrics as T
 from assign_archetypes import add_off_ball_shooters, fetch_all, gather_inputs, load_csv_by_pid, load_param_overrides
-from db_retry import run_query
+from db_retry import run_query, run_when_free
 from import_pbp_shot_assists import IDX, build_rows
 
 FIRST_YEAR, LAST_YEAR = 2010, 2026
@@ -163,18 +162,10 @@ def label_fields(p):
             "archetype_elite": res["elite"], "archetype_group": res["group"]}
 
 
-def save_batch(db, table, rows, conflict, attempts=5):
-    """Upsert one batch, waiting and retrying if the database is overloaded
-    (57014 = statement timeout; the batch was rolled back). Never run several
+def save_batch(db, table, rows, conflict):
+    """Upsert one batch, waiting if the database is overloaded. Never run several
     copies of this script with --write at once: that is what overloads it."""
-    for attempt in range(1, attempts + 1):
-        try:
-            return run_query(db.table(table).upsert(rows, on_conflict=conflict))
-        except APIError as e:
-            if e.code != "57014" or attempt == attempts:
-                raise
-            print(f"    database busy, retrying in {5 * attempt}s")
-            time.sleep(5 * attempt)
+    return run_when_free(lambda: db.table(table).upsert(rows, on_conflict=conflict))
 
 
 def fetch_season_rows(db, year):
@@ -183,8 +174,8 @@ def fetch_season_rows(db, year):
     timed out."""
     rows = []
     while True:
-        batch = run_query(db.table("historical_stats").select("id, torvik_pid, name").eq("year", year)
-                          .order("name").order("id").range(len(rows), len(rows) + 999)).data or []
+        batch = run_when_free(lambda: db.table("historical_stats").select("id, torvik_pid, name").eq("year", year)
+                              .order("name").order("id").range(len(rows), len(rows) + 999)).data or []
         rows += batch
         if len(batch) < 1000:
             return rows

@@ -81,3 +81,18 @@ def run_query(query, attempts: int = 5, base_delay: float = 0.5):
             print(f"  ! Supabase connection dropped ({type(e).__name__}); "
                   f"retrying in {delay:.1f}s (attempt {attempt + 1}/{attempts})")
             time.sleep(delay)
+
+
+def run_when_free(make_query, attempts: int = 8, base_delay: float = 5):
+    """run_query, plus a wait and retry when the database is overloaded (57014 =
+    statement timeout, which rolls the statement back). Takes a function that
+    builds the query. Only for reads and for writes that are safe to repeat."""
+    from postgrest.exceptions import APIError
+    for attempt in range(1, attempts + 1):
+        try:
+            return run_query(make_query())
+        except (APIError, httpx.TimeoutException) as e:
+            if getattr(e, "code", "57014") != "57014" or attempt == attempts:
+                raise
+            print(f"    database busy, retrying in {base_delay * attempt:g}s")
+            time.sleep(base_delay * attempt)
