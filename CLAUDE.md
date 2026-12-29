@@ -1248,6 +1248,40 @@ skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
   leaving. "Can play next season" uses `players.eligibility_years`, else class.
 - Tests: `scripts/test-player-match.mjs` (in `npm run build`).
 
+### Coach profiles (2026-12-29, men's only)
+
+`coach_profiles.py` works out what has worked for each of the 365 head coaches and how
+every player on the board fits them. It fills `coach_seasons`, `coach_profiles` (one row
+per team, staff only) and `coach_public` (anyone, price ranges only) from
+`supabase/coach_pages.sql`. Read by the Coach page (`/coach`) and the Roster
+Builder's Sandbox, "Best fit first" and "Fit" line (`src/hooks/useCoachProfile.js`,
+`src/lib/coachFit.js`, `src/components/coach/`). **A team with no row gets the builder
+exactly as it was.**
+- **Not a pipeline step.** Run `python coach_profiles.py --write` (about 5 minutes) last,
+  after `assign_archetypes.py` and `assign_player_levels.py`: fits and types are saved per
+  player and go stale otherwise. It writes nothing without `--write`.
+- **Decisions, all by request:** never tell a coach what their roster is missing; openings
+  come only from players they mark as leaving. Fans see ranges, never exact prices. All
+  staff see Misses. Assistant seasons count 0.75. Under four seasons on file, this season's
+  rotation helps and parts that need history are locked with a note. Suggestions carry the
+  midseason warning unless `transfer_season_active` is on.
+- **Fit is style, not talent** (overall quality is removed from each stat first), so it
+  moves a price 8% at most. "To you" = the builder's starting offer + fit + up to 12% for
+  minutes marked as opening. It never touches stored NIL, OVR or team scores, and follows
+  the Show NIL $ switch.
+- **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's
+  record correlate 0.08 to 0.36. Weakest for usage, threes attempted, free throws and
+  passing. School and system effects aren't separated. Don't put it in NIL.
+- Lists in `coachFit.js` are read by position from the rows, so they must match
+  `coach_profiles.py`; `scripts/test-coach-fit.mjs` (in `npm run build`) checks it.
+  Players are keyed by a shortened `players.id`, since `vw_players` has no `torvik_pid`.
+- **This repo is public: never commit coach history or exact prices.** Coach history lives in
+  Supabase (`coach_seasons`); past prices are cached in a git-ignored file.
+- **Coaching change:** edit `coach_seasons` in Supabase (season = the year it ends; exactly one
+  head coach per team in the live year) and re-run. **Rollover:** add the new season's rows
+  there and to `data/team_results.csv` (barttorvik.com/<year>_team_results.csv), and delete
+  the cached `data/past_player_prices.csv.gz`.
+
 ### Eligibility (5-year rule) — written into `players.eligibility_years`
 
 Added 2026-12-18, by request. `compute_eligibility_remaining.py` rewrites the

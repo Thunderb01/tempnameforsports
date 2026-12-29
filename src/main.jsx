@@ -18,6 +18,7 @@ const AdminPage        = lazy(() => import("@/pages/AdminPage").then(m => ({ def
 const InternationalAdminPage = lazy(() => import("@/pages/InternationalAdminPage").then(m => ({ default: m.InternationalAdminPage })));
 const ComparePage           = lazy(() => import("@/pages/ComparePage").then(m => ({ default: m.ComparePage })));
 const PlayerFinderPage      = lazy(() => import("@/pages/PlayerFinderPage").then(m => ({ default: m.PlayerFinderPage })));
+const CoachPage             = lazy(() => import("@/pages/CoachPage").then(m => ({ default: m.CoachPage })));
 const InternationalPage     = lazy(() => import("@/pages/InternationalPage").then(m => ({ default: m.InternationalPage })));
 const NewsPage              = lazy(() => import("@/pages/NewsPage").then(m => ({ default: m.NewsPage })));
 const HistoricalPage        = lazy(() => import("@/pages/HistoricalPage").then(m => ({ default: m.HistoricalPage })));
@@ -53,6 +54,7 @@ createRoot(document.getElementById("root")).render(
             {/* The portal pages were removed; old links land on the tab that replaced them. */}
             <Route path="/rankings" element={<Navigate to="/finder" replace />} />
             <Route path="/portal"        element={<Navigate to="/finder" replace />} />
+            <Route path="/coach"         element={<CoachPage />} />
             <Route path="/international" element={<InternationalPage />} />
             <Route path="/news"          element={<NewsPage />} />
             <Route path="/historical"    element={<HistoricalPage />} />
