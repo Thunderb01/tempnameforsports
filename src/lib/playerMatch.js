@@ -138,6 +138,19 @@ export function closestPlayers(target, players, profiles) {
     .sort((a, b) => b.fit - a.fit);
 }
 
+/** What a player was really about: the traits they ranked highest in, best first. */
+export function keyTraits(profile, n = 6) {
+  return [...SKILL_TRAITS, ...STYLE_TRAITS].filter(t => profile.pct[t.key] != null)
+    .sort((a, b) => profile.pct[b.key] - profile.pct[a.key]).slice(0, n);
+}
+
+/** torvik_pid of whoever played for `team` in `season` under this name, or null. Reads finder-names.json, for looking someone up only. */
+export function findPastPid({ teams, players }, { name, team, season }) {
+  const t = teams.indexOf(team);
+  const hits = players.filter(p => p[1] === name && p[4].includes(t) && p[2] <= season && season <= p[3]);
+  return hits.length === 1 ? hits[0][0] : null;
+}
+
 const CLASS_YEARS_LEFT = { f: 4, s: 3, j: 2 };
 /** Seasons left including this one: eligibility_years, else a guess from the class label. */
 export function seasonsLeft(player, stored) {

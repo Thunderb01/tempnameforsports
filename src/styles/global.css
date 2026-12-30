@@ -672,8 +672,9 @@ select.input { cursor: pointer; }
 .coach-row > :first-child { min-width: 0; }
 .coach-item { border-bottom: 1px solid rgba(255,255,255,.08); }
 .coach-item .coach-row { border-bottom: 0; padding-bottom: 2px; }
-.coach-compare { display: flex; flex-wrap: wrap; gap: 16px; padding: 4px 0 14px; }
-.coach-compare .coach-table { flex: 1 1 260px; margin: 0; }
+.coach-compare { padding: 4px 0 14px; }
+.coach-compare .finder-compare { margin-top: 0; padding-top: 0; border-top: 0; }
+.finder-bar.coach-trait { grid-template-columns: 128px minmax(0, 1fr) 40px; margin: 8px 0; }
 .coach-listed { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(91,156,246,.22); font-size: 12px; white-space: nowrap; }
 .coach-muted.coach-open { color: #f5a623; }
 .coach-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }
@@ -716,4 +717,42 @@ select.input { cursor: pointer; }
 .coach-role-edit { display: flex; flex-wrap: wrap; gap: 6px; }
 .coach-role-edit .input { min-height: 44px; }
 .coach-tabs button:focus-visible, .coach-choice button:focus-visible, .coach-name:focus-visible, .coach-plan:focus-visible, .coach summary:focus-visible { outline: 2px solid #8fbcfa; outline-offset: -2px; }
+
+/* Sandbox roles: drag a player onto a slot, or choose the slot and press Place */
+.coach-drag { cursor: grab; }
+.coach-drag button { cursor: pointer; }
+.coach-slot { display: flex; align-items: center; gap: 10px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; }
+.coach-slot.on { border-color: #5b9cf6; background: rgba(91,156,246,.12); }
+.coach-slot.over, .coach-bench.over { outline: 2px dashed #8fbcfa; outline-offset: 1px; background: rgba(91,156,246,.2); }
+.coach-slot-role { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #fff; text-align: left; cursor: pointer; }
+.coach-slot-role b, .coach-slot-role span { display: block; }
+.coach-slot .coach-role-edit { flex: 1 1 0; min-width: 0; }
+.coach-chip { flex: 0 1 50%; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px 0 10px; border-radius: 8px; background: rgba(255,255,255,.08); }
+.coach-chip .coach-name { flex: 1; min-width: 0; margin: 0; }
+.coach-chip.empty { justify-content: center; background: none; border: 1px dashed rgba(255,255,255,.25); }
+.coach-x { flex: none; width: 36px; height: 44px; border: 0; background: none; color: rgba(255,255,255,.66); font-size: 18px; }
+.coach-bench { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.coach-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: 8px; margin: 10px 0; }
+.coach-card { padding: 8px 10px 0; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,.04); }
+.coach-card.used { background: none; }
+.coach-card .coach-name { min-width: 0; margin: 0; }
+.coach-card-actions { display: flex; align-items: center; gap: 16px; font-size: 13px; min-height: 40px; }
+.coach-card-actions .finder-link { min-height: 40px; }
+.coach-score { flex: none; text-align: right; }
+.coach-score b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.coach-buttons.tight { margin: 4px 0 10px; }
+.coach-field { display: block; margin-top: 12px; }
+.coach-field .input { width: 100%; min-height: 44px; margin-top: 4px; }
+.coach-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-size: 13px; cursor: pointer; }
+.coach-check input { width: 20px; height: 20px; accent-color: #5b9cf6; }
+.coach-wide { width: 100%; justify-content: center; margin-top: 10px; }
+@media (max-width: 640px) {
+  .coach-slot { flex-direction: column; align-items: stretch; gap: 4px; }
+  .coach-slot-role, .coach-slot .coach-role-edit, .coach-chip { flex: none; }
+}
+.modal.coach-next { width: min(1280px, calc(100vw - 32px)); }
+.coach-next .finder-cols { margin-top: 12px; }
+.coach-next .finder-h2 { margin-top: 0; }
+.coach-next .finder-panel { top: 0; max-height: none; }
+.coach-slot-role:focus-visible, .coach-x:focus-visible { outline: 2px solid #8fbcfa; outline-offset: -2px; }
 @media (max-width: 640px) { .coach-table .wide { display: none; } }

@@ -1275,9 +1275,16 @@ exactly as it was.**
   those scores weighted by each role's minutes. Before, a 4-minute big fully covered a role
   just by type. On 3,881 past team-to-lineup comparisons the new % tracks next-season margin
   about twice as well (+1.8 per sd against +0.8), but adds nothing once roster talent is known.
-- **The coach's shortlist leads the suggestions** (2026-12-30, by request): the same per-login
-  `shortlistIds` as Build and the Full Board, not shared with staff. Shortlisted players skip
-  the level and price filters and carry a caution instead (`cautions()` in `RosterSandbox.jsx`).
+- **Roles are filled by hand or automatically** (2026-12-30, by request; `RoleBoard.jsx`): drag a
+  player onto a role, or choose the role and press Place (phones can't drag). Until the coach moves
+  someone, `fillRoles()` picks the best lineup; after that `scoreLineup()` scores theirs. Choices live
+  in the roster blob (`state.sandbox`: plan, custom roles, a lineup per plan), so they survive a refresh.
+- **Search is per role**: the per-login shortlist first (it skips the level and price filters and
+  carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
+- **Comparisons are Player Finder's** (`Comparison`, `FinderMatches`), opening on the six traits the
+  past player ranked highest in (`keyTraits()`). "Find the next..." opens Finder's search in a pop-up. Coach
+  profiles carry no `torvik_pid`, so `findPastPid()` looks it up by exact name, team and season in
+  `finder-names.json`. That is display only. About 4% aren't found and fall back to the five metrics.
 - **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's
   record correlate 0.08 to 0.36. Weakest for usage, threes attempted, free throws and
   passing. School and system effects aren't separated. Don't put it in NIL.

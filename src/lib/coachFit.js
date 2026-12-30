@@ -178,34 +178,31 @@ export function fillRoles(players, roles) {
   return { filled, scores, percent: total ? Math.round(100 * top / total) : 0 };
 }
 
-/** Three players per open role, better there than whoever has it now (`role.have`, 0-1). Nobody is suggested twice. */
-export function suggestFor(openRoles, candidates, each = 3) {
-  const used = new Set();
-  return openRoles.map(role => {
-    const picks = candidates
-      .filter(p => !used.has(p) && p.bucket === role.bucket && (role.family === "Role" || p.family === role.family))
-      .map(p => ({ p, score: roleScore(p, role) }))
-      .filter(x => x.score > (role.have ?? 0))
-      .sort((a, b) => (50 * b.score + matchScore(b.p) / 2) - (50 * a.score + matchScore(a.p) / 2))
-      .slice(0, each).map(x => x.p);
-    picks.forEach(p => used.add(p));
-    return picks;
-  });
+/** The roles with these players in them (one or null per role), in the shape fillRoles returns. */
+export function scoreLineup(filled, roles) {
+  const weight = roles.map(r => r.minutes || DEFAULT_MINUTES), total = weight.reduce((s, w) => s + w, 0);
+  const scores = roles.map((r, i) => (filled[i] ? roleScore(filled[i], r) : 0));
+  return { filled, scores: scores.map(v => Math.round(100 * v)),
+    percent: total ? Math.round(100 * scores.reduce((s, v, i) => s + v * weight[i], 0) / total) : 0 };
+}
+
+/** Put a player (an id, or null to empty it) in role i. Someone already in another role swaps with whoever was there. */
+export function placeIn(lineup, i, id) {
+  const from = id == null ? -1 : lineup.indexOf(id);
+  return lineup.map((now, k) => (k === i ? id : k === from ? lineup[i] : now));
 }
 
 /**
- * Each shortlisted player goes under the one open role they cover most of (on a tie, the role with
- * the fewest so far, best player first). Whoever covers under half of every role is in `other`.
+ * Who to look at for a role, best first: half how much of it they'd cover, half fit and overall.
+ * Same position and type, unless `anyType`, which takes everyone who could cover part of it.
  */
-export function placeShortlist(openRoles, shortlisted) {
-  const byRole = openRoles.map(() => []), other = [];
-  for (const p of [...shortlisted].sort((a, b) => matchScore(b) - matchScore(a))) {
-    const score = openRoles.map(r => (p.hasType ? roleScore(p, r) : 0));
-    const best = score.reduce((k, m, i) =>
-      (m >= 0.5 && (k < 0 || m > score[k] || (m === score[k] && byRole[i].length < byRole[k].length)) ? i : k), -1);
-    (best < 0 ? other : byRole[best]).push(p);
-  }
-  return { byRole, other };
+export function playersForRole(role, candidates, anyType = false) {
+  return candidates
+    .filter(p => anyType || (p.bucket === role.bucket && (role.family === "Role" || p.family === role.family)))
+    .map(p => ({ p, score: roleScore(p, role) }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => (50 * b.score + matchScore(b.p) / 2) - (50 * a.score + matchScore(a.p) / 2))
+    .map(x => x.p);
 }
 
 /** Skills a group really improved: clearly above expectation, for most players, and in the plain number too. */

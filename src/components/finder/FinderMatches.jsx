@@ -10,8 +10,8 @@ import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, pa
 
 const SHOWN = 8;
 const fitColor = f => (f >= 80 ? "#4ade80" : f >= 75 ? "#8fbcfa" : "#f5a623");
-const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
-const score = v => (v == null ? "—" : Math.round(v));
+export const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
+export const score = v => (v == null ? "—" : Math.round(v));
 
 /** The player being matched. target = { name, meta, archetype, box, profile, note } */
 export function TargetCard({ target }) {
@@ -37,7 +37,8 @@ export function TargetCard({ target }) {
   );
 }
 
-function Comparison({ target, player, profile }) {
+/** Two players side by side: bars for the five skills, a small table for style. */
+export function Comparison({ target, player, profile }) {
   const rows = [...STYLE_TRAITS].reverse().filter(t => target.profile.raw[t.key] != null && profile.raw[t.key] != null);
   return (
     <div className="finder-compare">
@@ -57,14 +58,14 @@ function Comparison({ target, player, profile }) {
           </div>
         ))}
       </div>
-      <table>
+      {rows.length > 0 && <table>
         <thead><tr><th scope="col">Style</th><th scope="col">{lastName(target.name)}</th><th scope="col" style={{ color: "#8fbcfa" }}>{lastName(player.name)}</th></tr></thead>
         <tbody>
           {rows.map(t => (
             <tr key={t.key}><th scope="row">{t.label}</th><td>{t.format(target.profile.raw[t.key])}</td><td><b>{t.format(profile.raw[t.key])}</b></td></tr>
           ))}
         </tbody>
-      </table>
+      </table>}
     </div>
   );
 }
@@ -100,7 +101,7 @@ function MaxPrice({ value, onChange }) {
 }
 
 /** The closest players to `target`, with filters and a side-by-side comparison. */
-export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, sport, onOpenPlayer }) {
+export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, addLabel, sport, onOpenPlayer }) {
   const [nilVisible] = useNilVisible();
   const wide = useWide();
   const valueCeiling = valueCeilingFor({ sport });
@@ -153,7 +154,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   </div>
                 </div>
                 <div className="finder-why">{fitReason(target.profile, profile)}</div>
-                <FinderActions board={board} player={p} replacing={replacing}>
+                <FinderActions board={board} player={p} replacing={replacing} addLabel={addLabel}>
                   <button type="button" className="btn btn-ghost finder-btn" aria-pressed={wide ? open : undefined} aria-expanded={wide ? undefined : open}
                     onClick={() => setOpenId(!wide && open ? null : p.id)}>{open ? (wide ? "Comparing" : "Hide comparison") : "Compare"}</button>
                 </FinderActions>

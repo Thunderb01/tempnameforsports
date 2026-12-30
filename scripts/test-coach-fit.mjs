@@ -91,20 +91,21 @@ for (let t = 0; t < 60; t++) {
   eq(C.fillRoles([...ps].reverse(), rs).percent, res.percent, "player order doesn't matter");
 }
 
-// Suggestions: nobody twice, and only players who'd cover more than whoever is there now.
-const pool = Array.from({ length: 8 }, (_, i) => ({ ...man("s" + i, "Big", "Rim"), fit: 10 * i, overall: 50 }));
-const [one, two] = C.suggestFor([role("Big", "Rim"), role("Big", "Rim")], pool);
-eq(one.map(p => p.name), ["s7", "s6", "s5"]);
-eq(two.map(p => p.name), ["s4", "s3", "s2"]);
-eq(C.suggestFor([{ ...role("Big", "Rim", 40), have: 0.55 }], pool), [[]], "20 of 40 minutes is no improvement on 55%");
+// Placing by hand: moves swap, and a lineup scores the same however it was made.
+eq(C.placeIn(["a", "b", null], 0, "b"), ["b", "a", null], "two players swap");
+eq(C.placeIn(["a", "b", null], 0, "c"), ["c", "b", null], "a new player replaces");
+eq(C.placeIn(["a", "b", null], 2, "a"), [null, "b", "a"], "moving to an open role leaves a gap");
+eq(C.placeIn(["a", "b", null], 1, null), ["a", null, null]);
+eq(C.placeIn(["a", "b", null], 1, "b"), ["a", "b", null]);
+const auto = C.fillRoles(pair, roles);
+eq(C.scoreLineup(auto.filled, roles), auto, "same score as filling automatically");
+eq(C.scoreLineup([null, null], roles), { filled: [null, null], scores: [0, 0], percent: 0 });
 
-// Shortlist: one place each, best match first, spread over identical roles, unknown types aside.
-const listed = (name, bucket, family, fit = 50, hasType = true) => ({ ...man(name, bucket, family), fit, overall: 50, hasType });
-const places = r => [r.byRole.map(l => l.map(p => p.name)), r.other.map(p => p.name)];
-eq(places(C.placeShortlist([role("Big", "Rim"), role("Big", "Rim"), role("Forward", "Rim")],
-  [listed("lo", "Big", "Rim", 20), listed("hi", "Big", "Rim", 90), listed("f", "Forward", "Rim"), listed("g", "Guard", "Rim"), listed("new", "Big", "Role", null, false)])),
-  [[["hi"], ["lo"], ["f"]], ["g", "new"]]);
-eq(places(C.placeShortlist([], [listed("a", "Big", "Rim")])), [[], ["a"]], "nothing open");
+// Who to look at for a role.
+const pool = Array.from({ length: 4 }, (_, i) => ({ ...man("s" + i, "Big", "Rim"), fit: 10 * i, overall: 50 }));
+pool.push({ ...man("shooter", "Big", "Shooter"), fit: 99, overall: 50 }, { ...man("forward", "Forward", "Rim"), fit: 99, overall: 50 }, { ...man("guard", "Guard", "Rim"), fit: 99, overall: 99 });
+eq(C.playersForRole(role("Big", "Rim"), pool).map(p => p.name), ["s3", "s2", "s1", "s0"]);
+eq(C.playersForRole(role("Big", "Rim"), pool, true).map(p => p.name).sort(), ["forward", "s0", "s1", "s2", "s3", "shooter"], "nearby positions, never two away");
 
 // Top eights to aim for.
 const t8 = [2024, 2025, 2026].map(s => ({ s, t: "X", e: [] })), lb = [{ s: 2023, t: "Y", e: [] }];

@@ -247,6 +247,7 @@ export function createRosterBoardHook(cfg) {
       nilById:          {},   // returning player NIL valuations { [playerId]: number }
       nilAutoById:      {},   // the auto-filled value in nilById, so un-edited ones follow the latest prices
       removedIncomings: [],   // incoming-transfer IDs the user explicitly removed (auto-add will skip)
+      sandbox:          {},   // the Sandbox's choices: { plan, custom, lineups: { [plan]: [playerId|null] } }
       intlPlayers:      {},   // cached international_players objects keyed by id (so they survive reloads without a fetch)
     };
   }
@@ -787,6 +788,10 @@ export function createRosterBoardHook(cfg) {
       setState(s => ({ ...s, roster, retentionById, nilById, nilAutoById: {}, statusById, shortlistIds }));
     }
 
+    function setSandbox(change) {
+      setState(s => ({ ...s, sandbox: { ...s.sandbox, ...change } }));
+    }
+
     function commitSettings(settings) {
       setState(s => ({ ...s, settings }));
     }
@@ -795,7 +800,7 @@ export function createRosterBoardHook(cfg) {
     function reset(teamName, { rosterOnly = false } = {}) {
       setState(s => ({
         ...s,
-        ...(rosterOnly ? { removedIncomings: [] } : { shortlistIds: [] }),
+        ...(rosterOnly ? { removedIncomings: [], sandbox: {} } : { shortlistIds: [] }),
         roster:        [],
         statusById:    {},
         retentionById: {},
@@ -943,7 +948,7 @@ export function createRosterBoardHook(cfg) {
       byId, inRoster, inShort,
       addToShortlist, removeFromShortlist,
       addToRoster, addIntlToRoster, removeFromRoster,
-      updateOffer, setStatus, setRetention, updateReturningNil, loadFromSaved, commitSettings, reset,
+      updateOffer, setStatus, setRetention, updateReturningNil, loadFromSaved, commitSettings, setSandbox, reset,
       addCustomPlayer, removeCustomPlayer, updateCustomPlayerNil, persistCustomPlayerNil,
     };
   }

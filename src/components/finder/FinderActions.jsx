@@ -4,7 +4,7 @@ import { useState } from "react";
  * Shortlist and roster buttons for one result. `replacing` = { name, remove } when the
  * search is for someone still on the roster: adding a player then asks what happens to them.
  */
-export function FinderActions({ board, player, replacing = null, children }) {
+export function FinderActions({ board, player, replacing = null, addLabel = "+ Roster", children }) {
   const [asking, setAsking] = useState(false);
   const onRoster = board.inRoster(player.id);
 
@@ -34,7 +34,7 @@ export function FinderActions({ board, player, replacing = null, children }) {
           <button type="button" className="btn btn-ghost finder-btn" disabled={board.inShort(player.id)} onClick={() => board.addToShortlist(player.id)}>
             {board.inShort(player.id) ? "Shortlisted" : "+ Shortlist"}
           </button>
-          <button type="button" className="btn btn-primary finder-btn" onClick={() => (replacing ? setAsking(true) : add(false))}>+ Roster</button>
+          <button type="button" className="btn btn-primary finder-btn" onClick={() => (replacing ? setAsking(true) : add(false))}>{addLabel}</button>
         </>
       )}
     </div>
