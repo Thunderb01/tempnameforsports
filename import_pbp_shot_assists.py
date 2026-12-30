@@ -59,6 +59,7 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
+from bulk_save import Saver, finish
 from db_retry import run_query
 
 SUPABASE_URL         = os.environ.get("SUPABASE_URL", "")
@@ -89,6 +90,8 @@ def parse_args():
     p.add_argument("--sport", choices=["men", "women"], default="men")
     p.add_argument("--json", type=str, default=None, help="Local JSON file instead of fetching from barttorvik.com")
     p.add_argument("--dry-run", action="store_true", help="Preview counts and match rate only, no writes")
+    p.add_argument("--one-by-one", action="store_true",
+                   help="Save one row at a time, the slower backup to bulk_save.py's groups")
     return p.parse_args()
 
 
@@ -231,9 +234,10 @@ def main():
             print(f"  sample insert: {row}")
         return
 
+    saver = Saver(sb, cfg["stats_table"], ("player_id",), one_by_one=args.one_by_one or None)
     written = 0
     for stats_id, vals in updates:
-        run_query(sb.table(cfg["stats_table"]).update(vals).eq("id", stats_id))
+        saver.update(stats_id, vals)
         written += 1
         if written % 500 == 0:
             print(f"  ... {written}/{len(updates)} updated")
@@ -244,8 +248,9 @@ def main():
         created += len(chunk)
         if created % 500 == 0:
             print(f"  ... {created}/{len(inserts)} inserted")
+    finish(saver)
 
-    print(f"\nDone. Updated {written} existing row(s), inserted {created} new sparse row(s). "
+    print(f"\nDone. Updated {saver.saved} existing row(s), inserted {created} new sparse row(s). "
           f"Run torvik_metrics.py for season {args.season} next to fill the rest of each row in.")
 
 
