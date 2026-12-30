@@ -86,6 +86,14 @@ const [one, two] = C.suggestFor([role("Big", "Rim"), role("Big", "Rim")], pool);
 eq(one.map(p => p.name), ["s7", "s6", "s5"]);
 eq(two.map(p => p.name), ["s4", "s3", "s2"]);
 
+// Shortlist: one place each, best match first, spread over identical roles, unknown types aside.
+const listed = (name, bucket, family, fit = 50, hasType = true) => ({ ...man(name, bucket, family), fit, overall: 50, hasType });
+const places = r => [r.byRole.map(l => l.map(p => p.name)), r.other.map(p => p.name)];
+eq(places(C.placeShortlist([role("Big", "Rim"), role("Big", "Rim"), role("Forward", "Rim")],
+  [listed("lo", "Big", "Rim", 20), listed("hi", "Big", "Rim", 90), listed("f", "Forward", "Rim"), listed("g", "Guard", "Rim"), listed("new", "Big", "Role", null, false)])),
+  [[["hi"], ["lo"], ["f"]], ["g", "new"]]);
+eq(places(C.placeShortlist([], [listed("a", "Big", "Rim")])), [[], ["a"]], "nothing open");
+
 // Top eights to aim for.
 const t8 = [2024, 2025, 2026].map(s => ({ s, t: "X", e: [] })), lb = [{ s: 2023, t: "Y", e: [] }];
 eq(C.blueprints({ t8, bp: [2026, 2024] }).map(q => q.s), [2026, 2024]);

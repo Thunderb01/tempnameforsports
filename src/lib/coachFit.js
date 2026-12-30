@@ -165,6 +165,21 @@ export function suggestFor(openRoles, candidates, each = 3) {
   });
 }
 
+/**
+ * Each shortlisted player goes under the one open role they match best (on a tie, the role with
+ * the fewest so far, best player first). Whoever matches none, or has no type yet, is in `other`.
+ */
+export function placeShortlist(openRoles, shortlisted) {
+  const byRole = openRoles.map(() => []), other = [];
+  for (const p of [...shortlisted].sort((a, b) => matchScore(b) - matchScore(a))) {
+    const match = openRoles.map(r => (p.hasType ? roleMatch(p, r) : 0));
+    const best = match.reduce((k, m, i) =>
+      (m >= MIN_MATCH && (k < 0 || m > match[k] || (m === match[k] && byRole[i].length < byRole[k].length)) ? i : k), -1);
+    (best < 0 ? other : byRole[best]).push(p);
+  }
+  return { byRole, other };
+}
+
 /** Skills a group really improved: clearly above expectation, for most players, and in the plain number too. */
 export function clearGains(group) {
   return group.s.filter(([i, gain, n, beat, before, after]) =>

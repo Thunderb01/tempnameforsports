@@ -670,6 +670,10 @@ select.input { cursor: pointer; }
 .coach-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
 .coach-row:last-child { border-bottom: 0; }
 .coach-row > :first-child { min-width: 0; }
+.coach-listed { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(91,156,246,.22); font-size: 12px; white-space: nowrap; }
+.coach-muted.coach-open { color: #f5a623; }
+.coach-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }
+@media (max-width: 640px) { .coach-actions { flex-direction: column; } .coach-actions .btn { justify-content: center; } }
 .coach-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 
 .coach-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0; border-bottom: 1px solid var(--border); }
@@ -698,7 +702,7 @@ select.input { cursor: pointer; }
 
 .coach-stay { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 10px; }
 .coach-stay .coach-panel { padding: 12px; }
-.coach-name { padding: 2px 0; border: 0; background: none; color: #fff; font-weight: 700; text-align: left; cursor: pointer; }
+.coach-name { margin-right: 8px; padding: 2px 0; border: 0; background: none; color: #fff; font-weight: 700; text-align: left; cursor: pointer; }
 .coach-name:hover { text-decoration: underline; }
 .coach-choice { display: flex; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .coach-choice button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; background: none; color: rgba(255,255,255,.66); font-size: 13px; cursor: pointer; }

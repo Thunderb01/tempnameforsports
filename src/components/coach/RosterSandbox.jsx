@@ -9,7 +9,7 @@ import { metricBucketFor } from "@/lib/positions";
 import { track } from "@/lib/track";
 import {
   BUCKETS, FAMILIES, FAMILY_PLURAL, blueprints, fillRoles, fitFor, fitPct, isRealistic,
-  openMinutes, openingPct, rolesOf, seasonLabel, suggestFor, typeName, worthToYou,
+  openMinutes, openingPct, placeShortlist, rolesOf, seasonLabel, suggestFor, typeName, worthToYou,
 } from "@/lib/coachFit";
 
 const CHOICES = [["returning", "Staying"], ["undecided", "Unsure"], ["entering_portal", "Leaving"]];
@@ -45,7 +45,13 @@ export function RosterSandbox({ board, profile, midseason, onOpenPlayer }) {
     return state.board.filter(p => !here.has(p.id) && p.transfer_status !== "committed" && isRealistic(p, profile.lvl))
       .map(describe).filter(p => p.hasType && !p.finalSeason);
   }, [state.board, returningPlayers, profile]);
-  const available = candidates.filter(p => !board.inRoster(p.id) && startingPrice(p) <= calc.maxPerPlayer);
+  const available = candidates.filter(p =>
+    !board.inRoster(p.id) && !board.inShort(p.id) && startingPrice(p) <= calc.maxPerPlayer);
+  // Shortlisted players always show, whatever their level or price: the coach picked them.
+  const shortlisted = useMemo(() => {
+    const here = new Set(returningPlayers.map(p => p.id));
+    return state.shortlistIds.filter(id => !here.has(id)).map(board.byId).filter(Boolean).map(describe);
+  }, [state.shortlistIds, state.board, state.intlPlayers, returningPlayers, profile]);
 
   function startingPrice(p) { return valueForTeamBudget(p, settings.nilTotal, settings.maxPct) ?? p.nilValuation ?? 0; }
   const worth = p => worthToYou(startingPrice(p), fitPct(profile, p), openingPct(opening[p.bucket]));
@@ -59,6 +65,7 @@ export function RosterSandbox({ board, profile, midseason, onOpenPlayer }) {
   const { filled, percent } = custom ? fillRoles(next, custom) : plan;
   const open = roles.map((role, i) => ({ ...role, i })).filter(({ i }) => !filled[i]);
   const suggestions = suggestFor(open, available);
+  const listed = placeShortlist(open, shortlisted);
   const spare = next.filter(p => !filled.includes(p));
 
   function add(p) {
@@ -67,7 +74,45 @@ export function RosterSandbox({ board, profile, midseason, onOpenPlayer }) {
     board.addToRoster(p.id);
     board.updateOffer(p.id, offer);
   }
+  // What a coach should know before counting on a player they shortlisted.
+  const cautions = p => [
+    p.transfer_status === "committed" && `Committed to ${p.transfer_to_team || p.team}`,
+    p.finalSeason && "In their final season",
+    startingPrice(p) > calc.maxPerPlayer && "Over your max price",
+    !p.hasType ? "Too few minutes for a fit or type"
+      : !isRealistic(p, profile.lvl) && (p.projectedLevel ? `Projected as ${p.projectedLevel}` : "No projected level yet"),
+  ].filter(Boolean);
   const editRole = (i, change) => setCustom(roles.map((r, k) => (k === i ? { ...r, ...change } : r)));
+
+  function row(p, isListed = false) {
+    const after = isListed ? fillRoles([...next, p], roles).percent : 0;
+    const notes = isListed ? cautions(p) : [];
+    return (
+      <div className="coach-row" key={p.id}>
+        <span>
+          <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
+          {isListed && <span className="coach-listed">On your shortlist</span>}
+          <div className="coach-muted">{[p.team, p.year, p.fit != null && `fit ${p.fit}`, nilVisible && `${money(worth(p))} to you`].filter(Boolean).join(", ")}</div>
+          <ArchetypeLabel label={p.archetype} />
+          {after > percent && <div className="coach-muted">Would take you from {percent}% to {after}% covered</div>}
+          {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
+          {(p.why?.length > 0 || p.similar) && (
+            <details><summary>Why this player</summary>
+              {p.why.length > 0 && <p>{p.why.map((w, i) => (i ? w.toLowerCase() : w)).join(", ")}, like this coach's players.</p>}
+              {p.similar && <p>Most like {p.similar.name}, {p.similar.team} {seasonLabel(p.similar.season)} ({p.similar.archetype}).</p>}
+            </details>
+          )}
+        </span>
+        <span className="coach-actions">
+          <button className="btn btn-ghost" onClick={() => add(p)} aria-label={`Add ${p.name}`}>Add</button>
+          {isListed
+            ? <button className="btn btn-ghost" onClick={() => board.removeFromShortlist(p.id)} aria-label={`Take ${p.name} off your shortlist`}>Remove</button>
+            : <button className="btn btn-ghost" onClick={() => { track("shortlist_add", { player_id: p.id, from: "sandbox" }); board.addToShortlist(p.id); }}
+                aria-label={`Shortlist ${p.name}`}>Shortlist</button>}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="coach">
@@ -145,25 +190,12 @@ export function RosterSandbox({ board, profile, midseason, onOpenPlayer }) {
           {open.map((role, k) => (
             <div key={role.i}>
               <h4>{typeName(role.bucket, role.family)}{role.i > 4 ? ", bench" : ""}</h4>
-              {suggestions[k].map(p => (
-                <div className="coach-row" key={p.id}>
-                  <span>
-                    <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
-                    <div className="coach-muted">{p.team}, {p.year}{p.fit != null ? `, fit ${p.fit}` : ""}{nilVisible ? `, ${money(worth(p))} to you` : ""}</div>
-                    <ArchetypeLabel label={p.archetype} />
-                    {(p.why.length > 0 || p.similar) && (
-                      <details><summary>Why this player</summary>
-                        {p.why.length > 0 && <p>{p.why.map((w, i) => (i ? w.toLowerCase() : w)).join(", ")}, like this coach's players.</p>}
-                        {p.similar && <p>Most like {p.similar.name}, {p.similar.team} {seasonLabel(p.similar.season)} ({p.similar.archetype}).</p>}
-                      </details>
-                    )}
-                  </span>
-                  <button className="btn btn-ghost" onClick={() => add(p)} aria-label={`Add ${p.name}`}>Add</button>
-                </div>
-              ))}
-              {state.board.length > 0 && !suggestions[k].length && <p className="coach-muted">No realistic match at your level right now.</p>}
+              {listed.byRole[k].map(p => row(p, true))}
+              {suggestions[k].map(p => row(p))}
+              {state.board.length > 0 && !suggestions[k].length && !listed.byRole[k].length && <p className="coach-muted">No realistic match at your level right now.</p>}
             </div>
           ))}
+          {listed.other.length > 0 && <><h4>{open.length ? "Shortlisted, but no open role matches" : "On your shortlist"}</h4>{listed.other.map(p => row(p, true))}</>}
           {added.length > 0 && <><h4>Added</h4>{added.map(p => (
             <div className="coach-row" key={p.id}><button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
               <button className="btn btn-ghost" onClick={() => board.removeFromRoster(p.id)} aria-label={`Remove ${p.name}`}>Remove</button></div>

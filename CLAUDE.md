@@ -1269,6 +1269,9 @@ exactly as it was.**
   moves a price 8% at most. "To you" = the builder's starting offer + fit + up to 12% for
   minutes marked as opening. It never touches stored NIL, OVR or team scores, and follows
   the Show NIL $ switch.
+- **The coach's shortlist leads the suggestions** (2026-12-30, by request): the same per-login
+  `shortlistIds` as Build and the Full Board, not shared with staff. Shortlisted players skip
+  the level and price filters and carry a caution instead (`cautions()` in `RosterSandbox.jsx`).
 - **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's
   record correlate 0.08 to 0.36. Weakest for usage, threes attempted, free throws and
   passing. School and system effects aren't separated. Don't put it in NIL.
