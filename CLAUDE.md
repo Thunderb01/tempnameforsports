@@ -1307,6 +1307,7 @@ exactly as it was.**
   (5th percentile) x the role's minutes x what that level pays per point per minute, then fit. The rate makes a
   level's players worth exactly what the market pays for them all together (r = 0.82 per player). It was share x
   budget, so it only showed the gap between two levels' budgets (2.7x for a low-major player at San Francisco).
+  Never below the middle market price of the level's deep-bench players, scaled to the budget (it was $0, 2026-12-30).
   Players added from the Sandbox start at market value as the offer. Each amount opens to show its steps.
 - **A role is covered by degree, against the player who held it** (2026-12-30, by request;
   `roleScore()` in `coachFit.js`): share of his minutes x (70% metrics, 30% position and type).

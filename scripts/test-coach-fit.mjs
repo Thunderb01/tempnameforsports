@@ -46,13 +46,16 @@ eq(C.fitPct(profile, { fit: 90, bucket: "Big" }), 0, "no record at the position"
   const level = Array.from({ length: 101 }, (_, i) => ({ tier: "MM", proj: i / 10 - 5, minutes: 20, price: 1000 * (i + 1) }));
   const { MM, HM } = C.impactPrices([...level, { tier: "HM", proj: 5, minutes: 30, price: 1e6 }, { tier: "MM", proj: null, minutes: 20, price: 9e9 }]);
   eq(HM, undefined, "too few players to price a level");
-  eq(MM.bench, -4.5);
+  eq([MM.bench, MM.floor], [-4.5, 4000]);
   const total = f => Math.round(level.reduce((t, p) => t + f(p), 0));
   eq(total(p => Math.max(0, p.proj - MM.bench) * p.minutes * MM.rate), total(p => p.price));
   const at = o => C.valueToProgram({ proj: 1, minutes: 20, level: { bench: -2, rate: 5000 }, ...o }).value;
   eq(at(), 300_000, "3 points x 20 minutes x $5,000");
   eq([at({ minutes: 10 }), at({ fit: 8 }), at({ scale: 0.5 }), at({ cap: 200_000 })], [150_000, 324_000, 150_000, 200_000]);
-  eq(at({ proj: -3 }), 0, "below a deep-bench player");
+  const level2 = { bench: -2, rate: 5000, floor: 30_000 };
+  eq(at({ proj: -3, level: level2 }), 30_000, "a deep-bench player still costs something");
+  eq(at({ proj: -3, level: level2, scale: 0.5 }), 15_000, "a smaller budget pays them less");
+  eq(at({ level: level2 }), 300_000, "the floor changes nobody above it");
   eq([C.valueToProgram({ proj: null, minutes: 20, level: MM }), C.valueToProgram({ proj: 1, minutes: 20 })], [null, null], "unknown, never 0");
 }
 
