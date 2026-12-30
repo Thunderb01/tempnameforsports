@@ -39,7 +39,7 @@ export function CoachPage() {
             <TeamAutocomplete value={selectedTeam} onChange={setSelectedTeam} teams={allTeams} coaches={coaches} placeholder="Search team or coach…" />
           )}
         </div>
-        {p && <p className="coach-muted">{p.team}. {jobsLine(p)}</p>}
+        {p && <p className="coach-muted">{p.team.replace(/\.$/, "")}. {jobsLine(p)}</p>}
         {!p && page && <p className="coach-muted">{page.team}</p>}
         {body}
       </div>

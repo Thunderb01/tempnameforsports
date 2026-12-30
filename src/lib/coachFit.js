@@ -18,7 +18,7 @@ export const SKILLS = [
   { key: "ts",  label: "Scoring efficiency",      show: v => `${v.toFixed(0)}% TS` },
   { key: "rim", label: "Finishing at the rim",    show: v => `${v.toFixed(0)}%` },
   { key: "tp",  label: "3-point shooting",        show: v => `${v.toFixed(0)}%` },
-  { key: "tpr", label: "Threes attempted",        show: v => `${v.toFixed(1)} per 40` },
+  { key: "tpr", label: "Threes attempted",        show: v => `${v.toFixed(1)} per 40`, per40: true },
   { key: "ft",  label: "Free throws",             show: v => `${v.toFixed(0)}%` },
   { key: "ast", label: "Passing",                 show: v => `${v.toFixed(0)}% assist rate` },
   { key: "to",  label: "Taking care of the ball", show: v => `${v.toFixed(0)}% turnovers`, lower: true },
@@ -26,7 +26,7 @@ export const SKILLS = [
   { key: "drb", label: "Defensive rebounding",    show: v => `${v.toFixed(0)}%` },
   { key: "stl", label: "Steals",                  show: v => `${v.toFixed(1)}%` },
   { key: "blk", label: "Blocks",                  show: v => `${v.toFixed(1)}%` },
-  { key: "pf",  label: "Avoiding fouls",          show: v => `${v.toFixed(1)} per 40`, lower: true },
+  { key: "pf",  label: "Avoiding fouls",          show: v => `${v.toFixed(1)} per 40`, lower: true, per40: true },
   { key: "usg", label: "Usage",                   show: v => `${v.toFixed(0)}%` },
 ];
 
@@ -303,7 +303,14 @@ export function pairUp(yours, theirs) {
 }
 
 /** Skills a group really improved: clearly above expectation, for most players, and in the plain number too. */
-export function clearGains(group) {
-  return group.s.filter(([i, gain, n, beat, before, after]) =>
-    gain >= 2 && beat / n >= 0.55 && (SKILLS[i].lower ? after < before : after > before));
-}
+export const clearGains = group => aboveExpected(group).filter(improved);
+/** Skills that beat expectation just as clearly without the plain number rising: similar players slipped more. */
+export const heldUp = group => aboveExpected(group).filter(r => !improved(r));
+const aboveExpected = group => group.s.filter(([, gain, n, beat]) => gain >= 2 && beat / n >= 0.55);
+const improved = ([i, , , , before, after]) => (SKILLS[i].lower ? after < before : after > before);
+
+/** A skill's average as shown beside what was expected: one decimal, so small differences are visible. */
+export const skillValue = (i, v) => (v == null ? "–" : v.toFixed(1) + (SKILLS[i].per40 ? "" : "%"));
+/** 1 = better than expected, -1 = worse, 0 = the same as shown. */
+export const againstExpected = (i, actual, expected) =>
+  expected == null ? 0 : Math.sign(Number(actual.toFixed(1)) - Number(expected.toFixed(1))) * (SKILLS[i].lower ? -1 : 1);

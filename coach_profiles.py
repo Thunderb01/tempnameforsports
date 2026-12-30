@@ -232,7 +232,8 @@ def expected_impact(P):
 
 
 def skill_changes(P, box):
-    """r_<skill>: percentile points gained over a season beyond what similar players gained."""
+    """r_<skill>: percentile points gained over a season beyond what similar players gained.
+    e_<skill>: the plain number similar players would have reached."""
     keep = ["pid", "season", "player_name", "team", "label", "base", "lvl", "pos_bucket", "mp", "GP",
             "Min_per", "yr_n", "bpm", "fam"]
     Z = P[keep].merge(box, on=["pid", "season"])
@@ -250,6 +251,11 @@ def skill_changes(P, box):
         b = np.linalg.lstsq(M[ok], t["p_" + k][ok].values, rcond=None)[0]
         t["r_" + k] = np.nan
         t.loc[ok, "r_" + k] = t["p_" + k][ok].values - M[ok] @ b
+        # The same miss in the stat itself: what a percentile point was worth that season at the position.
+        d = pd.DataFrame({"v": Z[k], "p": Z["p_" + k], "g": Z.season.astype(str) + Z.pos_bucket}).dropna()
+        c = d[["v", "p"]] - d.groupby("g")[["v", "p"]].transform("mean")
+        worth = (c.v * c.p).groupby(d.g).sum() / (c.p ** 2).groupby(d.g).sum()
+        t["e_" + k] = t[k] - t["r_" + k] * (t.season.astype(str) + t.pos_bucket).map(worth)
     return t
 
 
@@ -386,7 +392,7 @@ class Study:
             job="Head coach", w=lambda d: (d.GP / 32).clip(upper=1))
 
         self.D = skill_changes(P, box).merge(jobs, on=["team", "season"])
-        skills = [c for k, _ in SKILLS for c in (k, k + "_0", "r_" + k)]
+        skills = [c for k, _ in SKILLS for c in (k, k + "_0", "r_" + k, "e_" + k)]
         self.D = self.D[["coach", "w", "player_name", "season", "fam_0", "base_0", "label_0"] + skills]
         self.trust = {}
         for k, _ in SKILLS:
@@ -542,7 +548,8 @@ class Study:
                 top = a[(a[r] > 0) & (sign * (a[k] - a[before]) > 0)].sort_values(r, ascending=False).head(3)
                 rows.append([i, num(gain), len(a), int((a[r] > 0).sum()), num(a[before].mean()), num(a[k].mean()),
                              [[q["player_name"], int(q["season"]), q["label_0"], num(q[before]), num(q[k])]
-                              for q in top.to_dict("records")]])
+                              for q in top.to_dict("records")],
+                             num(a["e_" + k].mean())])
             return {"n": name, "k": kind, "c": len(g), "s": sorted(rows, key=lambda q: -q[1])}
 
         out = [group("All players", "all", d)]

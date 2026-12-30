@@ -1343,6 +1343,9 @@ exactly as it was.**
   (2026-12-30, by request; it was a pop-up); adding someone there returns to the Sandbox in that role. Coach
   profiles carry no `torvik_pid`, so `findPastPid()` looks it up by exact name, team and season in
   `finder-names.json`. That is display only. About 4% aren't found and fall back to the five metrics.
+- **The Development table shows before, expected and actual** (2026-12-30, after the owner read "59% to 58%" as no
+  development). Expected = what similar players did next; good seasons usually slip, so an average can fall and still beat
+  it. It's the last item of each `skd` row, blank on profiles saved before it.
 - **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's
   record correlate 0.08 to 0.36. Weakest for usage, threes attempted, free throws and
   passing. School and system effects aren't separated. Don't put it in NIL.
