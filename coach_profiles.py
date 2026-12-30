@@ -615,7 +615,7 @@ def save(db, results, history=None):
         upsert("coach_seasons", history.to_dict("records"), 1000, "coach,team,season")
     upsert("coach_profiles", [{
         "team": p["team"], "team_names": names(p["team"]), "coach": p["coach"], "confidence": p["conf"],
-        "seasons_counted": p["eff"], "profile": p, "updated_at": now} for p, _ in results], 10, "team")
+        "seasons_counted": p["eff"], "profile": p, "updated_at": now} for p, _ in results], 4, "team")
     upsert("coach_public", [{"team": p["team"], "coach": p["coach"], "stats": {**f, "names": names(p["team"])}, "updated_at": now}
                             for p, f in results], 100, "team")
 
