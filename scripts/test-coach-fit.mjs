@@ -163,5 +163,9 @@ eq(C.blueprints({ t8: [], bp: [], lb }).length, 1);
 // "Got better at": turnovers and fouls improve by going down.
 eq(C.clearGains({ s: [[0, 3, 10, 8, 50, 55, []], [6, 3, 10, 8, 20, 16, []], [6, 3, 10, 8, 16, 20, []], [1, 1, 10, 8, 50, 60, []], [2, 5, 10, 5, 30, 40, []]] })
   .map(r => [r[0], r[4]]), [[0, 50], [6, 20]]);
+// An average that fell can still beat expected; it's said separately, never as "got better at".
+eq(C.heldUp({ s: [[0, 2, 18, 12, 58.7, 58.1, []], [6, 3, 10, 8, 16, 20, []], [1, 3, 10, 8, 50, 60, []], [2, 1, 10, 8, 40, 30, []]] }).map(r => r[0]), [0, 6]);
+eq([C.againstExpected(0, 58.1, 57), C.againstExpected(6, 16.3, 15.3), C.againstExpected(0, 57.01, 57.04), C.againstExpected(0, 58, undefined)], [1, -1, 0, 0]);
+eq([C.skillValue(0, 58.1), C.skillValue(3, 4.64), C.skillValue(0, undefined)], ["58.1%", "4.6", "–"]);
 
 console.log(`coach fit: ${n} checks passed`);

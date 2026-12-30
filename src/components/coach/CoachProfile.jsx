@@ -3,7 +3,7 @@ import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { Confidence, Locked, Note, Signed, Table, Tile, tone } from "@/components/coach/parts";
 import {
   BUCKETS, BUCKET_PLURAL, FAMILY_PLURAL, SKILLS, TRAITS,
-  blueprints, clearGains, seasonLabel as season, signed, typeName,
+  blueprints, againstExpected, clearGains, heldUp, seasonLabel as season, signed, skillValue, typeName,
 } from "@/lib/coachFit";
 
 // The staff view of one coach (coach_profiles.profile, built by coach_profiles.py).
@@ -245,12 +245,14 @@ function Development({ profile: p }) {
   }
   const g = p.skd[index] ?? p.skd[0];
   const who = g.k === "all" ? "players" : groupName(g).toLowerCase();
-  const gains = clearGains(g).slice(0, 3).map(([i]) => SKILLS[i].label.toLowerCase());
+  const names = rows => rows.slice(0, 3).map(([i]) => SKILLS[i].label.toLowerCase()).join(", ");
+  const gains = names(clearGains(g)), held = names(heldUp(g));
   const options = kind => p.skd.map((x, i) => x.k === kind && <option key={i} value={i}>{groupName(x)} ({x.c})</option>);
   return (
     <>
-      <p>How each skill changed from one season to the next, compared with similar players around the country. Pick a type to
-        see what those players improved here. The type is what they were the season before.</p>
+      <p>Each skill the season before, what similar players around the country did next (expected), and what this coach's
+        players did (actual). Players coming off a good season usually slip a little, so an average can drop and still beat
+        expected. Pick a type to see those players only. The type is what they were the season before.</p>
       <label className="coach-pick">
         <span className="coach-muted">Player type</span>
         <select className="input" value={index} onChange={e => setIndex(Number(e.target.value))}>
@@ -260,15 +262,16 @@ function Development({ profile: p }) {
         </select>
       </label>
       {gains.length
-        ? <Note title={`What ${who} got better at:`}>{gains.join(", ")}.</Note>
-        : <Note title="No clear gains">for {who} beyond what similar players did elsewhere.</Note>}
-      <Table head={[["Skill"], ["Average before and after", "wide"], ["Beat expected", "end"], ["Gain", "end"]]}>
-        {g.s.map(([i, gain, n, beat, before, after, examples]) => {
-          const { label, show } = SKILLS[i];
+        ? <Note title={`What ${who} got better at:`}>{gains}.</Note>
+        : !held && <Note title="No clear gains">for {who} beyond what similar players did elsewhere.</Note>}
+      {held && <Note title="Held up better than expected:">{held}. The average didn't rise, but similar players elsewhere dropped more.</Note>}
+      <Table head={[["Skill"], ["Before", "end"], ["Expected", "end"], ["Actual", "end"], ["Beat expected", "end wide"]]}>
+        {g.s.map(([i, , n, beat, before, after, examples, expected]) => {
+          const { label, show, per40 } = SKILLS[i], better = againstExpected(i, after, expected);
           const visible = examples.filter(x => show(x[3]) !== show(x[4]));
           return (
             <tr key={i}>
-              <td><b>{label}</b>
+              <td><b>{label}</b>{per40 && <span className="coach-muted"> per 40 minutes</span>}
                 {visible.length > 0 && (
                   <details key={index}><summary>Biggest gains</summary>
                     {visible.map(([name, s, type, from, to]) => (
@@ -277,15 +280,16 @@ function Development({ profile: p }) {
                     ))}
                   </details>
                 )}</td>
-              <td className="wide">{show(before)} to {show(after)}</td>
-              <td className="end">{beat} of {n}</td>
-              <td className="end"><Signed value={gain} /></td>
+              <td className="end">{skillValue(i, before)}</td>
+              <td className="end">{skillValue(i, expected)}</td>
+              <td className="end"><b className={["coach-down", "", "coach-up"][better + 1]}>{skillValue(i, after)}</b></td>
+              <td className="end wide">{beat} of {n}</td>
             </tr>
           );
         })}
       </Table>
-      <p className="coach-muted">Gain is in percentile points at the position, beyond what was expected. Small groups lean on how
-        all this coach's players did. Shooting, finishing and steals carry over best from year to year. Passing, usage and
+      <p className="coach-muted">Green is better than expected, red is worse. Fewer turnovers and fouls are better. The skills that beat
+        expected most, next to other players at the position, come first. Shooting, finishing and steals carry over best from year to year. Passing, usage and
         threes attempted carry over least. Some of any gain can come from the system or the program.</p>
       {p.dev && (
         <>
