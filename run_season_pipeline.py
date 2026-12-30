@@ -71,7 +71,8 @@ Usage:
     python run_season_pipeline.py --year 2027 --fetch --dry-run   # verify --fetch once
     python run_season_pipeline.py --year 2027 --fetch --git-push  # the whole refresh, one command
 
-    python run_season_pipeline.py --year 2027 --sport women --csv data/trank_ncaaw_2026.csv
+    python run_season_pipeline.py --year 2027 --sport women --csv data/trank_ncaaw_2027.csv \
+        --pbp-json data/2027_ncaaw_pbp_playerstat_array.json
 
     # Skip individual steps:
     python run_season_pipeline.py --year 2027 --csv ... --pbp-json ... --skip-repair
@@ -122,7 +123,7 @@ def parse_args():
                          "ordinary residential connections -- see this file's module docstring.")
     p.add_argument("--dry-run", action="store_true", help="Preview every step; write nothing, including the cache bump.")
     p.add_argument("--skip-repair", action="store_true", help="Skip the --repair-departed-on-board step.")
-    p.add_argument("--skip-team-players-sync", action="store_true", help="Skip the team_players rebuild step (men's only; always skipped for women's).")
+    p.add_argument("--skip-team-players-sync", action="store_true", help="Skip the team_players / w_team_players rebuild step.")
     p.add_argument("--skip-cache-bump", action="store_true", help="Skip bumping sessionBoardVer at the end.")
     p.add_argument("--git-push", action="store_true",
                     help="Commit the refreshed CSV + diagnostic files + sessionBoardVer bump and push, "
@@ -262,13 +263,11 @@ def main():
     else:
         print("\n(skipped: --repair-departed-on-board)")
 
-    if args.sport == "men" and not args.skip_team_players_sync:
-        sync_cmd = [sys.executable, "scraper_to_supabase.py", "--sync-team-players-from-db"]
+    if not args.skip_team_players_sync:
+        sync_cmd = [sys.executable, "scraper_to_supabase.py", "--sync-team-players-from-db", "--sport", args.sport]
         if args.dry_run:
             sync_cmd += ["--dry-run"]
-        run_step("4/6 Rebuild team_players from current_team", sync_cmd)
-    elif args.sport == "women":
-        print("\n(skipped: no team_players sync script exists for women's -- w_team_players has no writer)")
+        run_step("4/6 Rebuild team rosters from current_team", sync_cmd)
     else:
         print("\n(skipped: --skip-team-players-sync)")
 

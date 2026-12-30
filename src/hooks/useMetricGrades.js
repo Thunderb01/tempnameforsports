@@ -114,7 +114,7 @@ export function loadGradeIndex(sport, season) {
     const [stats, positions, liveSeason] = await Promise.all([
       fetchAll(() => supabase
         .from(TABLES[t].stats)
-        .select(["player_id", ...GRADED_METRICS, ...(t === "mens" ? SHOT_METRICS : [])].join(","))
+        .select(["player_id", ...GRADED_METRICS, ...SHOT_METRICS].join(","))
         .eq("calendar_year", year)
         .order("player_id")),
       loadPositions(t),

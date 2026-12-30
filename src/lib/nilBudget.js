@@ -152,12 +152,19 @@ export function valueForTeamBudget(player, teamBudget, maxShare = MAX_PLAYER_SHA
 }
 
 /**
+ * Women's has no NIL values, by request (2026-12-30), and so no OVR or NIL tier
+ * either: both are computed from NIL. Pages use this to leave those out.
+ */
+export const hasNil = sport => sport !== "women" && sport !== "womens";
+
+/**
  * Every NIL field a player object needs, from a players / vw_players row.
  * Use this wherever a row is mapped by hand: leaving one field out silently
  * changes that page's OVR (no nilCapShare = rated on the legacy $3M scale,
  * no nilOvrValue = rated on price).
  */
-export function nilFieldsFromRow(row) {
+export function nilFieldsFromRow(row, sport = "men") {
+  if (!hasNil(sport)) row = null; // old 2026 values are still stored; never show them
   return {
     marketLow:      row?.open_market_low  ?? 0,
     marketHigh:     row?.open_market_high ?? 0,
