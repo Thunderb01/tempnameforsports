@@ -676,6 +676,9 @@ select.input { cursor: pointer; }
 .coach-compare .finder-compare { margin-top: 0; padding-top: 0; border-top: 0; }
 .finder-bar.coach-trait { grid-template-columns: 128px minmax(0, 1fr) 40px; margin: 8px 0; }
 .coach-listed { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(91,156,246,.22); font-size: 12px; white-space: nowrap; }
+.coach-worth summary { cursor: pointer; }
+.coach-worth summary:hover { color: #fff; }
+.coach-worth ol { margin: 6px 0; padding-left: 18px; line-height: 1.5; }
 .coach-muted.coach-open { color: #f5a623; }
 .coach-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }
 @media (max-width: 640px) { .coach-actions { flex-direction: column; } .coach-actions .btn { justify-content: center; } }

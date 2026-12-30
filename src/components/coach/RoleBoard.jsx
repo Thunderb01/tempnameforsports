@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
+import { ProgramValue } from "@/components/coach/ProgramValue";
 import { RoleCompare } from "@/components/coach/RoleCompare";
 import { MultiSelectFilter } from "@/components/Filters";
 import { MaxPrice, lastName } from "@/components/finder/FinderMatches";
@@ -22,7 +23,7 @@ const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").rep
  * `typical` is what the team's conference pays a starter and a bench player.
  * `onPlace(role index, player or null)` also adds players who aren't on the roster yet.
  */
-export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, prices, cautions,
+export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, programValue, cautions,
   typical, maxPrice, conf, chosen, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
   const { filled, scores, percent } = lineup;
   const [nilVisible] = useNilVisible();
@@ -101,7 +102,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
             {isListed && <span className="coach-listed">On your shortlist</span>}
             <div className="coach-muted">{sub(p)}</div>
-            {nilVisible && <div className="coach-muted">{prices(p)}</div>}
+            {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} />}
             <ArchetypeLabel label={p.archetype} />
             {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {lastName(role.was)} had {signed(role.bpm, 1)}</div>}
             {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% covered</div>}

@@ -76,15 +76,17 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   const season = seasons.find(s => String(s.year) === params.get("season")) ?? seasons[seasons.length - 1] ?? null;
 
   const { profile: coach, loading: coachLoading } = useCoachProfile(team, roleIndex != null);
-  const sandbox = useSandboxRoster(board, coach);
+  const sandbox = useSandboxRoster(board, team, coach);
   // What the Sandbox knows about this search. The chance only makes sense for the player who held that role.
   const role = useMemo(() => {
     if (roleIndex == null || !coach) return undefined;
     const plan = blueprints(coach).find(q => `${q.t}|${q.s}` === board.state.sandbox?.plan);
+    // Custom roles keep their minutes, so read those first.
+    const minutes = (board.state.sandbox?.custom ?? (plan ? rolesOf(plan) : []))[roleIndex]?.minutes;
     const held = plan && String(plan.s) === params.get("season") ? rolesOf(plan)[roleIndex] : null;
     return {
       max: Number(params.get("max")) || null, had: held?.bpm,
-      valueOf: p => sandbox.programValue(sandbox.describe(p)), chanceOf: p => (held?.was === season?.name ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
+      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, chanceOf: p => (held?.was === season?.name ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
     };
   }, [roleIndex, coach, board.state, board.returningPlayers, params, season]);
 

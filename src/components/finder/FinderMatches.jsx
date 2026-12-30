@@ -173,7 +173,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   <div className="finder-value">
                     <ProjectedLevel value={projectedLevelFor(p, { sport })} player={p} valueCeiling={valueCeiling} emptyText="No projection yet" />
                     <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && !role && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
-                    {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(p.nilValuation)}</b> on the market<br /><b>{money(role.valueOf(p))}</b> {PROGRAM_VALUE}</div>}
+                    {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(p.nilValuation)}</b> on the market{role.valueOf(p) != null && <><br /><b className={role.valueOf(p) > p.nilValuation * 1.1 ? "coach-up" : ""}>{money(role.valueOf(p))}</b> {PROGRAM_VALUE}</>}</div>}
                   </div>
                 </div>
                 {chance != null && <div className="finder-chance"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b> to outperform {target.name}. Projected impact {signed(role.projOf(p), 1)}, {lastName(target.name)} had {signed(role.had, 1)}.</div>}
@@ -187,7 +187,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
             );
           })}
         </div>
-        <p className="finder-muted small">Fit: 100 is identical, 50 is an average pair at the same position. Everyone not on your team is included, in the portal or not.{role && ` Best first takes the ${CLOSE} closest and puts the highest projected impact on top. Impact is points per 100 possessions next to an average player, projected from this season and last. ${PROGRAM_VALUE} is what a player is worth to your program: your starting offer, moved for style fit and opening minutes.`}</p>
+        <p className="finder-muted small">Fit: 100 is identical, 50 is an average pair at the same position. Everyone not on your team is included, in the portal or not.{role && ` Best first takes the ${CLOSE} closest and puts the highest projected impact on top. Impact is points per 100 possessions next to an average player, projected from this season and last. ${PROGRAM_VALUE} is what teams at your level pay for the impact a player is projected to add over the minutes of the role, moved up to 8% for style fit.`}</p>
       </section>
       {wide && shown && (
         <aside className="finder-panel" aria-label="Comparison">

@@ -1,4 +1,4 @@
-// Coach profiles: names, fit, "worth to you" and the Sandbox's role matching.
+// Coach profiles: names, fit, Program Value and the Sandbox's role matching.
 // Rows come from coach_profiles.py (coach_profiles.profile). Men's only.
 // Pure module, tested by scripts/test-coach-fit.mjs, which also checks the
 // lists below against coach_profiles.py: both sides refer to them by position.
@@ -66,28 +66,41 @@ export function fitFor(profile, id) {
 export const PROGRAM_VALUE = "Program Value";
 // The most each reason can move a price. Fit's cap is small because its measured effect is.
 export const MAX_FIT_PCT  = 8;    // MAX_FIT_PCT in coach_profiles.py
-export const MAX_OPEN_PCT = 12;
-const FULL_OPENING = 30;          // minutes a game that earn all of it
 
 /** % this coach should move a player's price for style. 0 when fit is unknown. */
 export function fitPct(profile, player) {
   if (player?.fit == null) return 0;
   return Math.round(MAX_FIT_PCT * 10 * (2 * player.fit / 100 - 1) * (profile.cf?.[player.bucket] ?? 0)) / 10;
 }
-export const openingPct = minutes => Math.min(MAX_OPEN_PCT, Math.max(0, minutes || 0) / FULL_OPENING * MAX_OPEN_PCT);
-
-/** Market price moved for fit and for minutes the coach has marked as opening at the position. */
-export function worthToYou(price, fit = 0, opening = 0) {
-  return Math.round((Number(price) || 0) * (1 + (fit + opening) / 100) / 1000) * 1000;
+/**
+ * What each level pays for a player's impact, from every priced player on the board:
+ * { HM: { bench, rate }, ... }. `bench` is a deep-bench player's projected impact there (only 1 in 20
+ * rate lower). `rate` is dollars per point above that, per minute a game. It's set so a level's
+ * players are worth, all together, exactly what the market pays for them.
+ * players = [{ tier, proj, minutes, price }].
+ */
+export function impactPrices(players) {
+  const out = {};
+  for (const tier of new Set(players.map(p => p.tier))) {
+    const rows = players.filter(p => p.tier === tier && p.proj != null && p.minutes > 0 && p.price > 0);
+    if (rows.length < 50) continue;
+    const bench = rows.map(p => p.proj).sort((a, b) => a - b)[Math.floor(0.05 * (rows.length - 1))];
+    const points = rows.reduce((t, p) => t + Math.max(0, p.proj - bench) * p.minutes, 0);
+    if (points > 0) out[tier] = { bench, rate: rows.reduce((t, p) => t + p.price, 0) / points };
+  }
+  return out;
 }
 
-/** Minutes a game opening up at each position: who's leaving, less who has been added. */
-export function openMinutes(leaving, added) {
-  const out = Object.fromEntries(BUCKETS.map(b => [b, 0]));
-  for (const p of leaving) if (p.bucket in out) out[p.bucket] += p.minutes || 0;
-  for (const p of added)   if (p.bucket in out) out[p.bucket] -= p.minutes || 0;
-  for (const b of BUCKETS) out[b] = Math.max(0, Math.round(out[b]));
-  return out;
+/**
+ * Program Value: what this level pays for the impact a player is projected to add over `minutes` a game,
+ * moved for style fit. `scale` = the program's budget next to a normal one at its level; `cap` = the most
+ * it would pay one player. Returns the steps too, so the page can show how it got there.
+ */
+export function valueToProgram({ proj, minutes, fit = 0, level, scale = 1, cap = Infinity }) {
+  if (proj == null || !level) return null;
+  const above = Math.max(0, proj - level.bench), rate = level.rate * scale, base = above * minutes * rate;
+  const value = Math.min(cap, base * (1 + fit / 100));
+  return { value: Math.round(value / 1000) * 1000, above, minutes, rate, base, fit, bench: level.bench, capped: base * (1 + fit / 100) > cap };
 }
 
 const LEVELS = ["LM", "MM", "MM+", "HM"];

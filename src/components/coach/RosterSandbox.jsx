@@ -29,7 +29,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const { retentionById, roster, sandbox = {} } = state;
   const custom = sandbox.custom ?? null;        // roles edited by hand
 
-  const { describe, mine, added, statusOf, isLeaving, programValue } = useSandboxRoster(board, profile);
+  const { describe, mine, added, statusOf, isLeaving, programValue } = useSandboxRoster(board, team, profile);
   const next = [...mine.filter(p => statusOf(p) === "returning"), ...added];
 
   const candidates = useMemo(() => {
@@ -84,9 +84,8 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   function place(i, p) {
     if (p && !next.some(x => x.id === p.id)) {
       track("roster_add", { player_id: p.id, from: "sandbox" });
-      const offer = programValue(describe(p));
       board.addToRoster(p.id);
-      board.updateOffer(p.id, offer);
+      board.updateOffer(p.id, Math.round((p.nilValuation ?? 0) / 1000) * 1000);   // what the market pays; Program Value is the most they're worth here
     }
     setLineup(placeIn(lineup.filled.map(x => x?.id ?? null), i, p?.id ?? null), i);
   }
@@ -113,7 +112,6 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   }
   const sub = p => [p.team, p.year, p.minutes ? `${p.minutes} min` : null, p.fit != null && `style fit ${p.fit}`]
     .filter(Boolean).join(", ");
-  const prices = p => p.nilValuation > 0 && <><b>{money(p.nilValuation)}</b> on the market, <b>{money(programValue(p))}</b> {PROGRAM_VALUE}</>;
 
   return (
     <div className="coach">
@@ -172,14 +170,14 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       <h2>3. Fill the roles</h2>
       <RoleBoard key={key} board={board} plan={plan} roles={roles} custom={custom} lineup={lineup} byHand={!!own}
         mine={next} addedIds={new Set(added.map(p => p.id))} candidates={available} shortlisted={shortlisted} find={find}
-        sub={sub} prices={prices} cautions={cautions} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
+        sub={sub} programValue={programValue} cautions={cautions} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
         onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
       <p className="coach-muted">"To outperform" is the chance a player's next season has more impact than the season of the one who held the role.
         {" "}Impact is points per 100 possessions a player adds next to an average one (box plus-minus), projected from this season and last.
         {" "}Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
         {" "}Style fit runs from 1 to 100 and compares playing style, not talent.
-        {nilVisible && ` ${PROGRAM_VALUE} is what a player is worth to your program: your builder's starting offer, moved up to 8% for fit and up to 12% for minutes you marked as opening.`}
+        {nilVisible && ` ${PROGRAM_VALUE} is what teams at your level pay for the impact a player is projected to add over the minutes of the role, moved up to 8% for style fit.`}
         {" "}In past seasons, teams that covered more of a coach's best lineup did better, mostly because they had more talent. Treat
         this as a guide.</p>
 

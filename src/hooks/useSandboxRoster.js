@@ -1,14 +1,15 @@
 import { useMemo } from "react";
-import { fitFor, fitPct, openMinutes, openingPct, worthToYou } from "@/lib/coachFit";
-import { valueForTeamBudget } from "@/lib/nilBudget";
+import { fitFor, fitPct, impactPrices, valueToProgram } from "@/lib/coachFit";
+import { nilTierForConference, teamBudgetForConference } from "@/lib/nilBudget";
 import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
 import { metricBucketFor } from "@/lib/positions";
+import { getTeamConference } from "@/lib/teamLookup";
 
 /**
  * The roster as the Sandbox sees it, and what a player is worth to this program. Shared with Player
  * Finder so both show the same Program Value. `profile` is the coach profile, or null while it loads.
  */
-export function useSandboxRoster(board, profile) {
+export function useSandboxRoster(board, team, profile) {
   const { returningPlayers, state } = board;
   const { settings, retentionById, roster } = state;
   // A player's type comes from the profile. One without an entry (too few minutes, a freshman)
@@ -21,9 +22,16 @@ export function useSandboxRoster(board, profile) {
   const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile]);
   const statusOf = p => retentionById[p.id] || "returning";
   const isLeaving = p => LEAVING_RETENTION_STATUSES.has(statusOf(p));
-  const opening = openMinutes(mine.filter(isLeaving), added);
-  const startingPrice = p => valueForTeamBudget(p, settings.nilTotal, settings.maxPct) ?? p.nilValuation ?? 0;
-  /** Program Value of a described player: the builder's starting offer, moved for fit and for opening minutes. */
-  const programValue = p => worthToYou(startingPrice(p), profile ? fitPct(profile, p) : 0, openingPct(opening[p.bucket]));
+
+  const conf = getTeamConference(team);
+  const prices = useMemo(() => impactPrices(state.board.map(p => {
+    const read = fitFor(profile, p.id);
+    return { tier: nilTierForConference(p.conf), proj: read?.proj, minutes: read?.minutes, price: p.nilValuation };
+  })), [state.board, profile]);
+  /** Program Value of a described player over a role's minutes, with its steps (valueToProgram). Null when unknown. */
+  const programValue = (p, minutes) => valueToProgram({
+    proj: p.proj, minutes: minutes ?? p.minutes, fit: fitPct(profile, p), level: prices[nilTierForConference(conf)],
+    scale: settings.nilTotal / teamBudgetForConference(conf), cap: settings.nilTotal * settings.maxPct,
+  });
   return { describe, mine, added, statusOf, isLeaving, programValue };
 }

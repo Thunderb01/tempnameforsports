@@ -12,8 +12,8 @@ line. Don't start one unless asked. Delete an item once it's finished.
   archetype. It decides how expected minutes should work in the Sandbox, which was
   left out until then (role scores use today's minutes). It gets its own thread.
   **Role-based pricing waits for it too** (star, starter, rotation, bench; owner's idea: $8-10M
-  budgets for MM+ and MM, a star near 20%). It also fixes Program Value running high for players moving up
-  from a lower level, since it multiplies their share by a bigger budget. Prices stay as they are until then.
+  budgets for MM+ and MM, a star near 20%). Market prices stay as they are until then. Program Value already
+  uses the role's minutes and next-season projection, so better projections improve it directly.
 
 ---
 
@@ -1283,9 +1283,14 @@ exactly as it was.**
   rotation helps and parts that need history are locked with a note. Suggestions carry the
   "fit, not availability" note unless `transfer_season_active` is on.
 - **Fit is style, not talent** (overall quality is removed from each stat first), so it
-  moves a price 8% at most. Program Value = the builder's starting offer + fit + up to 12% for
-  minutes marked as opening. It never touches stored NIL, OVR or team scores, and follows
+  moves a price 8% at most. Program Value never touches stored NIL, OVR or team scores, and follows
   the Show NIL $ switch.
+- **Program Value = projected impact, not a resized market price** (2026-12-30, by request; `impactPrices()` and
+  `valueToProgram()` in `coachFit.js`): points of projected impact above a deep-bench player at the team's level
+  (5th percentile) x the role's minutes x what that level pays per point per minute, then fit. The rate makes a
+  level's players worth exactly what the market pays for them all together (r = 0.82 per player). It was share x
+  budget, so it only showed the gap between two levels' budgets (2.7x for a low-major player at San Francisco).
+  Players added from the Sandbox start at market value as the offer. Each amount opens to show its steps.
 - **A role is covered by degree, against the player who held it** (2026-12-30, by request;
   `roleScore()` in `coachFit.js`): share of his minutes x (70% metrics, 30% position and type).
   Metrics are percentiles within position and season; only falling short counts. A lineup's % is

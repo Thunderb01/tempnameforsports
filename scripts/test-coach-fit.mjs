@@ -36,16 +36,25 @@ eq(C.fitFor(profile, "aaaaaaaa-aa00").fit, null, "unknown fit stays unknown");
 eq(C.fitFor(profile, "missing"), null);
 eq(C.fitFor(null, id), null, "no profile");
 
-// Worth: never more than 20% from the market, and nothing moves without a reason.
+// Style fit moves a price 8% at most, and only with a record at the position.
 eq(C.fitPct(profile, read), 5.8);
 eq(C.fitPct(profile, { fit: null, bucket: "Guard" }), 0);
 eq(C.fitPct(profile, { fit: 90, bucket: "Big" }), 0, "no record at the position");
-eq([C.openingPct(0), C.openingPct(15), C.openingPct(90)], [0, 6, 12]);
-eq(C.worthToYou(1_000_000), 1_000_000);
-eq(C.worthToYou(1_000_000, C.MAX_FIT_PCT, C.MAX_OPEN_PCT), 1_200_000);
-eq(C.worthToYou(null, 8, 12), 0);
-eq(C.openMinutes([{ bucket: "Big", minutes: 30 }], [{ bucket: "Big", minutes: 12 }, { bucket: "Wing", minutes: 20 }]),
-  { Guard: 0, Wing: 0, Forward: 0, Big: 18 }, "adding a player closes minutes, never below 0");
+
+// Program Value: all together, a level's players are worth what the market pays for them.
+{
+  const level = Array.from({ length: 101 }, (_, i) => ({ tier: "MM", proj: i / 10 - 5, minutes: 20, price: 1000 * (i + 1) }));
+  const { MM, HM } = C.impactPrices([...level, { tier: "HM", proj: 5, minutes: 30, price: 1e6 }, { tier: "MM", proj: null, minutes: 20, price: 9e9 }]);
+  eq(HM, undefined, "too few players to price a level");
+  eq(MM.bench, -4.5);
+  const total = f => Math.round(level.reduce((t, p) => t + f(p), 0));
+  eq(total(p => Math.max(0, p.proj - MM.bench) * p.minutes * MM.rate), total(p => p.price));
+  const at = o => C.valueToProgram({ proj: 1, minutes: 20, level: { bench: -2, rate: 5000 }, ...o }).value;
+  eq(at(), 300_000, "3 points x 20 minutes x $5,000");
+  eq([at({ minutes: 10 }), at({ fit: 8 }), at({ scale: 0.5 }), at({ cap: 200_000 })], [150_000, 324_000, 150_000, 200_000]);
+  eq(at({ proj: -3 }), 0, "below a deep-bench player");
+  eq([C.valueToProgram({ proj: null, minutes: 20, level: MM }), C.valueToProgram({ proj: 1, minutes: 20 })], [null, null], "unknown, never 0");
+}
 
 // Who is realistic.
 const at = (projectedLevel, projectedLevelCeiling = projectedLevel) => ({ projectedLevel, projectedLevelCeiling });
