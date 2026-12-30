@@ -205,6 +205,23 @@ export function playersForRole(role, candidates, anyType = false) {
     .map(x => x.p);
 }
 
+/**
+ * What a conference pays by role: { starter, bench }, the price three in four of its players cost
+ * less than. Starters are each team's top five in minutes, bench the next three. null when unknown.
+ * `players` = [{ team, minutes, price }]. Worked out from the board, so it follows every price update.
+ */
+export function typicalPrices(players) {
+  const teams = new Map();
+  for (const p of players) if (p.minutes > 0 && p.price > 0) teams.set(p.team, [...(teams.get(p.team) ?? []), p]);
+  const starters = [], bench = [];
+  for (const list of teams.values()) {
+    list.sort((a, b) => b.minutes - a.minutes).slice(0, 8).forEach((p, i) => (i < 5 ? starters : bench).push(p.price));
+  }
+  const top = prices => (prices.length
+    ? Math.round(prices.sort((a, b) => a - b)[Math.floor(0.75 * (prices.length - 1))] / 10000) * 10000 : null);
+  return { starter: top(starters), bench: top(bench) };
+}
+
 /** Skills a group really improved: clearly above expectation, for most players, and in the plain number too. */
 export function clearGains(group) {
   return group.s.filter(([i, gain, n, beat, before, after]) =>

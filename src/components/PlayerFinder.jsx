@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PlayerModal } from "@/components/PlayerModal";
 import { FinderMatches, TargetCard } from "@/components/finder/FinderMatches";
 import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
@@ -21,6 +21,7 @@ const boxScore = s => [[s?.ppg, "ppg"], [s?.rpg, "rpg"], [s?.apg, "apg"]]
 /**
  * The Player Finder tab, shared by both sports. `board` comes from the page's own
  * roster hook. What's selected lives in the URL, so Back and refresh keep it:
+ * ?role=<n>&for=<name> is a search opened from a Sandbox role: adding a player takes them there.
  * ?mode=current|past, ?replace=<player id>, ?past=<torvik_pid>&season=<year>.
  */
 export function PlayerFinder({ board, team, sport = "mens" }) {
@@ -28,6 +29,12 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   const modes = MODES.filter(m => !m.mensOnly || sport !== "womens");
   const mode = modes.some(m => m.key === params.get("mode")) ? params.get("mode") : "current";
   const replaceId = params.get("replace") ?? "", pid = Number(params.get("past")) || null;
+  const roleIndex = mode === "past" && params.get("role") != null ? Number(params.get("role")) : null;
+  const navigate = useNavigate();
+  function addToRole(p) {
+    board.setSandbox({ pending: { role: roleIndex, id: p.id } });
+    setTimeout(() => navigate("/app"), 0);   // once the choice is saved, so the Sandbox finds it
+  }
   const update = next => setParams(prev => {
     const out = new URLSearchParams(prev);
     for (const [k, v] of Object.entries(next)) (v == null || v === "" ? out.delete(k) : out.set(k, v));
@@ -113,6 +120,9 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
 
   return (
     <div className="finder">
+      {roleIndex != null && (
+        <p className="finder-from">Finding a {params.get("for") || "player"} for your Sandbox. Adding someone puts them in that role. <Link className="finder-link" to="/app">Back to the Sandbox</Link></p>
+      )}
       {modes.length > 1 && (
         <div className="finder-modes">
           {modes.map(m => (
@@ -148,7 +158,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
         </section>
         {!(target && (profiles || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
         {target?.profile && profiles && (
-          <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} sport={sport} onOpenPlayer={setModal} />
+          <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} addLabel={roleIndex != null ? "Add to this role" : undefined} onAdd={roleIndex != null ? addToRole : undefined} sport={sport} onOpenPlayer={setModal} />
         )}
       </div>
 

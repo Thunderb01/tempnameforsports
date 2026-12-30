@@ -606,7 +606,7 @@ select.input { cursor: pointer; }
 .finder-bar.double i + i { margin-top: 3px; }
 
 .finder-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 20px; }
-.finder-filters > label { flex: 1 1 140px; }
+.finder-filters > label, .finder-filters > .finder-field { flex: 1 1 140px; }
 .finder-filters > .finder-check { flex: 1 1 190px; display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .finder-check input { width: 20px; height: 20px; accent-color: #5b9cf6; }
 
@@ -750,9 +750,8 @@ select.input { cursor: pointer; }
   .coach-slot { flex-direction: column; align-items: stretch; gap: 4px; }
   .coach-slot-role, .coach-slot .coach-role-edit, .coach-chip { flex: none; }
 }
-.modal.coach-next { width: min(1280px, calc(100vw - 32px)); }
-.coach-next .finder-cols { margin-top: 12px; }
-.coach-next .finder-h2 { margin-top: 0; }
-.coach-next .finder-panel { top: 0; max-height: none; }
+.coach-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.coach-filters > * { flex: 1 1 160px; min-width: 0; }
+.finder-from { margin: 0 0 16px !important; padding: 12px 16px; border: 1px solid rgba(91,156,246,.3); border-radius: 12px; background: rgba(91,156,246,.08); }
 .coach-slot-role:focus-visible, .coach-x:focus-visible { outline: 2px solid #8fbcfa; outline-offset: -2px; }
 @media (max-width: 640px) { .coach-table .wide { display: none; } }

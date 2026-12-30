@@ -107,6 +107,12 @@ pool.push({ ...man("shooter", "Big", "Shooter"), fit: 99, overall: 50 }, { ...ma
 eq(C.playersForRole(role("Big", "Rim"), pool).map(p => p.name), ["s3", "s2", "s1", "s0"]);
 eq(C.playersForRole(role("Big", "Rim"), pool, true).map(p => p.name).sort(), ["forward", "s0", "s1", "s2", "s3", "shooter"], "nearby positions, never two away");
 
+// Typical prices: five starters and three off the bench per team; deeper players and blanks don't count.
+const paid = team => Array.from({ length: 10 }, (_, i) => ({ team, minutes: 36 - 3 * i, price: 1_000_000 - 100_000 * i }));
+eq(C.typicalPrices([...paid("A").reverse(), { team: "A", minutes: 40, price: 0 }]), { starter: 900_000, bench: 400_000 });
+eq(C.typicalPrices([...paid("A"), ...paid("B")]), { starter: 900_000, bench: 400_000 }, "ranked within each team");
+eq(C.typicalPrices([]), { starter: null, bench: null });
+
 // Top eights to aim for.
 const t8 = [2024, 2025, 2026].map(s => ({ s, t: "X", e: [] })), lb = [{ s: 2023, t: "Y", e: [] }];
 eq(C.blueprints({ t8, bp: [2026, 2024] }).map(q => q.s), [2026, 2024]);

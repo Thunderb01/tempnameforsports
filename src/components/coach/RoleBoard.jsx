@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
-import { NextPlayer } from "@/components/coach/NextPlayer";
 import { RoleCompare } from "@/components/coach/RoleCompare";
+import { MultiSelectFilter } from "@/components/Filters";
+import { MaxPrice } from "@/components/finder/FinderMatches";
+import { useRoleSeason } from "@/hooks/useFinderData";
+import { useNilVisible } from "@/hooks/useNilVisible";
 import {
   BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, placeIn, playersForRole, roleScore, scoreLineup, seasonLabel, typeName,
 } from "@/lib/coachFit";
@@ -14,18 +18,20 @@ const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").rep
  * Step 3 of the Sandbox: eight roles, the coach's players under them, and a search for whichever
  * role is chosen. Players are placed by dragging them onto a role, or by choosing the role and then
  * pressing Place (drag doesn't exist on phones). `lineup` = { filled, scores, percent } for `roles`.
+ * `priceOf(player)` is what a player costs this team, `typical` what its conference pays a starter and a bench player.
  * `onPlace(role index, player or null)` also adds players who aren't on the roster yet.
  */
-export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, pool, find, sub, cautions,
-  onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
+export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, cautions,
+  priceOf, typical, maxPrice, conf, chosen, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
   const { filled, scores, percent } = lineup;
-  const [chosen, setChosen] = useState(null);
+  const [nilVisible] = useNilVisible();
   const [query, setQuery] = useState("");
   const [anyType, setAnyType] = useState(false);
   const [limit, setLimit] = useState(STEP);
   const [wholeList, setWholeList] = useState(false);
   const [comparing, setComparing] = useState(null);   // player id, compared with the chosen role
-  const [finding, setFinding] = useState(false);
+  const [confs, setConfs] = useState([]);              // [] = any conference
+  const [ceilings, setCeilings] = useState({});        // role index -> typed price, null = no limit
   const [dragged, setDragged] = useState(null);
   const [over, setOver] = useState(null);
   const held = useRef(null);   // the dragged player, readable before the next render
@@ -33,12 +39,18 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const firstOpen = scores.findIndex(s => s < 100 * NEED);
   const at = chosen ?? Math.max(0, firstOpen);
   const role = roles[at], holder = filled[at];
-  function choose(i) { if (i !== at) { setComparing(null); setLimit(STEP); } setChosen(i); }
-  function place(p, i = at) { setChosen(i); setComparing(null); setDragged(null); setOver(null); onPlace(i, p); }
+  function choose(i) { if (i !== at) { setComparing(null); setLimit(STEP); } onChoose(i); }
+  function place(p, i = at) { setComparing(null); setDragged(null); setOver(null); onPlace(i, p); }
 
   const words = fold(query).split(/\s+/).filter(Boolean);
   const search = words.length > 0;
-  const suggested = useMemo(() => playersForRole(role, candidates, anyType), [role, candidates, anyType]);
+  // A starter's role allows a starter's price, a bench role less. Without prices showing, only the builder's own cap applies.
+  const startsAt = at < 5 ? typical.starter : typical.bench;
+  const ceiling = !nilVisible ? maxPrice : at in ceilings ? ceilings[at] : startsAt;
+  const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
+  const suggested = playersForRole(role, candidates.filter(p =>
+    (ceiling == null || priceOf(p) <= ceiling) && (!confs.length || confs.includes(p.conf))), anyType);
+  const past = useRoleSeason(custom ? null : role.was, plan.t, plan.s);
   const found = useMemo(() => (search
     ? find(name => { const parts = fold(name).split(/\s+/); return words.every(w => parts.some(x => x.startsWith(w))); })
       .sort((a, b) => roleScore(b, role) - roleScore(a, role)) : []), [query, role, find]);
@@ -112,7 +124,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
       <p className="coach-muted">Drag a player onto a role, or choose a role and press Place.</p>
       <div className="coach-buttons">
         <button className="btn btn-ghost" onClick={onEditRoles}>{custom ? "Reset roles" : "Change the roles"}</button>
-        {byHand && <button className="btn btn-ghost" onClick={() => { setChosen(null); setComparing(null); onAutomatic(); }}>Fill in the best lineup for me</button>}
+        {byHand && <button className="btn btn-ghost" onClick={() => { setComparing(null); onAutomatic(); }}>Fill in the best lineup for me</button>}
       </div>
       <div className="coach-grid two">
         <section className="coach-panel">
@@ -179,10 +191,24 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <select className="input" value={at} onChange={e => choose(Number(e.target.value))}>
               {roles.map((r, i) => <option key={i} value={i}>{typeName(r.bucket, r.family)}{r.was ? `, was ${r.was}` : ""} ({filled[i] ? `${scores[i]}% covered` : "open"})</option>)}
             </select></label>
-          {!custom && <button className="btn btn-ghost coach-wide" onClick={() => setFinding(true)}>Find the next {role.was}</button>}
+          {past?.season && (
+            <Link className="btn btn-ghost coach-wide" onClick={() => onChoose(at)}
+              to={`/finder?${new URLSearchParams({ mode: "past", past: past.pid, season: plan.s, role: at, for: typeName(role.bucket, role.family).toLowerCase() })}`}>
+              Find the next {role.was}</Link>
+          )}
+          {past && !past.season && <p className="coach-muted">{role.was}'s {seasonLabel(plan.s)} season isn't in Player Finder.</p>}
           <label className="coach-field"><span className="coach-muted">Search by name</span>
             <input className="input" type="search" autoComplete="off" placeholder="Any player in the country" value={query}
               onChange={e => { setQuery(e.target.value); setLimit(STEP); }} /></label>
+          {!search && (
+            <div className="finder coach-filters">
+              {nilVisible && <MaxPrice key={`${at} ${startsAt}`} value={ceiling} onChange={v => { if (v !== ceiling) setCeilings(c => ({ ...c, [at]: v })); }} />}
+              <div className="finder-field"><span className="finder-label">Conference</span>
+                <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
+            </div>
+          )}
+          {!search && <p className="coach-muted">{!nilVisible ? "Turn on Show NIL $ to filter by price."
+            : startsAt != null && `Starts at what three in four ${conf} ${at < 5 ? "starters" : "bench players"} cost less than. Type any amount, or clear it for no limit.`}</p>}
           {!search && <label className="coach-check"><input type="checkbox" checked={anyType} onChange={e => { setAnyType(e.target.checked); setLimit(STEP); }} />
             Include other types and nearby positions</label>}
           {loading ? <p className="coach-muted">Loading players…</p> : (
@@ -198,14 +224,12 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
               )}
               <h4>{search ? "Matching names" : "Suggested for this role"}</h4>
               {results.slice(0, limit).map(p => row(p, isShort.has(p.id)))}
-              {!results.length && <p className="coach-muted">{search ? "No one by that name outside your roster." : "No realistic match at your level right now. Try including other types, or search by name."}</p>}
+              {!results.length && <p className="coach-muted">{search ? "No one by that name outside your roster." : `No realistic match with these filters. Try ${nilVisible ? "a higher price, " : ""}other conferences or other types.`}</p>}
               {results.length > limit && <button className="btn btn-ghost coach-wide" onClick={() => setLimit(limit + 10)}>Show more</button>}
             </>
           )}
         </section>
       </div>
-      {finding && !custom && <NextPlayer role={role} plan={plan} board={board} pool={pool} onOpenPlayer={onOpenPlayer} onClose={() => setFinding(false)}
-        onAdd={id => { const p = pool.find(x => x.id === id); if (p) { setFinding(false); place(p); } }} />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Confidence, Note } from "@/components/coach/parts";
 import { RoleBoard } from "@/components/coach/RoleBoard";
 import { useNilVisible } from "@/hooks/useNilVisible";
@@ -6,10 +6,11 @@ import { money } from "@/lib/display";
 import { valueForTeamBudget } from "@/lib/nilBudget";
 import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
 import { metricBucketFor } from "@/lib/positions";
+import { getTeamConference } from "@/lib/teamLookup";
 import { track } from "@/lib/track";
 import {
   blueprints, fillRoles, fitFor, fitPct, isRealistic, openMinutes, openingPct, placeIn, rolesOf, scoreLineup,
-  seasonLabel, typeName, worthToYou,
+  seasonLabel, typeName, typicalPrices, worthToYou,
 } from "@/lib/coachFit";
 
 const CHOICES = [["returning", "Staying"], ["undecided", "Unsure"], ["entering_portal", "Leaving"]];
@@ -49,8 +50,11 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       .map(describe).filter(p => p.hasType && !p.finalSeason);
   }, [state.board, returningPlayers, profile]);
   const available = useMemo(() => candidates.filter(p =>
-    !board.inRoster(p.id) && !board.inShort(p.id) && startingPrice(p) <= calc.maxPerPlayer), [candidates, roster, state.shortlistIds, settings]);
-  // Everyone not on this roster, for searching by name and for "Find the next...".
+    !board.inRoster(p.id) && !board.inShort(p.id)), [candidates, roster, state.shortlistIds]);
+  const conf = getTeamConference(team);
+  const typical = useMemo(() => typicalPrices(state.board.filter(p => p.conf === conf)
+    .map(p => ({ team: p.team, minutes: fitFor(profile, p.id)?.minutes, price: p.nilValuation }))), [state.board, profile, conf]);
+  // Everyone not on this roster, for searching by name.
   const pool = useMemo(() => {
     const here = new Set(returningPlayers.map(p => p.id));
     return state.board.filter(p => !here.has(p.id) && !board.inRoster(p.id));
@@ -78,11 +82,19 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const saved = plans.findIndex(q => planKey(q) === sandbox.plan);
   const index = saved >= 0 ? saved : opened ?? closest;
   const plan = plans[index];
+  // Someone chosen in Player Finder for a role here: place them once everything has loaded.
+  const pending = sandbox.pending, handled = useRef(null);
+  const arrived = pending && ready && plan ? state.board.find(p => p.id === pending.id) : null;
+  useEffect(() => {
+    if (!arrived || handled.current === pending) return;
+    handled.current = pending;
+    place(pending.role, arrived);
+  }, [arrived]);
   if (!plan) return <p className="coach-muted">There aren't enough past seasons to compare with yet.</p>;
   const roles = custom ?? plan.roles, key = custom ? "custom" : planKey(plan), own = placed(key);
   const lineup = !custom ? plan : own ? scoreLineup(own, roles) : fillRoles(next, custom);
 
-  const setLineup = (ids, k = key) => board.setSandbox({ plan: planKey(plan), lineups: { ...sandbox.lineups, [k]: ids } });
+  const setLineup = (ids, role = null) => board.setSandbox({ plan: planKey(plan), role, pending: null, lineups: { ...sandbox.lineups, [key]: ids } });
   /** Put a player in a role, adding them to the roster first if they aren't on it. Null empties the role. */
   function place(i, p) {
     if (p && !next.some(x => x.id === p.id)) {
@@ -91,7 +103,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       board.addToRoster(p.id);
       board.updateOffer(p.id, offer);
     }
-    setLineup(placeIn(lineup.filled.map(x => x?.id ?? null), i, p?.id ?? null));
+    setLineup(placeIn(lineup.filled.map(x => x?.id ?? null), i, p?.id ?? null), i);
   }
   // What a coach should know before counting on a player they shortlisted.
   const cautions = p => [
@@ -162,7 +174,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       <div className="coach-grid four">
         {plans.map((q, i) => (
           <button className="coach-panel coach-plan" key={q.t + q.s} aria-pressed={!custom && i === index}
-            onClick={() => board.setSandbox({ plan: planKey(q), custom: null })}>
+            onClick={() => board.setSandbox({ plan: planKey(q), role: null, custom: null })}>
             <b>{q.t} {seasonLabel(q.s)}</b>
             <span className="coach-muted">{q.rec}, ranked {q.rk}</span>
             <span className="coach-big">{q.percent}%</span>
@@ -173,8 +185,9 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
 
       <h2>3. Fill the roles</h2>
       <RoleBoard key={key} board={board} plan={plan} roles={roles} custom={custom} lineup={lineup} byHand={!!own}
-        mine={next} addedIds={new Set(added.map(p => p.id))} candidates={available} shortlisted={shortlisted} pool={pool} find={find}
-        sub={sub} cautions={cautions} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
+        mine={next} addedIds={new Set(added.map(p => p.id))} candidates={available} shortlisted={shortlisted} find={find}
+        sub={sub} cautions={cautions} priceOf={worth} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
+        onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
       <p className="coach-muted">Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
         {" "}Style fit runs from 1 to 100 and compares playing style, not talent.

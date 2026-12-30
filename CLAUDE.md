@@ -3,6 +3,15 @@
 Short, high-leverage rules for working in this repo. Read me before adding
 features. Updated as new conventions land.
 
+## Remind the owner (asked for 2026-12-30)
+
+At the start of every new thread, mention any item here that isn't done, in one
+line. Don't start one unless asked. Delete an item once it's finished.
+
+- **Player improvement study.** How players improve depending on usage, minutes and
+  archetype. It decides how expected minutes should work in the Sandbox, which was
+  left out until then (role scores use today's minutes). It gets its own thread.
+
 ---
 
 ## Alias / lookup-table rules
@@ -1281,8 +1290,12 @@ exactly as it was.**
   in the roster blob (`state.sandbox`: plan, custom roles, a lineup per plan), so they survive a refresh.
 - **Search is per role**: the per-login shortlist first (it skips the level and price filters and
   carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
+- **Suggestions have a typed max price and a conference filter.** The price starts at the 75th
+  percentile of what the team's conference pays a starter (top five in minutes) or a bench player
+  (next three), worked out in the browser by `typicalPrices()`. Never commit the amounts.
 - **Comparisons are Player Finder's** (`Comparison`, `FinderMatches`), opening on the six traits the
-  past player ranked highest in (`keyTraits()`). "Find the next..." opens Finder's search in a pop-up. Coach
+  past player ranked highest in (`keyTraits()`). "Find the next..." opens Player Finder itself with `?role=`
+  (2026-12-30, by request; it was a pop-up); adding someone there returns to the Sandbox in that role. Coach
   profiles carry no `torvik_pid`, so `findPastPid()` looks it up by exact name, team and season in
   `finder-names.json`. That is display only. About 4% aren't found and fall back to the five metrics.
 - **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's

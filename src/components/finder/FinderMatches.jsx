@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { money, overallFor } from "@/lib/display";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { MultiSelectFilter } from "@/components/Filters";
 import { FinderActions } from "@/components/finder/FinderActions";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { valueCeilingFor } from "@/lib/nilBudget";
@@ -82,7 +83,7 @@ function useWide() {
 }
 
 /** Type any amount. Applies on a pause in typing, so half a number never empties the list. */
-function MaxPrice({ value, onChange }) {
+export function MaxPrice({ value, onChange }) {
   const [text, setText] = useState(value == null ? "" : money(value));
   const parsed = parsePrice(text), bad = Number.isNaN(parsed);
   useEffect(() => {
@@ -101,19 +102,22 @@ function MaxPrice({ value, onChange }) {
 }
 
 /** The closest players to `target`, with filters and a side-by-side comparison. */
-export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, addLabel, sport, onOpenPlayer }) {
+export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, addLabel, onAdd, sport, onOpenPlayer }) {
   const [nilVisible] = useNilVisible();
   const wide = useWide();
   const valueCeiling = valueCeilingFor({ sport });
   const hasLevels = sport !== "womens";
   const [level, setLevel] = useState("");
   const [maxPrice, setMaxPrice] = useState(null);   // null = no limit
+  const [confs, setConfs] = useState([]);            // [] = any
   const [canReturn, setCanReturn] = useState(true);
   const [openId, setOpenId] = useState(null);
   useEffect(() => { setOpenId(null); }, [target.key]);
 
   const ranked = useMemo(() => closestPlayers(target.profile, pool, profiles), [target.profile, pool, profiles]);
+  const confList = useMemo(() => [...new Set(pool.map(p => p.conf).filter(Boolean))].sort(), [pool]);
   const rows = ranked.filter(({ player: p }) =>
+    (!confs.length || confs.includes(p.conf)) &&
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
     && (!hasLevels || levelAtLeast(p.projectedLevel, level))
     && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice)).slice(0, SHOWN);
@@ -131,11 +135,13 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
               </select>
             </label>
           )}
+          <div className="finder-field"><span className="finder-label">Conference</span>
+            <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={setConfs} width="100%" /></div>
           {nilVisible && <MaxPrice value={maxPrice} onChange={setMaxPrice} />}
           <label className="finder-check"><input type="checkbox" checked={canReturn} onChange={e => setCanReturn(e.target.checked)} />Can play next season</label>
         </div>
         <h2 className="finder-h2">Closest to {target.name}{target.season ? `, ${target.season}` : ""}</h2>
-        {rows.length === 0 && <p className="finder-muted">No one fits these filters. Try {nilVisible ? "a higher price or " : ""}any level.</p>}
+        {rows.length === 0 && <p className="finder-muted">No one fits these filters. Try {nilVisible ? "a higher price, " : ""}any level or any conference.</p>}
         <div className="finder-list">
           {rows.map(({ player: p, fit }) => {
             const open = shown?.player.id === p.id, profile = profiles.get(p.id), overall = overallFor(p, valueCeiling);
@@ -154,7 +160,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   </div>
                 </div>
                 <div className="finder-why">{fitReason(target.profile, profile)}</div>
-                <FinderActions board={board} player={p} replacing={replacing} addLabel={addLabel}>
+                <FinderActions board={board} player={p} replacing={replacing} addLabel={addLabel} onAdd={onAdd}>
                   <button type="button" className="btn btn-ghost finder-btn" aria-pressed={wide ? open : undefined} aria-expanded={wide ? undefined : open}
                     onClick={() => setOpenId(!wide && open ? null : p.id)}>{open ? (wide ? "Comparing" : "Hide comparison") : "Compare"}</button>
                 </FinderActions>
