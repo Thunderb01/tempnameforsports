@@ -29,7 +29,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const { retentionById, roster, sandbox = {} } = state;
   const custom = sandbox.custom ?? null;        // roles edited by hand
 
-  const { describe, mine, added, statusOf, isLeaving, startingPrice, programValue } = useSandboxRoster(board, profile);
+  const { describe, mine, added, statusOf, isLeaving, programValue } = useSandboxRoster(board, profile);
   const next = [...mine.filter(p => statusOf(p) === "returning"), ...added];
 
   const candidates = useMemo(() => {
@@ -94,7 +94,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const cautions = p => [
     p.transfer_status === "committed" && `Committed to ${p.transfer_to_team || p.team}`,
     p.finalSeason && "In their final season",
-    startingPrice(p) > calc.maxPerPlayer && "Over your max price",
+    p.nilValuation > calc.maxPerPlayer && "Over your max price",
     !p.hasType ? "Too few minutes for a fit or type"
       : !isRealistic(p, profile.lvl) && (p.projectedLevel ? `Projected as ${p.projectedLevel}` : "No projected level yet"),
   ].filter(Boolean);
@@ -111,8 +111,9 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
     if (on) track("shortlist_add", { player_id: p.id, from: "sandbox" });
     (on ? board.addToShortlist : board.removeFromShortlist)(p.id);
   }
-  const sub = p => [p.team, p.year, p.minutes ? `${p.minutes} min` : null, p.fit != null && `style fit ${p.fit}`, nilVisible && `${money(programValue(p))} ${PROGRAM_VALUE}`]
+  const sub = p => [p.team, p.year, p.minutes ? `${p.minutes} min` : null, p.fit != null && `style fit ${p.fit}`]
     .filter(Boolean).join(", ");
+  const prices = p => p.nilValuation > 0 && <><b>{money(p.nilValuation)}</b> on the market, <b>{money(programValue(p))}</b> {PROGRAM_VALUE}</>;
 
   return (
     <div className="coach">
@@ -171,7 +172,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       <h2>3. Fill the roles</h2>
       <RoleBoard key={key} board={board} plan={plan} roles={roles} custom={custom} lineup={lineup} byHand={!!own}
         mine={next} addedIds={new Set(added.map(p => p.id))} candidates={available} shortlisted={shortlisted} find={find}
-        sub={sub} cautions={cautions} priceOf={programValue} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
+        sub={sub} prices={prices} cautions={cautions} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
         onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
       <p className="coach-muted">"To outperform" is the chance a player's next season has more impact than the season of the one who held the role.

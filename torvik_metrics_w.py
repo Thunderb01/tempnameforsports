@@ -100,6 +100,7 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
+from code_version import require_current_code
 from db_retry import run_query
 
 try:
@@ -1524,6 +1525,9 @@ def compute_nil_valuation(df, reference_mask=None):
 
 def main():
     args = parse_args()
+
+    if not args.dry_run:
+        require_current_code()
 
     if args.repair_positions_from:
         # Repair mode needs to read current w_players rows even on

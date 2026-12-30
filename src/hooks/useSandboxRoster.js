@@ -25,5 +25,5 @@ export function useSandboxRoster(board, profile) {
   const startingPrice = p => valueForTeamBudget(p, settings.nilTotal, settings.maxPct) ?? p.nilValuation ?? 0;
   /** Program Value of a described player: the builder's starting offer, moved for fit and for opening minutes. */
   const programValue = p => worthToYou(startingPrice(p), profile ? fitPct(profile, p) : 0, openingPct(opening[p.bucket]));
-  return { describe, mine, added, statusOf, isLeaving, startingPrice, programValue };
+  return { describe, mine, added, statusOf, isLeaving, programValue };
 }

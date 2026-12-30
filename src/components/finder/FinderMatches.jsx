@@ -94,7 +94,7 @@ export function MaxPrice({ value, onChange }) {
   }, [parsed]);
   const tidy = () => { if (!bad) { onChange(parsed); setText(parsed == null ? "" : money(parsed)); } };
   return (
-    <label><span className="finder-label">Max price</span>
+    <label><span className="finder-label">Max market value</span>
       <input className="input" type="text" inputMode="decimal" autoComplete="off" placeholder="No limit" value={text} aria-invalid={bad}
         onChange={e => setText(e.target.value)} onBlur={tidy} onKeyDown={e => { if (e.key === "Enter") tidy(); }} />
       {bad && <span className="finder-muted small">Try 750,000, 750k or 1.5m</span>}
@@ -124,12 +124,11 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
 
   const ranked = useMemo(() => closestPlayers(target.profile, pool, profiles), [target.profile, pool, profiles]);
   const confList = useMemo(() => [...new Set(pool.map(p => p.conf).filter(Boolean))].sort(), [pool]);
-  const priceOf = p => (role ? role.valueOf(p) : p.nilValuation ?? 0);
   const matches = ranked.filter(({ player: p }) =>
     (!confs.length || confs.includes(p.conf)) &&
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
     && (!hasLevels || levelAtLeast(p.projectedLevel, level))
-    && (!nilVisible || maxPrice == null || priceOf(p) <= maxPrice));
+    && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice));
   const rows = (role && bestFirst ? matches.slice(0, CLOSE).sort((a, b) => (role.projOf(b.player) ?? -99) - (role.projOf(a.player) ?? -99)) : matches).slice(0, SHOWN);
   // The side panel always shows someone; inline comparisons only open when asked.
   const shown = rows.find(r => r.player.id === openId) ?? (wide ? rows[0] : null);
@@ -174,7 +173,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   <div className="finder-value">
                     <ProjectedLevel value={projectedLevelFor(p, { sport })} player={p} valueCeiling={valueCeiling} emptyText="No projection yet" />
                     <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && !role && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
-                    {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(priceOf(p))}</b> {PROGRAM_VALUE}<br />{money(p.nilValuation)} on the market</div>}
+                    {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(p.nilValuation)}</b> on the market<br /><b>{money(role.valueOf(p))}</b> {PROGRAM_VALUE}</div>}
                   </div>
                 </div>
                 {chance != null && <div className="finder-chance"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b> to outperform {target.name}. Projected impact {signed(role.projOf(p), 1)}, {lastName(target.name)} had {signed(role.had, 1)}.</div>}

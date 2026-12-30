@@ -18,11 +18,12 @@ const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").rep
  * Step 3 of the Sandbox: eight roles, the coach's players under them, and a search for whichever
  * role is chosen. Players are placed by dragging them onto a role, or by choosing the role and then
  * pressing Place (drag doesn't exist on phones). `lineup` = { filled, scores, percent } for `roles`.
- * `priceOf(player)` is what a player costs this team, `typical` what its conference pays a starter and a bench player.
+ * Prices searched here are market prices; Program Value is shown beside them, never filtered on.
+ * `typical` is what the team's conference pays a starter and a bench player.
  * `onPlace(role index, player or null)` also adds players who aren't on the roster yet.
  */
-export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, cautions,
-  priceOf, typical, maxPrice, conf, chosen, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
+export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, prices, cautions,
+  typical, maxPrice, conf, chosen, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
   const { filled, scores, percent } = lineup;
   const [nilVisible] = useNilVisible();
   const [query, setQuery] = useState("");
@@ -50,7 +51,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const ceiling = !nilVisible ? maxPrice : at in ceilings ? ceilings[at] : startsAt;
   const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
   const suggested = playersForRole(role, candidates.filter(p =>
-    (ceiling == null || priceOf(p) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || custom || beatChance(p, role) >= 50)), anyType);
+    (ceiling == null || (p.nilValuation ?? 0) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || custom || beatChance(p, role) >= 50)), anyType);
   const past = useRoleSeason(custom ? null : role.was, plan.t, plan.s);
   const found = useMemo(() => (search
     ? find(name => { const parts = fold(name).split(/\s+/); return words.every(w => parts.some(x => x.startsWith(w))); })
@@ -100,6 +101,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
             {isListed && <span className="coach-listed">On your shortlist</span>}
             <div className="coach-muted">{sub(p)}</div>
+            {nilVisible && <div className="coach-muted">{prices(p)}</div>}
             <ArchetypeLabel label={p.archetype} />
             {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {lastName(role.was)} had {signed(role.bpm, 1)}</div>}
             {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% covered</div>}

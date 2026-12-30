@@ -90,6 +90,8 @@ import re
 import subprocess
 import sys
 
+from code_version import require_current_code
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 try:
@@ -219,6 +221,9 @@ def bump_session_board_ver(sport):
 
 def main():
     args = parse_args()
+
+    if not args.dry_run:
+        require_current_code()
 
     if not args.fetch and not args.csv:
         sys.exit("Either --csv or --fetch is required.")

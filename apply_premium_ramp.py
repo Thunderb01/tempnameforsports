@@ -46,6 +46,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
+from code_version import require_current_code
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 try:
@@ -135,6 +137,8 @@ def main():
     ap.add_argument("--write", action="store_true", help="Actually write (default: preview only)")
     ap.add_argument("--out", default="premium_ramp_preview.csv")
     args = ap.parse_args()
+    if args.write:
+        require_current_code()
 
     db = Rest()
     # Refuse if the migration isn't complete: without the view column the

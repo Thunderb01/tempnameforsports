@@ -11,6 +11,9 @@ line. Don't start one unless asked. Delete an item once it's finished.
 - **Player improvement study.** How players improve depending on usage, minutes and
   archetype. It decides how expected minutes should work in the Sandbox, which was
   left out until then (role scores use today's minutes). It gets its own thread.
+  **Role-based pricing waits for it too** (star, starter, rotation, bench; owner's idea: $8-10M
+  budgets for MM+ and MM, a star near 20%). It also fixes Program Value running high for players moving up
+  from a lower level, since it multiplies their share by a bigger budget. Prices stay as they are until then.
 
 ---
 
@@ -999,7 +1002,11 @@ Start here before building archetypes or checking stats.
 - **Dec 29: an outdated checkout ran the pipeline on live data.** Old formulas
   came back (DDS from season-total stops, $20M HM budget) and the old
   unordered paging crash left 203 players out of `team_players`. The Dec 30 run
-  replaced all of it. Run `git pull` before any pipeline run.
+  replaced all of it. Now blocked twice: `require_current_code()` (`code_version.py`)
+  stops the pipeline when main has newer scripts or budgets, and
+  `supabase/block_outdated_prices.sql` rejects any men's price on a budget above $15M,
+  since an old checkout lacks the first check. **Raising a `team_budget` above $15M means
+  changing that SQL first.** Any new script that writes ratings or prices calls the check too.
 - **Known gaps in this load:**
   - The CSV is missing one game per pair for Villanova vs Saint Joseph's and
     UNLV vs Washington St. The PBP file has both games, so 32 players are
@@ -1301,10 +1308,12 @@ exactly as it was.**
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),
   the real margin for past teams. An open role counts as a typical bench player. It isn't the Roster
   Strength tab's score. Both features hide themselves for profiles saved before the projection existed.
-- **"Program Value"** is the coach-facing name for what a player is worth to that team (was "to you"; a
-  working name, `PROGRAM_VALUE` in `coachFit.js`). `useSandboxRoster()` works it out for the Sandbox and for
-  Player Finder opened from a role, so both show the same amount.
-- **Suggestions have a typed max price and a conference filter.** The price starts at the 75th
+- **Two prices, two jobs (2026-12-30, by request).** Market value (`nil_valuation`) is what everyone should
+  be paying; **Program Value** (approved name, `PROGRAM_VALUE` in `coachFit.js`) is what the player would do for
+  this team. **Every price search filters on market value** and shows both, so a coach sees the gap. A price above
+  what a player really gets is right when they're outplaying expectations. `useSandboxRoster()` works Program Value
+  out for the Sandbox and for Player Finder opened from a role, so both show the same amount.
+- **Suggestions have a typed max market value and a conference filter.** The price starts at the 75th
   percentile of what the team's conference pays a starter (top five in minutes) or a bench player
   (next three), worked out in the browser by `typicalPrices()`. Never commit the amounts.
 - **Comparisons are Player Finder's** (`Comparison`, `FinderMatches`), opening on the six traits the
