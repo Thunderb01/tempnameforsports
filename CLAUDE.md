@@ -3,6 +3,18 @@
 Short, high-leverage rules for working in this repo. Read me before adding
 features. Updated as new conventions land.
 
+## Remind the owner (asked for 2026-12-30)
+
+At the start of every new thread, mention any item here that isn't done, in one
+line. Don't start one unless asked. Delete an item once it's finished.
+
+- **Player improvement study.** How players improve depending on usage, minutes and
+  archetype. It decides how expected minutes should work in the Sandbox, which was
+  left out until then (role scores use today's minutes). It gets its own thread.
+  **Role-based pricing waits for it too** (star, starter, rotation, bench; owner's idea: $8-10M
+  budgets for MM+ and MM, a star near 20%). Market prices stay as they are until then. Program Value already
+  uses the role's minutes and next-season projection, so better projections improve it directly.
+
 ---
 
 ## Alias / lookup-table rules
@@ -990,7 +1002,11 @@ Start here before building archetypes or checking stats.
 - **Dec 29: an outdated checkout ran the pipeline on live data.** Old formulas
   came back (DDS from season-total stops, $20M HM budget) and the old
   unordered paging crash left 203 players out of `team_players`. The Dec 30 run
-  replaced all of it. Run `git pull` before any pipeline run.
+  replaced all of it. Now blocked twice: `stop_if_outdated()` (`repo_guard.py`, below)
+  stops the pipeline when main has newer scripts or budgets, and
+  `supabase/block_outdated_prices.sql` rejects any men's price on a budget above $15M,
+  since an old checkout lacks the first check. **Raising a `team_budget` above $15M means
+  changing that SQL first.** Any new script that writes ratings or prices calls the check too.
 - **Known gaps in this load:**
   - The CSV is missing one game per pair for Villanova vs Saint Joseph's and
     UNLV vs Washington St. The PBP file has both games, so 32 players are
@@ -1031,8 +1047,8 @@ Start here before building archetypes or checking stats.
   `Saver` needs them named: `("name", "source")` for `players`, `("player_id",)` for
   `player_stats`. `torvik_metrics_w.py` still saves one at a time.
   Tests: `python test_bulk_save.py`.
-- **Outdated copies are refused** (`repo_guard.py`): `run_season_pipeline.py` and
-  `torvik_metrics.py` stop before writing if `origin/main` has newer pipeline code.
+- **Outdated copies are refused** (`repo_guard.py`): `run_season_pipeline.py`, both
+  metrics files and `apply_premium_ramp.py --write` stop before writing if `origin/main` has newer pipeline code.
   `--allow-outdated` on the pipeline (or `ALLOW_OUTDATED_CODE=1`) skips it. A copy
   from before this check isn't protected.
 - **`player_stats` reads can hit Supabase's statement timeout** (error 57014,
@@ -1263,6 +1279,82 @@ skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
 - Own-team players are left out. "+ Roster" asks before marking the replaced player as
   leaving. "Can play next season" uses `players.eligibility_years`, else class.
 - Tests: `scripts/test-player-match.mjs` (in `npm run build`).
+
+### Coach profiles (2026-12-29, men's only)
+
+`coach_profiles.py` works out what has worked for each of the 365 head coaches and how
+every player on the board fits them. It fills `coach_seasons`, `coach_profiles` (one row
+per team, staff only) and `coach_public` (anyone, price ranges only) from
+`supabase/coach_pages.sql`. Read by the Coach page (`/coach`) and the Roster
+Builder's Sandbox, "Best fit first" and "Fit" line (`src/hooks/useCoachProfile.js`,
+`src/lib/coachFit.js`, `src/components/coach/`). **A team with no row gets the builder
+exactly as it was.**
+- **Trying any coach** (2026-12-30, by request): admins pick a team, or type its coach's name (`useCoachNames()`), on the
+  Coach page, Roster Builder and Player Finder. Only superadmins get another school's full profile (row-level security).
+- **Not a pipeline step.** Run `python coach_profiles.py --write` (about 5 minutes) last,
+  after `assign_archetypes.py` and `assign_player_levels.py`: fits and types are saved per
+  player and go stale otherwise. It writes nothing without `--write`.
+- **Decisions, all by request:** never tell a coach what their roster is missing; openings
+  come only from players they mark as leaving. Fans see ranges, never exact prices. All
+  staff see Misses. Assistant seasons count 0.75. Under four seasons on file, this season's
+  rotation helps and parts that need history are locked with a note. Suggestions carry the
+  "fit, not availability" note unless `transfer_season_active` is on.
+- **Fit is style, not talent** (overall quality is removed from each stat first), so it
+  moves a price 8% at most. Program Value never touches stored NIL, OVR or team scores, and follows
+  the Show NIL $ switch.
+- **Program Value = projected impact, not a resized market price** (2026-12-30, by request; `impactPrices()` and
+  `valueToProgram()` in `coachFit.js`): points of projected impact above a deep-bench player at the team's level
+  (5th percentile) x the role's minutes x what that level pays per point per minute, then fit. The rate makes a
+  level's players worth exactly what the market pays for them all together (r = 0.82 per player). It was share x
+  budget, so it only showed the gap between two levels' budgets (2.7x for a low-major player at San Francisco).
+  Players added from the Sandbox start at market value as the offer. Each amount opens to show its steps.
+- **A role is covered by degree, against the player who held it** (2026-12-30, by request;
+  `roleScore()` in `coachFit.js`): share of his minutes x (70% metrics, 30% position and type).
+  Metrics are percentiles within position and season; only falling short counts. A lineup's % is
+  those scores weighted by each role's minutes. Before, a 4-minute big fully covered a role
+  just by type. On 3,881 past team-to-lineup comparisons the new % tracks next-season margin
+  about twice as well (+1.8 per sd against +0.8), but adds nothing once roster talent is known.
+- **Roles are filled by hand or automatically** (2026-12-30, by request; `RoleBoard.jsx`): drag a
+  player onto a role, or choose the role and press Place (phones can't drag). Until the coach moves
+  someone, `fillRoles()` picks the best lineup; after that `scoreLineup()` scores theirs. Choices live
+  in the roster blob (`state.sandbox`: plan, custom roles, a lineup per plan), so they survive a refresh.
+- **Search is per role**: the per-login shortlist first (it skips the level and price filters and
+  carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
+- **Better than the player who held the role** (2026-12-30, by request). `add_projection()` in
+  `coach_profiles.py` projects each player's next-season BPM (this season, last season, class, level; short
+  seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
+  chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
+  down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
+- **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
+  coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
+  through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),
+  the real margin for past teams. An open role counts as a typical bench player. It isn't the Roster
+  Strength tab's score. Both features hide themselves for profiles saved before the projection existed.
+- **Two prices, two jobs (2026-12-30, by request).** Market value (`nil_valuation`) is what everyone should
+  be paying; **Program Value** (approved name, `PROGRAM_VALUE` in `coachFit.js`) is what the player would do for
+  this team. **Every price search filters on market value** and shows both, so a coach sees the gap. A price above
+  what a player really gets is right when they're outplaying expectations. `useSandboxRoster()` works Program Value
+  out for the Sandbox and for Player Finder opened from a role, so both show the same amount.
+- **Suggestions have a typed max market value and a conference filter.** The price starts at the 75th
+  percentile of what the team's conference pays a starter (top five in minutes) or a bench player
+  (next three), worked out in the browser by `typicalPrices()`. Never commit the amounts.
+- **Comparisons are Player Finder's** (`Comparison`, `FinderMatches`), opening on the six traits the
+  past player ranked highest in (`keyTraits()`). "Find the next..." opens Player Finder itself with `?role=`
+  (2026-12-30, by request; it was a pop-up); adding someone there returns to the Sandbox in that role. Coach
+  profiles carry no `torvik_pid`, so `findPastPid()` looks it up by exact name, team and season in
+  `finder-names.json`. That is display only. About 4% aren't found and fall back to the five metrics.
+- **Development, skill by skill, repeats but weakly**: earlier and later halves of a coach's
+  record correlate 0.08 to 0.36. Weakest for usage, threes attempted, free throws and
+  passing. School and system effects aren't separated. Don't put it in NIL.
+- Lists in `coachFit.js` are read by position from the rows, so they must match
+  `coach_profiles.py`; `scripts/test-coach-fit.mjs` (in `npm run build`) checks it.
+  Players are keyed by a shortened `players.id`, since `vw_players` has no `torvik_pid`.
+- **This repo is public: never commit coach history or exact prices.** Coach history lives in
+  Supabase (`coach_seasons`); past prices are cached in a git-ignored file.
+- **Coaching change:** edit `coach_seasons` in Supabase (season = the year it ends; exactly one
+  head coach per team in the live year) and re-run. **Rollover:** add the new season's rows
+  there and to `data/team_results.csv` (barttorvik.com/<year>_team_results.csv), and delete
+  the cached `data/past_player_prices.csv.gz`.
 
 ### Eligibility (5-year rule) — written into `players.eligibility_years`
 

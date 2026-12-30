@@ -5,12 +5,14 @@ import { createPortal } from "react-dom";
 import { SiteHeader }       from "@/components/SiteHeader";
 import { PlayerCard }       from "@/components/PlayerCard";
 import { PlayerModal }      from "@/components/PlayerModal";
+import { RosterSandbox }    from "@/components/coach/RosterSandbox";
 import { SkillProfile }     from "@/components/SkillProfile";
 import { IntlPlayerModal }  from "@/components/IntlPlayerModal";
 import { useAuth }          from "@/hooks/useAuth";
 import { useRosterBoard }   from "@/hooks/useRosterBoard";
 import { useAdminTeam }     from "@/hooks/useAdminTeam";
 import { useAppSettings }   from "@/hooks/useAppSettings";
+import { useCoachNames, useCoachProfile } from "@/hooks/useCoachProfile";
 import { TeamAutocomplete } from "@/components/TeamAutocomplete";
 import { supabase }         from "@/lib/supabase";
 import { exportRosterPDF }  from "@/lib/exportRoster";
@@ -18,6 +20,7 @@ import { track }            from "@/lib/track";
 import { money, letterGrade, gradeColor } from "@/lib/display";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
 import { normalizeYear } from "@/lib/yearLookup";
+import { fitFor } from "@/lib/coachFit";
 import { getTeamConference, getCanonicalTeamName } from "@/lib/teamLookup";
 import { LEAVING_PLAYER_STATUSES } from "@/lib/playerStatus";
 import { teamBudgetForConference, currentTeamBudget, nilFieldsFromRow, LEGACY_PLAYER_CEILING, HM_RATING_CEILING, ratingDollars } from "@/lib/nilBudget";
@@ -1162,10 +1165,16 @@ export function AppPage() {
   const navigate = useNavigate();
   const userId = user?.id || "";
   const { isAdmin, isNonAffiliate, activeTeam, selectedTeam, setSelectedTeam, allTeams } = useAdminTeam(profile);
+  const coachNames = useCoachNames(isAdmin);
   const board = useRosterBoard(activeTeam, userId);
   const { transferSeasonActive } = useAppSettings();
 
-  const [viewMode,      setViewMode]      = useState("build");
+  // This school's coach profile (staff only). Without one, the builder works as it always has.
+  const { profile: coachProfile, loading: coachLoading } = useCoachProfile(activeTeam, !isNonAffiliate);
+  const [chosenView,    setViewMode]      = useState(null);   // null: the Sandbox if there's a profile, else Build
+  const viewMode = chosenView === "sandbox" && !coachProfile ? "build"
+    : chosenView ?? (coachProfile ? "sandbox" : coachLoading ? "loading" : "build");
+  const [fitFirst,      setFitFirst]      = useState(false);
   const [settingsOpen,  setSettingsOpen]  = useState(false);
   const [shortlistOpen, setShortlistOpen] = useState(false);
   // Collapsed by default on phones — stacked full-width, the Board panel's
@@ -1290,6 +1299,8 @@ export function AppPage() {
     }).sort((a, b) => (b.metrics?.translation_grade ?? 0) - (a.metrics?.translation_grade ?? 0));
   }, [intlBoard, search, posFilter, heightMin, heightMax]);
 
+  function fitById(id) { return coachProfile ? fitFor(coachProfile, id)?.fit ?? null : null; }
+
   // ── Board filter ──────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1309,8 +1320,8 @@ export function AppPage() {
         }
         return true;
       })
-      .sort((a, b) => (b.marketHigh || 0) - (a.marketHigh || 0));
-  }, [board.state.board, search, posFilter, yearFilter, heightMin, heightMax, portalOnly, availableIds]);
+      .sort((a, b) => (fitFirst ? (fitById(b.id) ?? -1) - (fitById(a.id) ?? -1) : 0) || (b.marketHigh || 0) - (a.marketHigh || 0));
+  }, [board.state.board, search, posFilter, yearFilter, heightMin, heightMax, portalOnly, availableIds, fitFirst, coachProfile]);
 
   // ── View mode: combined roster table ─────────────────────────────────────
   const rosterPlayers = useMemo(() => {
@@ -1500,7 +1511,7 @@ export function AppPage() {
               {isAdmin && (
                 <TeamAutocomplete value={selectedTeam}
                   onChange={t => { setSelectedTeam(t); handleSettingChange("program", t); }}
-                  teams={allTeams} placeholder="Select team…" />
+                  teams={allTeams} coaches={coachNames} placeholder="Search team or coach…" />
               )}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1598,9 +1609,10 @@ export function AppPage() {
             )}
           </div>
 
-          {/* Build / View / Strength toggle */}
-          <div style={{ display: "flex", gap: 4, marginTop: 12 }}>
+          {/* Sandbox / Build / View / Strength toggle */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 12 }}>
             {[
+              ...(coachProfile ? [{ key: "sandbox", label: "Sandbox" }] : []),
               { key: "build",    label: "Build" },
               { key: "view",     label: "View Roster" },
               { key: "strength", label: "Roster Strength (beta)" },
@@ -1616,6 +1628,11 @@ export function AppPage() {
             ))}
           </div>
         </div>
+
+        {viewMode === "loading" && <div className="empty">Loading…</div>}
+        {viewMode === "sandbox" && (
+          <RosterSandbox key={activeTeam} team={activeTeam} board={board} profile={coachProfile} midseason={!transferSeasonActive} onOpenPlayer={handleOpenModal} />
+        )}
 
         {/* ── Build mode ──────────────────────────────────────────────────── */}
         {viewMode === "build" && (
@@ -1675,7 +1692,16 @@ export function AppPage() {
                       Portal only
                     </label>
                   )}
+                  {boardMode === "domestic" && coachProfile && (
+                    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, opacity: .7, cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>
+                      <input type="checkbox" checked={fitFirst} onChange={e => setFitFirst(e.target.checked)} />
+                      Best fit first
+                    </label>
+                  )}
                 </div>
+                {boardMode === "domestic" && coachProfile && fitFirst && !portalOnly && !transferSeasonActive && (
+                  <div className="row-sub">During the season, players are suggested based on fit, not availability.</div>
+                )}
                 <FilterChips
                   items={[
                     ...posFilter.map(p => ({ label: `Pos: ${p}`, onClear: () => setPosFilter(posFilter.filter(x => x !== p)) })),
@@ -1693,7 +1719,7 @@ export function AppPage() {
                   filtered.length === 0
                     ? <div className="empty">No players match your filters.</div>
                     : filtered.map(p => (
-                      <PlayerCard key={p.id} player={p}
+                      <PlayerCard key={p.id} player={p} fit={fitById(p.id)}
                         inRoster={board.inRoster(p.id)} inShortlist={board.inShort(p.id)}
                         onRoster={id => { track("roster_add", { player_id: id }); board.addToRoster(id); }}
                         onShortlist={id => { track("shortlist_add", { player_id: id }); board.addToShortlist(id); }}

@@ -10,3 +10,7 @@ premium_ramp_preview.csv
 
 # One-off NIL re-value preview (revalue_archive_nil.py)
 archive_nil_preview_*.csv
+
+# Coach profiles: kept in Supabase, not in this public repo (coach_profiles.py)
+data/coach_seasons.csv
+data/past_player_prices.csv.gz

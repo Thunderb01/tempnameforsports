@@ -1,0 +1,167 @@
+// Tests for src/lib/coachFit.js. Run: node scripts/test-coach-fit.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as C from "../src/lib/coachFit.js";
+
+let n = 0;
+const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
+const ok = (v, m) => { assert.ok(v, m); n++; };
+
+// Rows refer to these lists by position, so both sides have to agree.
+const py = readFileSync(new URL("../coach_profiles.py", import.meta.url), "utf8");
+const strings = s => [...s.matchAll(/"([^"]+)"/g)].map(m => m[1]);
+const block = re => strings(py.match(re)[1]);
+eq(block(/^BUCKETS = \[(.*?)\]/ms), C.BUCKETS, "BUCKETS");
+eq(block(/^FAMILIES = \[(.*?)\]/ms), C.FAMILIES, "FAMILIES");
+eq(block(/^TRAITS = dict\((.*?)\)\nTK/ms), C.TRAITS, "TRAITS");
+eq(block(/^SKILLS = \[(.*?)\]\n/ms), C.SKILLS.map(s => s.key), "SKILLS");
+eq(block(/^METRICS = \[(.*?)\]/ms), C.METRICS, "METRICS");
+eq(block(/^STATS = \[(.*?)\]/ms), C.STATS, "STATS");
+eq(Number(py.match(/^MAX_FIT_PCT = (\d+)/m)[1]), C.MAX_FIT_PCT, "MAX_FIT_PCT");
+for (const f of C.FAMILIES) ok(C.FAMILY_PLURAL[f] && !C.typeName("Wing", f).includes("undefined"), `${f} has a name`);
+
+// Reading a fit row.
+const id = "86ab6e58-8412-4000-8000-000000000000";
+const profile = {
+  cf: { Guard: 0.9 },
+  fit: { "86ab6e5884": [90, 0, 1, 0, 70, 28, 80, 60, 50, 40, 30], "aaaaaaaaaa": [null, 0, 7, 1, 40, 9, 5, 5, 5, 5, 5] },
+};
+const read = C.fitFor(profile, id);
+eq([read.fit, read.bucket, read.family, read.minutes, read.finalSeason], [90, "Guard", "Scorer", 28, false]);
+eq(read.pct, [80, 60, 50, 40, 30]);
+eq(read.proj, null, "rows saved before the projection existed");
+const projected = C.fitFor({ fit: { "86ab6e5884": [90, 0, 1, 0, 70, 28, 80, 60, 50, 40, 30, 3.1] } }, id);
+eq([projected.proj, projected.pct.length], [3.1, 5]);
+eq(C.fitFor(profile, "aaaaaaaa-aa00").fit, null, "unknown fit stays unknown");
+eq(C.fitFor(profile, "missing"), null);
+eq(C.fitFor(null, id), null, "no profile");
+
+// Style fit moves a price 8% at most, and only with a record at the position.
+eq(C.fitPct(profile, read), 5.8);
+eq(C.fitPct(profile, { fit: null, bucket: "Guard" }), 0);
+eq(C.fitPct(profile, { fit: 90, bucket: "Big" }), 0, "no record at the position");
+
+// Program Value: all together, a level's players are worth what the market pays for them.
+{
+  const level = Array.from({ length: 101 }, (_, i) => ({ tier: "MM", proj: i / 10 - 5, minutes: 20, price: 1000 * (i + 1) }));
+  const { MM, HM } = C.impactPrices([...level, { tier: "HM", proj: 5, minutes: 30, price: 1e6 }, { tier: "MM", proj: null, minutes: 20, price: 9e9 }]);
+  eq(HM, undefined, "too few players to price a level");
+  eq(MM.bench, -4.5);
+  const total = f => Math.round(level.reduce((t, p) => t + f(p), 0));
+  eq(total(p => Math.max(0, p.proj - MM.bench) * p.minutes * MM.rate), total(p => p.price));
+  const at = o => C.valueToProgram({ proj: 1, minutes: 20, level: { bench: -2, rate: 5000 }, ...o }).value;
+  eq(at(), 300_000, "3 points x 20 minutes x $5,000");
+  eq([at({ minutes: 10 }), at({ fit: 8 }), at({ scale: 0.5 }), at({ cap: 200_000 })], [150_000, 324_000, 150_000, 200_000]);
+  eq(at({ proj: -3 }), 0, "below a deep-bench player");
+  eq([C.valueToProgram({ proj: null, minutes: 20, level: MM }), C.valueToProgram({ proj: 1, minutes: 20 })], [null, null], "unknown, never 0");
+}
+
+// Who is realistic.
+const at = (projectedLevel, projectedLevelCeiling = projectedLevel) => ({ projectedLevel, projectedLevelCeiling });
+ok(C.isRealistic(at("MM+ Starter"), "MM+"));
+ok(C.isRealistic(at("MM Starter", "MM+ Rotation"), "MM+"), "ceiling reaches the level");
+ok(!C.isRealistic(at("MM Starter"), "MM+"));
+ok(!C.isRealistic(at("HM Starter"), "MM+"), "projected above the level");
+ok(!C.isRealistic({}, "LM"), "no projection");
+
+// Filling roles.
+const near = (a, b, m) => ok(Math.abs(a - b) < 1e-9, m ?? `${a} is ${b}`);
+const role = (bucket, family, minutes = 20, pct) => ({ bucket, family, minutes, pct });
+const man = (name, bucket, family, minutes = 20, pct) => ({ name, bucket, family, minutes, pct });
+near(C.roleMatch(man("", "Guard", "Scorer"), role("Guard", "Scorer")), 1);
+near(C.roleMatch(man("", "Wing", "Scorer"), role("Guard", "Scorer")), 0.7);
+eq(C.roleMatch(man("", "Forward", "Scorer"), role("Guard", "Scorer")), 0, "two positions away");
+near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Role")), 1, "a Role spot takes any type");
+near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Scorer")), 0.6, "wrong type");
+eq(C.skillMatch({ pct: [90, 90, 90, 90, 90] }, { pct: [50, 50, 50, 50, 50] }), 1, "being better is never held against a player");
+ok(C.skillMatch({ pct: [40, 90, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }) < C.skillMatch({ pct: [90, 0, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }),
+  "falling short counts most where the past player was strong");
+eq(C.skillMatch({}, { pct: [1, 1, 1, 1, 1] }), null);
+// San Francisco: same type and similar percentiles, but 4 minutes a game against 13.
+const odonnell = role("Big", "Rim", 13, [4, 46, 11, 40, 33]);
+const tyson = C.roleScore(man("Tyson", "Big", "Rim", 4, [32, 46, 36, 32, 33]), odonnell);
+ok(tyson > 0.25 && tyson < 0.35, `Tyson covers ${tyson} of O'Donnell's role`);
+eq(C.roleScore(man("O'Donnell", "Big", "Rim", 26, [87, 77, 78, 48, 83]), odonnell), 1, "never over 100%");
+eq(C.roleScore(man("", "Big", "Rim", 0), odonnell), 0, "no minutes, nothing covered");
+
+const roles = [role("Guard", "Scorer"), role("Wing", "Scorer")];
+const pair = [man("A", "Guard", "Scorer"), man("B", "Wing", "Scorer")];
+eq(C.fillRoles(pair, roles).filled.map(p => p.name), ["A", "B"]);
+eq([C.fillRoles(pair, roles).percent, C.fillRoles(pair, roles).scores], [100, [100, 100]]);
+eq(C.fillRoles([], roles), { filled: [null, null], scores: [0, 0], percent: 0 });
+eq(C.fillRoles([man("H", "Guard", "Scorer", 10)], [role("Guard", "Scorer", 30), role("Big", "Rim", 10)]).percent, 25, "a role counts by its minutes");
+// Exact: the same as trying every assignment, whatever order players come in.
+let seed = 7;
+const pick = a => a[(seed = seed * 48271 % 2147483647) % a.length];
+for (let t = 0; t < 60; t++) {
+  const rs = Array.from({ length: 4 }, () => role(pick(C.BUCKETS), pick(["Scorer", "Rim", "Role"]), pick([10, 20, 30])));
+  const ps = Array.from({ length: 5 }, (_, i) => man("p" + i, pick(C.BUCKETS), pick(["Scorer", "Rim"]), pick([5, 15, 30])));
+  const brute = (i, used) => i === rs.length ? 0 : Math.max(brute(i + 1, used), ...ps.map((p, k) =>
+    used.has(k) ? 0 : C.roleScore(p, rs[i]) * rs[i].minutes + brute(i + 1, new Set([...used, k]))));
+  const res = C.fillRoles(ps, rs), total = rs.reduce((s, r) => s + r.minutes, 0);
+  ok(Math.abs(res.percent - 100 * brute(0, new Set()) / total) <= 0.5 + 1e-9, "best assignment");
+  eq(C.fillRoles([...ps].reverse(), rs).percent, res.percent, "player order doesn't matter");
+}
+
+// Placing by hand: moves swap, and a lineup scores the same however it was made.
+eq(C.placeIn(["a", "b", null], 0, "b"), ["b", "a", null], "two players swap");
+eq(C.placeIn(["a", "b", null], 0, "c"), ["c", "b", null], "a new player replaces");
+eq(C.placeIn(["a", "b", null], 2, "a"), [null, "b", "a"], "moving to an open role leaves a gap");
+eq(C.placeIn(["a", "b", null], 1, null), ["a", null, null]);
+eq(C.placeIn(["a", "b", null], 1, "b"), ["a", "b", null]);
+const auto = C.fillRoles(pair, roles);
+eq(C.scoreLineup(auto.filled, roles), auto, "same score as filling automatically");
+eq(C.scoreLineup([null, null], roles), { filled: [null, null], scores: [0, 0], percent: 0 });
+
+// Who to look at for a role.
+const pool = Array.from({ length: 4 }, (_, i) => ({ ...man("s" + i, "Big", "Rim"), fit: 10 * i, overall: 50 }));
+pool.push({ ...man("shooter", "Big", "Shooter"), fit: 99, overall: 50 }, { ...man("forward", "Forward", "Rim"), fit: 99, overall: 50 }, { ...man("guard", "Guard", "Rim"), fit: 99, overall: 99 });
+eq(C.playersForRole(role("Big", "Rim"), pool).map(p => p.name), ["s3", "s2", "s1", "s0"]);
+eq(C.playersForRole(role("Big", "Rim"), pool, true).map(p => p.name).sort(), ["forward", "s0", "s1", "s2", "s3", "shooter"], "nearby positions, never two away");
+
+// Better than the player who held the role.
+eq(C.beatChance({ proj: 2 }, { bpm: 2 }), 50);
+ok(C.beatChance({ proj: 4.4 }, { bpm: 2 }) >= 83 && C.beatChance({ proj: 4.4 }, { bpm: 2 }) <= 85, "one typical miss better is about 84%");
+eq([C.beatChance({ proj: 30 }, { bpm: 0 }), C.beatChance({ proj: -30 }, { bpm: 0 })], [99, 1], "never certain");
+eq([C.beatChance({}, { bpm: 1 }), C.beatChance({ proj: 1 }, {})], [null, null], "unknown stays unknown");
+const same = proj => ({ ...man(`p${proj}`, "Big", "Rim", 20, [50, 50, 50, 50, 50]), fit: 50, proj });
+eq(C.playersForRole(role("Big", "Rim", 20, [50, 50, 50, 50, 50]), [same(-1), same(5), same(2)]).map(p => p.proj), [5, 2, -1], "equal in the role: the better player first");
+
+// Whole teams.
+const teamFit = {}, teamBoard = [];
+for (const [t, base] of [["A", 4], ["B", 0]]) for (let i = 0; i < 9; i++) {
+  const key = `${t === "A" ? "a" : "b"}${i}`.padEnd(10, "0");
+  teamFit[key] = [50, i % 4, 7, 0, 50, 30 - 2 * i, 60, 60, 60, 60, 60, base];
+  teamBoard.push({ id: key, name: `${t}${i}`, team: t, conf: "WCC" });
+}
+const [best, other] = C.currentTeams([...teamBoard].reverse(), { fit: teamFit });
+eq([best.team, best.players.length, best.players[0].name, best.players[0].bpm], ["A", 8, "A0", 4], "best first, eight most used");
+near(best.strength, 4.65 * 4 - 2.34); eq(best.skills.map(Math.round), [60, 60, 60, 60, 60]);
+eq([C.rankAmong(100, [best, other]), C.rankAmong(5, [best, other]), C.rankAmong(-100, [best, other])], [1, 2, 3]);
+eq(C.benchLevel([best, other]), 4); eq(C.benchLevel([]), 0);
+const two = [{ minutes: 30 }, { minutes: 10 }];
+near(C.lineupTeam([{ proj: 4, pct: [80, 80, 80, 80, 80] }, null], two, 0).strength, 4.65 * 3 - 2.34, "an open role counts as a bench player");
+eq(C.lineupTeam([{ proj: 4, pct: [80, 80, 80, 80, 80] }, null], two, 0).skills[0], 80, "and leaves the skills alone");
+const eight = { m: 12.5, e: [["Old", "Big", "Rim", "", 30, [90, 90, 90, 90, 90], [], 6.5], ["Older", "Big", "Rim", "", 10, [50, 50, 50, 50, 50], []]] };
+const before = C.pastTeam(eight);
+eq([before.strength, before.skills[0], before.players[0].bpm, before.players[1].bpm], [12.5, 80, 6.5, null]);
+const pairs = C.pairUp([{ ...best.players[1] }, { ...best.players[3], id: "new" }], [best.players[1], best.players[3], best.players[0]]);
+eq(pairs.map(x => x.you?.id ?? null), [best.players[1].id, "new", null], "the same player stays beside themselves");
+
+// Typical prices: five starters and three off the bench per team; deeper players and blanks don't count.
+const paid = team => Array.from({ length: 10 }, (_, i) => ({ team, minutes: 36 - 3 * i, price: 1_000_000 - 100_000 * i }));
+eq(C.typicalPrices([...paid("A").reverse(), { team: "A", minutes: 40, price: 0 }]), { starter: 900_000, bench: 400_000 });
+eq(C.typicalPrices([...paid("A"), ...paid("B")]), { starter: 900_000, bench: 400_000 }, "ranked within each team");
+eq(C.typicalPrices([]), { starter: null, bench: null });
+
+// Top eights to aim for.
+const t8 = [2024, 2025, 2026].map(s => ({ s, t: "X", e: [] })), lb = [{ s: 2023, t: "Y", e: [] }];
+eq(C.blueprints({ t8, bp: [2026, 2024] }).map(q => q.s), [2026, 2024]);
+eq(C.blueprints({ t8, bp: [2026], lb }).map(q => [q.t, !!q.own]), [["X", true], ["Y", false]]);
+eq(C.blueprints({ t8: [], bp: [], lb }).length, 1);
+
+// "Got better at": turnovers and fouls improve by going down.
+eq(C.clearGains({ s: [[0, 3, 10, 8, 50, 55, []], [6, 3, 10, 8, 20, 16, []], [6, 3, 10, 8, 16, 20, []], [1, 1, 10, 8, 50, 60, []], [2, 5, 10, 5, 30, 40, []]] })
+  .map(r => [r[0], r[4]]), [[0, 50], [6, 20]]);
+
+console.log(`coach fit: ${n} checks passed`);

@@ -46,6 +46,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
+from repo_guard import stop_if_outdated
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 try:
@@ -135,6 +137,8 @@ def main():
     ap.add_argument("--write", action="store_true", help="Actually write (default: preview only)")
     ap.add_argument("--out", default="premium_ramp_preview.csv")
     args = ap.parse_args()
+    if args.write:
+        stop_if_outdated()
 
     db = Rest()
     # Refuse if the migration isn't complete: without the view column the

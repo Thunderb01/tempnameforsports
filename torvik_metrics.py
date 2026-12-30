@@ -1778,6 +1778,9 @@ def compute_nil_valuation(df, reference_mask=None):
 def main():
     args = parse_args()
 
+    if not args.dry_run:
+        stop_if_outdated()
+
     if args.repair_positions_from:
         # Repair mode needs to read current players rows even on --dry-run,
         # unlike the normal pipeline below (which only previews CSV-derived
@@ -1804,7 +1807,6 @@ def main():
     if not args.dry_run:
         if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
             sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY env vars.")
-        stop_if_outdated()
         db = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
     # ── Load CSV ──────────────────────────────────────────────────────────────

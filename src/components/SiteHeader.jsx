@@ -105,6 +105,12 @@ export function SiteHeader({ stickyExtra = null }) {
           <NavLink to={pathForSport("/finder", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
             Player Finder
           </NavLink>
+          {/* Men's only: there's no women's coach data. */}
+          {sport === "men" && (
+            <NavLink to="/coach" className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
+              Coach
+            </NavLink>
+          )}
           <NavLink to={pathForSport("/compare", sport)} className={({ isActive }) => "nav-link" + (isActive ? " active" : "")}>
             Compare Players
           </NavLink>

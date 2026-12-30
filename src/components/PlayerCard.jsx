@@ -5,7 +5,7 @@ import { positionLabel } from "@/lib/positions";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
-export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, valueCeiling = HM_RATING_CEILING }) {
+export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, valueCeiling = HM_RATING_CEILING, fit = null }) {
   const [nilVisible] = useNilVisible();
   const overall = overallFor(player, valueCeiling);
   const s = player.stats || {};
@@ -33,6 +33,7 @@ export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortli
             <span style={{ opacity: .6 }}>{"  ·  "}{nilRange(player.marketLow, player.marketHigh)}</span>
           )}
         </div>
+        {fit != null && <div className="row-sub"><b style={{ color: "#fff" }}>Fit {fit}</b> with your coach</div>}
         {statLine && <div className="row-sub" style={{ opacity: .75 }}>{statLine}</div>}
         <ArchetypeLabel label={player.archetype} style={{ marginTop: 7 }} />
       </div>

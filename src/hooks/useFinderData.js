@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import cutoffs from "@/data/finderCutoffs.json";
-import { MIN_MINUTES_PCT, pastProfile } from "@/lib/playerMatch";
+import { MIN_MINUTES_PCT, findPastPid, pastProfile } from "@/lib/playerMatch";
 
 const PAGE = 1000;
 const _cache = new Map();
@@ -88,3 +88,24 @@ export const loadPastSeasons = pid => once(`past:${pid}`, async () => {
     .map(r => ({ ...r, profile: pastProfile({ inputs: r.archetype_inputs, group: r.archetype_group, height: r.height }, cutoffs[r.year]) }))
     .filter(r => r.profile);
 });
+
+/**
+ * The past season behind a Sandbox role: { pid, season }, where season is a loadPastSeasons row or
+ * null when that season can't be matched. `past` is null while loading, or without a player.
+ */
+export function useRoleSeason(name, team, season) {
+  const [state, setState] = useState({ key: null, past: null });
+  const key = name ? `${name}|${team}|${season}` : null;
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    (async () => {
+      const pid = findPastPid(await loadFinderNames(), { name, team, season });
+      const seasons = pid ? await loadPastSeasons(pid) : [];
+      return { pid, season: seasons.find(s => s.year === season) ?? null };
+    })().catch(err => { console.error("past player:", err); return { pid: null, season: null }; })
+      .then(past => { if (alive) setState({ key, past }); });
+    return () => { alive = false; };
+  }, [key]);
+  return state.key === key ? state.past : null;
+}

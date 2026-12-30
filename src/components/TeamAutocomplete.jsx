@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 
-export function TeamAutocomplete({ value, onChange, teams, placeholder = "Search teams…" }) {
+/** `coaches` ({ team: coach name }, optional) also shows each team's coach and lets you search by their name. */
+export function TeamAutocomplete({ value, onChange, teams, coaches, placeholder = "Search teams…" }) {
   const [query,    setQuery]    = useState(value || "");
   const [open,     setOpen]     = useState(false);
   const [focused,  setFocused]  = useState(false);
@@ -18,8 +19,9 @@ export function TeamAutocomplete({ value, onChange, teams, placeholder = "Search
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
-  const filtered = query.trim()
-    ? teams.filter(t => t.toLowerCase().includes(query.trim().toLowerCase()))
+  const typed = query.trim().toLowerCase();
+  const filtered = typed
+    ? teams.filter(t => t.toLowerCase().includes(typed) || coaches?.[t]?.toLowerCase().includes(typed))
     : teams;
 
   function select(team) {
@@ -70,7 +72,7 @@ export function TeamAutocomplete({ value, onChange, teams, placeholder = "Search
               onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,.06)"}
               onMouseLeave={e => e.currentTarget.style.background = t === value ? "rgba(91,156,246,.15)" : "transparent"}
             >
-              {t}
+              {t}{coaches?.[t] && <span style={{ opacity: .6 }}> · {coaches[t]}</span>}
             </div>
           ))}
         </div>

@@ -2,16 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { money, overallFor } from "@/lib/display";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { MultiSelectFilter } from "@/components/Filters";
 import { FinderActions } from "@/components/finder/FinderActions";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { valueCeilingFor } from "@/lib/nilBudget";
+import { PROGRAM_VALUE, signed } from "@/lib/coachFit";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, parsePrice, seasonsLeft } from "@/lib/playerMatch";
 
 const SHOWN = 8;
 const fitColor = f => (f >= 80 ? "#4ade80" : f >= 75 ? "#8fbcfa" : "#f5a623");
-const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
-const score = v => (v == null ? "—" : Math.round(v));
+export const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
+export const score = v => (v == null ? "—" : Math.round(v));
 
 /** The player being matched. target = { name, meta, archetype, box, profile, note } */
 export function TargetCard({ target }) {
@@ -37,7 +39,8 @@ export function TargetCard({ target }) {
   );
 }
 
-function Comparison({ target, player, profile }) {
+/** Two players side by side: bars for the five skills, a small table for style. */
+export function Comparison({ target, player, profile }) {
   const rows = [...STYLE_TRAITS].reverse().filter(t => target.profile.raw[t.key] != null && profile.raw[t.key] != null);
   return (
     <div className="finder-compare">
@@ -57,14 +60,14 @@ function Comparison({ target, player, profile }) {
           </div>
         ))}
       </div>
-      <table>
+      {rows.length > 0 && <table>
         <thead><tr><th scope="col">Style</th><th scope="col">{lastName(target.name)}</th><th scope="col" style={{ color: "#8fbcfa" }}>{lastName(player.name)}</th></tr></thead>
         <tbody>
           {rows.map(t => (
             <tr key={t.key}><th scope="row">{t.label}</th><td>{t.format(target.profile.raw[t.key])}</td><td><b>{t.format(profile.raw[t.key])}</b></td></tr>
           ))}
         </tbody>
-      </table>
+      </table>}
     </div>
   );
 }
@@ -81,7 +84,7 @@ function useWide() {
 }
 
 /** Type any amount. Applies on a pause in typing, so half a number never empties the list. */
-function MaxPrice({ value, onChange }) {
+export function MaxPrice({ value, onChange }) {
   const [text, setText] = useState(value == null ? "" : money(value));
   const parsed = parsePrice(text), bad = Number.isNaN(parsed);
   useEffect(() => {
@@ -91,7 +94,7 @@ function MaxPrice({ value, onChange }) {
   }, [parsed]);
   const tidy = () => { if (!bad) { onChange(parsed); setText(parsed == null ? "" : money(parsed)); } };
   return (
-    <label><span className="finder-label">Max price</span>
+    <label><span className="finder-label">Max market value</span>
       <input className="input" type="text" inputMode="decimal" autoComplete="off" placeholder="No limit" value={text} aria-invalid={bad}
         onChange={e => setText(e.target.value)} onBlur={tidy} onKeyDown={e => { if (e.key === "Enter") tidy(); }} />
       {bad && <span className="finder-muted small">Try 750,000, 750k or 1.5m</span>}
@@ -99,23 +102,34 @@ function MaxPrice({ value, onChange }) {
   );
 }
 
-/** The closest players to `target`, with filters and a side-by-side comparison. */
-export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, sport, onOpenPlayer }) {
+const CLOSE = 40;   // "best players first" still only looks at this many of the closest
+
+/**
+ * The closest players to `target`, with filters and a side-by-side comparison. `role` is set for a
+ * search from the Sandbox: { max, valueOf(player), chanceOf(player), projOf(player), had: the target's impact } add this program's price and the
+ * chance of outperforming the target.
+ */
+export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, addLabel, onAdd, role, sport, onOpenPlayer }) {
   const [nilVisible] = useNilVisible();
   const wide = useWide();
   const valueCeiling = valueCeilingFor({ sport });
   const hasLevels = sport !== "womens";
   const [level, setLevel] = useState("");
-  const [maxPrice, setMaxPrice] = useState(null);   // null = no limit
+  const [maxPrice, setMaxPrice] = useState(role?.max ?? null);   // null = no limit
+  const [bestFirst, setBestFirst] = useState(!!role);
+  const [confs, setConfs] = useState([]);            // [] = any
   const [canReturn, setCanReturn] = useState(true);
   const [openId, setOpenId] = useState(null);
   useEffect(() => { setOpenId(null); }, [target.key]);
 
   const ranked = useMemo(() => closestPlayers(target.profile, pool, profiles), [target.profile, pool, profiles]);
-  const rows = ranked.filter(({ player: p }) =>
+  const confList = useMemo(() => [...new Set(pool.map(p => p.conf).filter(Boolean))].sort(), [pool]);
+  const matches = ranked.filter(({ player: p }) =>
+    (!confs.length || confs.includes(p.conf)) &&
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
     && (!hasLevels || levelAtLeast(p.projectedLevel, level))
-    && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice)).slice(0, SHOWN);
+    && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice));
+  const rows = (role && bestFirst ? matches.slice(0, CLOSE).sort((a, b) => (role.projOf(b.player) ?? -99) - (role.projOf(a.player) ?? -99)) : matches).slice(0, SHOWN);
   // The side panel always shows someone; inline comparisons only open when asked.
   const shown = rows.find(r => r.player.id === openId) ?? (wide ? rows[0] : null);
 
@@ -130,14 +144,23 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
               </select>
             </label>
           )}
+          <div className="finder-field"><span className="finder-label">Conference</span>
+            <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={setConfs} width="100%" /></div>
           {nilVisible && <MaxPrice value={maxPrice} onChange={setMaxPrice} />}
+          {role && (
+            <label><span className="finder-label">Order</span>
+              <select className="input" value={bestFirst ? "best" : "close"} onChange={e => setBestFirst(e.target.value === "best")}>
+                <option value="best">Best first</option><option value="close">Closest first</option>
+              </select>
+            </label>
+          )}
           <label className="finder-check"><input type="checkbox" checked={canReturn} onChange={e => setCanReturn(e.target.checked)} />Can play next season</label>
         </div>
-        <h2 className="finder-h2">Closest to {target.name}{target.season ? `, ${target.season}` : ""}</h2>
-        {rows.length === 0 && <p className="finder-muted">No one fits these filters. Try {nilVisible ? "a higher price or " : ""}any level.</p>}
+        <h2 className="finder-h2">{role && bestFirst ? "Best players like" : "Closest to"} {target.name}{target.season ? `, ${target.season}` : ""}</h2>
+        {rows.length === 0 && <p className="finder-muted">No one fits these filters. Try {nilVisible ? "a higher price, " : ""}any level or any conference.</p>}
         <div className="finder-list">
           {rows.map(({ player: p, fit }) => {
-            const open = shown?.player.id === p.id, profile = profiles.get(p.id), overall = overallFor(p, valueCeiling);
+            const open = shown?.player.id === p.id, profile = profiles.get(p.id), overall = overallFor(p, valueCeiling), chance = role?.chanceOf(p);
             return (
               <article key={p.id} className={"finder-card" + (open ? " open" : "")}>
                 <div className="finder-row">
@@ -149,11 +172,13 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   </div>
                   <div className="finder-value">
                     <ProjectedLevel value={projectedLevelFor(p, { sport })} player={p} valueCeiling={valueCeiling} emptyText="No projection yet" />
-                    <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
+                    <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && !role && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
+                    {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(p.nilValuation)}</b> on the market{role.valueOf(p) != null && <><br /><b className={role.valueOf(p) > p.nilValuation * 1.1 ? "coach-up" : ""}>{money(role.valueOf(p))}</b> {PROGRAM_VALUE}</>}</div>}
                   </div>
                 </div>
+                {chance != null && <div className="finder-chance"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b> to outperform {target.name}. Projected impact {signed(role.projOf(p), 1)}, {lastName(target.name)} had {signed(role.had, 1)}.</div>}
                 <div className="finder-why">{fitReason(target.profile, profile)}</div>
-                <FinderActions board={board} player={p} replacing={replacing}>
+                <FinderActions board={board} player={p} replacing={replacing} addLabel={addLabel} onAdd={onAdd}>
                   <button type="button" className="btn btn-ghost finder-btn" aria-pressed={wide ? open : undefined} aria-expanded={wide ? undefined : open}
                     onClick={() => setOpenId(!wide && open ? null : p.id)}>{open ? (wide ? "Comparing" : "Hide comparison") : "Compare"}</button>
                 </FinderActions>
@@ -162,7 +187,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
             );
           })}
         </div>
-        <p className="finder-muted small">Fit: 100 is identical, 50 is an average pair at the same position. Everyone not on your team is included, in the portal or not.</p>
+        <p className="finder-muted small">Fit: 100 is identical, 50 is an average pair at the same position. Everyone not on your team is included, in the portal or not.{role && ` Best first takes the ${CLOSE} closest and puts the highest projected impact on top. Impact is points per 100 possessions next to an average player, projected from this season and last. ${PROGRAM_VALUE} is what teams at your level pay for the impact a player is projected to add over the minutes of the role, moved up to 8% for style fit.`}</p>
       </section>
       {wide && shown && (
         <aside className="finder-panel" aria-label="Comparison">

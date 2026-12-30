@@ -1,0 +1,37 @@
+import { useMemo } from "react";
+import { fitFor, fitPct, impactPrices, valueToProgram } from "@/lib/coachFit";
+import { nilTierForConference, teamBudgetForConference } from "@/lib/nilBudget";
+import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
+import { metricBucketFor } from "@/lib/positions";
+import { getTeamConference } from "@/lib/teamLookup";
+
+/**
+ * The roster as the Sandbox sees it, and what a player is worth to this program. Shared with Player
+ * Finder so both show the same Program Value. `profile` is the coach profile, or null while it loads.
+ */
+export function useSandboxRoster(board, team, profile) {
+  const { returningPlayers, state } = board;
+  const { settings, retentionById, roster } = state;
+  // A player's type comes from the profile. One without an entry (too few minutes, a freshman)
+  // still counts at their position, as a role player.
+  const describe = p => {
+    const read = fitFor(profile, p.id);
+    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0, proj: null }), hasType: !!read };
+  };
+  const mine = useMemo(() => returningPlayers.map(describe).sort((a, b) => b.minutes - a.minutes), [returningPlayers, profile]);
+  const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile]);
+  const statusOf = p => retentionById[p.id] || "returning";
+  const isLeaving = p => LEAVING_RETENTION_STATUSES.has(statusOf(p));
+
+  const conf = getTeamConference(team);
+  const prices = useMemo(() => impactPrices(state.board.map(p => {
+    const read = fitFor(profile, p.id);
+    return { tier: nilTierForConference(p.conf), proj: read?.proj, minutes: read?.minutes, price: p.nilValuation };
+  })), [state.board, profile]);
+  /** Program Value of a described player over a role's minutes, with its steps (valueToProgram). Null when unknown. */
+  const programValue = (p, minutes) => valueToProgram({
+    proj: p.proj, minutes: minutes ?? p.minutes, fit: fitPct(profile, p), level: prices[nilTierForConference(conf)],
+    scale: settings.nilTotal / teamBudgetForConference(conf), cap: settings.nilTotal * settings.maxPct,
+  });
+  return { describe, mine, added, statusOf, isLeaving, programValue };
+}

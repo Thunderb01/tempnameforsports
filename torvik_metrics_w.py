@@ -101,6 +101,7 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
+from repo_guard import stop_if_outdated
 from db_retry import run_query
 
 try:
@@ -1647,6 +1648,9 @@ def compute_nil_valuation(df, reference_mask=None):
 
 def main():
     args = parse_args()
+
+    if not args.dry_run:
+        stop_if_outdated()
 
     if args.repair_positions_from:
         # Repair mode needs to read current w_players rows even on
