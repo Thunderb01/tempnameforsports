@@ -20,6 +20,7 @@ Missing data (no assisted share, no games) = doesn't qualify, never 0.
 Players are matched across seasons by torvik_pid only.
 """
 
+import json
 import os
 
 import pandas as pd
@@ -28,15 +29,27 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PRIOR_SEASONS = 2
 # Per-season Torvik CSVs, first one that exists wins.
 CSV_NAMES = ("torvik_{y}.csv", "trank_adv_{y}.csv", "trank_data_{y}.csv")
+# Women's pids are a separate ID space, so never mix the two lists.
+W_CSV_NAMES = ("trank_ncaaw_{y}.csv",)
 
 
-def load_prior_threes(year, read_csv, data_dir=None):
+# Women's: the league average from three is about 3 points lower, and volume too.
+W_CONFIG = {"min_proven_3p": 0.34, "min_3pa_per_game": 4.5}
+
+
+def load_config(womens=False):
+    with open(os.path.join(HERE, "data", "nil_budget_tiers.json"), encoding="utf-8") as f:
+        cfg = json.load(f)["off_ball_shooter"]
+    return {**cfg, **W_CONFIG} if womens else cfg
+
+
+def load_prior_threes(year, read_csv, data_dir=None, names=CSV_NAMES):
     """{torvik_pid: (3PM, 3PA)} summed over the PRIOR_SEASONS before `year`.
     `read_csv` must be torvik_metrics.read_trank_csv (headerless exports)."""
     data_dir = data_dir or os.path.join(HERE, "data")
     out = {}
     for y in range(year - PRIOR_SEASONS, year):
-        path = next((p for p in (os.path.join(data_dir, n.format(y=y)) for n in CSV_NAMES)
+        path = next((p for p in (os.path.join(data_dir, n.format(y=y)) for n in names)
                      if os.path.exists(p)), None)
         if path is None:
             print(f"  ⚠ No Torvik CSV for {y}: proven 3P% will skip that season")

@@ -195,7 +195,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 </div>
                 {archetypes.map(name => (
                   <ArchetypeLabel key={name} label={name} size={19} style={{ marginTop: 9 }}
-                    why={season == null ? archetypeWhy(name, stats) : null} />
+                    why={season == null ? archetypeWhy(name, stats, sport) : null} />
                 ))}
               </div>
             </div>

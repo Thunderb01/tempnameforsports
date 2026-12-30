@@ -152,10 +152,6 @@ async function loadArchiveBoard(table, season, sport) {
   return all.map(row => mapArchiveRow(row, sport));
 }
 
-// The archetype filter/badge feature only exists on the men's side today —
-// women's archetype definitions/assignment aren't built out yet. Gated by
-// sport rather than silently extended or dropped; see CLAUDE.md fork notes.
-//
 // `season` switches the page into a read-only archive mode (Time Machine):
 // players load from season_board_archive instead of the live vw_players,
 // and every roster-builder affordance (Shortlist/Roster buttons, the admin
@@ -970,7 +966,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                           ].filter(Boolean).join("  ·  ");
                           return line ? <div className="row-sub" style={{ opacity: .75 }}>{line}</div> : null;
                         })()}
-                        {!isWomens && archetypeLabels(p).map(name => (
+                        {archetypeLabels(p).map(name => (
                           <ArchetypeLabel key={name} label={name} style={{ marginTop: 7 }} />
                         ))}
                         {!levelOf(p) && <ProjectedLevel value={null} player={p} valueCeiling={valueCeiling} style={{ marginTop: 6 }} />}

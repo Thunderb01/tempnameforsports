@@ -1366,7 +1366,20 @@ Starts as a mirror of the men's, by request; expect it to be adjusted later.
 - The save is slow (about 40 players a minute). It was split by team into three
   processes with `--teams`, which only limits what's written, not the comparison pool.
 - Headshots: ESPN IDs matched on team and name plus height or hometown.
-- Not built for women's yet: archetypes, traits, projected level.
+- Not built for women's yet: traits, projected level.
+- **Archetypes (2026-12-30): built, not saved yet.** Same rules and labels as the
+  men's. Run `supabase/womens_archetypes.sql`, then `python espn_positions_w.py
+  --year 2027` and `python assign_archetypes.py --womens --year 2027 --write
+  --sync-board`, then bump the women's `sessionBoardVer`.
+  - **Groups use ESPN's listed position.** Barttorvik's roles are built around men's
+    sizes: of the rotation women it calls "Wing G", 46% are forwards or centers on
+    ESPN, and only 75 came out as Forwards. Anyone it calls a guard or wing whom ESPN
+    lists as F/C goes to Forward (944 players). **Archetypes only**: ratings, card
+    grades and the positions shown still use Barttorvik's role.
+  - **Women's cutoffs** are `_W_CUTOFFS` in `archetypes.py`: raw stats only, set where
+    about the same share clears them as on the men's side; 3P% is 3 points lower
+    everywhere (league averages 30.9% and 33.7%). Off-ball shooter: `W_CONFIG` in
+    `off_ball_shooting.py`. The site reads `womensRules` in `archetype_rules.json`.
 
 ---
 

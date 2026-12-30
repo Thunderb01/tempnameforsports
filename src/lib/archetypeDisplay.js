@@ -58,10 +58,10 @@ const FORMAT = {
 };
 const LAST = ["usg", "min_pct"]; // context, not the reason itself
 
-/** The inputs behind a label, most telling first. */
-export function archetypeReasonFields(label, group, inputs) {
+/** The inputs behind a label, most telling first. Women's has its own cutoffs. */
+export function archetypeReasonFields(label, group, inputs, sport = "mens") {
   const { elite, base } = splitArchetype(label);
-  const normal = RULES.rules[group]?.[base];
+  const normal = (sport === "womens" ? RULES.womensRules : RULES.rules)[group]?.[base];
   if (!normal?.length || !inputs) return [];
   const num = f => (typeof inputs[f] === "number" ? inputs[f] : null);
 
@@ -97,9 +97,9 @@ export function archetypeReasonFields(label, group, inputs) {
  * `rows` are the player's player_stats rows; only a row that stores this exact
  * label can explain it, so a label from another run never gets the wrong reason.
  */
-export function archetypeWhy(label, rows) {
+export function archetypeWhy(label, rows, sport = "mens") {
   const row = rows?.find(r => r.archetype === label && r.archetype_inputs);
   if (!row) return null;
   const inputs = row.archetype_inputs;
-  return archetypeReasonFields(label, row.archetype_group, inputs).map(f => FORMAT[f](inputs[f])).join("  ·  ") || null;
+  return archetypeReasonFields(label, row.archetype_group, inputs, sport).map(f => FORMAT[f](inputs[f])).join("  ·  ") || null;
 }

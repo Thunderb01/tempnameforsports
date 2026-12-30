@@ -275,6 +275,27 @@ if pd is not None:
     import torvik_metrics_w as TMW
     df_w = df.copy()
     TMW.compute_shot_difficulty(df_w)
-    check(abs(df_w.at[0, "_shot_difficulty_raw"] - 0.5503) < 1e-3, "women's keeps the spec weights (worked example rate = 0.55)")
+    check(abs(df_w.at[0, "_shot_difficulty_raw"] - 0.6078) < 1e-3, "women's uses the men's shot weights (since 2026-12-30)")
+
+# ── Women's cutoffs and position groups ───────────────────────────────────────
+W = A.W_DEFAULT_PARAMS
+check(W.keys() == A.DEFAULT_PARAMS.keys(), "women's cutoffs cover the same rules")
+check(W["guard.three_and_d.three_pct_min"] == 0.33 and W["guard.table_setter.ast_to_min"] == 1.0
+      and W["wing.glue_guy.drb_pct_min"] == 16, "women's raw-stat cutoffs")
+check(W["star.high"] == 95 and W["guard.lead_creator.usg_gt"] == 22, "ranks and usage are shared")
+used = {(g, f, d) for g, rules in A.RULES.items() for s, _l, c in rules if c for _k, f, _o, d in A._walk_conditions(g, s, c)}
+check(all(any(u[-len(k):] == k for u in used) for k in A._W_CUTOFFS), "every women's cutoff replaces one the rules still use")
+shooter = dict(three_pct=0.32, tpa_pg=2.2)
+check(A.classify(shooter, "Guard", W)["base"] == "Spot-Up Shooter" and A.classify(shooter, "Guard")["base"] == "Role Guard",
+      "same shooter, different bar")
+
+import assign_archetypes as R
+import types
+roles = types.SimpleNamespace(normalise_pos=lambda r: {"Wing G": "Wing", "Combo G": "Guard", "PF/C": "Big"}[r])
+check(R.bucket_for({"_role": "Wing G"}, None, roles, "F") == "Forward", "ESPN forward listed as Wing G")
+check(R.bucket_for({"_role": "Combo G"}, None, roles, "F") == "Forward", "ESPN forward listed as Combo G")
+check(R.bucket_for({"_role": "Wing G"}, None, roles, "G") == "Wing", "ESPN guard stays a wing")
+check(R.bucket_for({"_role": "PF/C"}, None, roles, "F") == "Big", "bigs stay bigs")
+check(R.bucket_for({"_role": "Wing G"}, None, roles) == "Wing", "no ESPN position, no change (men's never passes one)")
 
 print(f"test_archetypes.py: {PASSED} checks passed")

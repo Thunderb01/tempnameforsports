@@ -203,6 +203,11 @@ def read_trank_csv(path):
         sys.exit(f"{path} has a header row but no data rows.")
 
     n_cols = len(data_row)
+    # The 2026 women's file has no `dob` column. Its header names every column,
+    # so it can be trusted as is.
+    if (has_header and n_cols < len(TRANK_BASE_COLUMNS) and len(first_row) == n_cols
+            and set(TRANK_BASE_COLUMNS) - set(first_row) == {"dob"}):
+        return pd.read_csv(path, encoding="utf-8-sig")
     if n_cols < len(TRANK_BASE_COLUMNS):
         sys.exit(f"{path} has only {n_cols} columns, expected at least "
                   f"{len(TRANK_BASE_COLUMNS)} (base trank schema) -- this doesn't "
