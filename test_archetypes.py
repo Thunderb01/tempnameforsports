@@ -291,7 +291,7 @@ check(A.classify(shooter, "Guard", W)["base"] == "Spot-Up Shooter" and A.classif
 
 import assign_archetypes as R
 import types
-roles = types.SimpleNamespace(normalise_pos=lambda r: {"Wing G": "Wing", "Combo G": "Guard", "PF/C": "Big"}[r])
+roles = types.SimpleNamespace(corrected_bucket=__import__("torvik_metrics_w").corrected_bucket, normalise_pos=lambda r: {"Wing G": "Wing", "Combo G": "Guard", "PF/C": "Big"}[r])
 check(R.bucket_for({"_role": "Wing G"}, None, roles, "F") == "Forward", "ESPN forward listed as Wing G")
 check(R.bucket_for({"_role": "Combo G"}, None, roles, "F") == "Forward", "ESPN forward listed as Combo G")
 check(R.bucket_for({"_role": "Wing G"}, None, roles, "G") == "Wing", "ESPN guard stays a wing")

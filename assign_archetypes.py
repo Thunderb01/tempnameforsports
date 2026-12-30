@@ -234,23 +234,10 @@ def gather_inputs(stats_row, csv_row):
     return out
 
 
-# Women only: players Barttorvik calls guards or wings but ESPN lists at one of
-# these are grouped as Forwards.
-# Barttorvik's roles are built around men's sizes (see espn_positions_w.py).
-ESPN_FRONTCOURT = {"F", "C", "PF", "SF"}
-
-
-def load_espn_positions(year):
-    path = f"data/espn_positions_w_{year}.json"
-    if not os.path.exists(path):
-        sys.exit(f"{path} not found. Run: python espn_positions_w.py --year {year}")
-    with open(path, encoding="utf-8") as f:
-        return {int(k): v for k, v in json.load(f).items()}
-
-
 def bucket_for(csv_row, positions, metrics, espn_position=None):
+    """espn_position: women's only, corrects Barttorvik's role (torvik_metrics_w.py)."""
     bucket = _torvik_bucket(csv_row, positions, metrics)
-    return "Forward" if bucket in ("Guard", "Wing") and espn_position in ESPN_FRONTCOURT else bucket
+    return metrics.corrected_bucket(bucket, espn_position) if espn_position else bucket
 
 
 def _torvik_bucket(csv_row, positions, metrics):
@@ -439,7 +426,7 @@ def main():
     if live_only:
         print(f"  {args.year} is the live season: classifying on-board players only")
 
-    espn = load_espn_positions(args.year) if args.womens else {}
+    espn = metrics.load_espn_positions(args.year) if args.womens else {}
     pending, n_no_bucket, n_no_stats, n_off_board = [], 0, 0, 0
     for p in players:
         stats = stats_by_player.get(p["id"])

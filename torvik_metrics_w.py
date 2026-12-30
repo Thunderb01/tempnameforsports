@@ -86,6 +86,7 @@ Environment variables:
 
 import argparse
 import csv
+import json
 import os
 import sys
 
@@ -494,6 +495,24 @@ def torvik_role_to_positions(role):
     return list(TORVIK_ROLE_TO_POSITIONS.get(key, []))
 
 
+# ESPN's listed position corrects Barttorvik's role (2026-12-30): its roles are
+# built around men's sizes, so ~900 women it calls guards or wings are forwards or
+# centers on ESPN. See espn_positions_w.py. Archetypes use the same correction.
+ESPN_FRONTCOURT = {"F", "C", "PF", "SF"}
+
+
+def load_espn_positions(year):
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", f"espn_positions_w_{year}.json")
+    if not os.path.exists(path):
+        sys.exit(f"{path} not found. Run: python espn_positions_w.py --year {year}")
+    with open(path, encoding="utf-8") as f:
+        return {int(k): v for k, v in json.load(f).items()}
+
+
+def corrected_bucket(bucket, espn_position):
+    return "Forward" if bucket in ("Guard", "Wing") and espn_position in ESPN_FRONTCOURT else bucket
+
+
 def _is_corrupted_positions(positions):
     """True for the one shape the blank-role overwrite bug (and the
     pre-existing UNKNOWN_POSITION_FALLBACK / legacy "Wing"-bucket-expansion
@@ -678,6 +697,105 @@ def percentrank_by_pos(df, col, pos_col="pos_bucket", scale=100, reference_mask=
             if pd.notna(x) else None
         )
     return result
+
+
+# ── Level of competition (2026-12-30, by request; women's only) ───────────────
+# None of the skill formulas look at the opponent, and the women's game has a big
+# gap between levels: of 35 non-high-major players averaging 75+ across the five
+# skills in 2025-26 who moved to a high major, 12 were still at 75+ a season
+# later; high-major players at that mark who stayed put kept it 89% of the time.
+#
+# Conference strength = the average of its teams' player ratings (Torvik's
+# opponent-adjusted gbpm x minutes), / 10. SEC about 3.3, Big East 1.6, MVC -0.1,
+# SWAC -2.4. LEVEL_WEIGHT = how much one point of it is worth, in standard
+# deviations of that skill. The skills' relative sizes come from how 1,760 women's
+# 2025-26 numbers carried into 2026-27 (593 changed teams). The overall size is
+# where players changing level neither beat nor missed other transfers with the
+# same adjusted rating: with no adjustment, those moving up to a high major came in
+# 15 points low and those moving down 15 high; now both are within about 3.
+# Refit once 2026-27 is over: this used only its first two months. Shot Difficulty
+# has no history yet, so it uses Scoring's. Shot Creation isn't adjusted: it's the
+# share of shots a player creates, a style.
+LEVEL_WEIGHT = {"cdi": 0.15, "dds": 0.22, "sei": 0.40, "ath": 0.50, "ris": 0.40}
+FIRST_LEVEL_ADJUSTED_SEASON = 2027
+LEVEL_WEIGHT["shot_difficulty"] = LEVEL_WEIGHT["adjusted_sei"] = LEVEL_WEIGHT["sei"]
+
+
+def conference_strength(df):
+    """{conference: strength}, from the season's own CSV."""
+    pool = df[df["Min_per"] >= 20]
+    teams = (pool["gbpm"] * pool["Min_per"] / 100).groupby([pool["conf"], pool["team"]]).sum()
+    return (teams.groupby(level=0).mean() / 10).to_dict()
+
+
+def adjust_for_level(pct, skill, strength, pos_bucket, reference_mask):
+    """Re-rank a within-position percentile after crediting level of competition.
+    `strength` = each row's conference strength; unknown counts as average (0)."""
+    from statistics import NormalDist
+    nd = NormalDist()
+    z = pct.clip(0.25, 99.75).map(lambda v: nd.inv_cdf(v / 100), na_action="ignore")
+    tmp = pd.DataFrame({"pos_bucket": pos_bucket, "v": z + LEVEL_WEIGHT[skill] * strength.fillna(0)})
+    return percentrank_by_pos(tmp, "v", reference_mask=reference_mask).apply(clamp)
+
+
+def level_adjust_history(rows, players, live_year):
+    """Copies of stored past-season w_player_stats rows with the level credit
+    added, for the Overall blend only. Seasons before 2027 were stored without
+    it; stored rows are never changed. Needs that season's CSV in data/."""
+    out = []
+    for year in sorted({r["calendar_year"] for r in rows if r["calendar_year"]}):
+        season = [dict(r) for r in rows if r["calendar_year"] == year]
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", f"trank_ncaaw_{year}.csv")
+        if year < FIRST_LEVEL_ADJUSTED_SEASON and year != live_year:
+            if not os.path.exists(path):
+                print(f"  ⚠ {path} not found: {year} goes into the Overall blend without a level adjustment")
+            else:
+                df = read_trank_csv(path)
+                by_pid = df.drop_duplicates("pid").set_index("pid")
+                conf_by_school = {display_school(t): c for t, c in zip(df["team"], df["conf"])}
+                pids = [players.get(r["player_id"], {}).get("torvik_pid") for r in season]
+                confs = [by_pid["conf"].get(p) or conf_by_school.get(r.get("school")) for p, r in zip(pids, season)]
+                strength = pd.Series(confs, dtype=object).map(conference_strength(df)).astype(float)
+                qualified = pd.Series([(by_pid["Min_per"].get(p) or 0) >= 20 for p in pids])
+                # Stored values are already within-position, so one pool is enough.
+                pool = pd.Series("all", index=strength.index)
+                for skill in ("cdi", "dds", "sei", "ath", "ris"):
+                    pct = pd.to_numeric(pd.Series([r.get(skill) for r in season]), errors="coerce")
+                    adjusted = adjust_for_level(pct, skill, strength, pool, qualified & pct.notna())
+                    for row, old, new in zip(season, pct, adjusted):
+                        row[skill] = float(new) if pd.notna(old) and pd.notna(new) else row.get(skill)
+        out.extend(season)
+    return out
+
+
+def compute_ratings(df, qualified_mask, use_torvik=False):
+    """Add every published rating (_cdi, _dds, ...) to df: percentile within
+    position, adjusted for level, then shrunk toward average on low minutes."""
+    # Season-high total minutes played (mp) this run -- mirrors
+    # torvik_metrics.py's identical mechanism exactly, see that file for the
+    # full rationale.
+    max_mp = df["mp"].max() if "mp" in df.columns else None
+    strength = df["conf"].map(conference_strength(df))
+
+    def finish(pct, skill=None):
+        if skill:
+            pct = adjust_for_level(pct, skill, strength, df["pos_bucket"], qualified_mask)
+        return shrink_toward_average(pct, df["mp"], max_mp) if max_mp else pct
+
+    df["_cdi"] = finish(compute_cdi(df, use_torvik=use_torvik, reference_mask=qualified_mask), "cdi")
+    df["_dds"] = finish(compute_dds(df, use_torvik=use_torvik, reference_mask=qualified_mask), "dds")
+    df["_sei"] = finish(compute_sei(df, use_torvik=use_torvik, reference_mask=qualified_mask), "sei")
+    # Shot Difficulty / Adjusted SEI must run after compute_sei (they read its
+    # _sei_raw/_sei columns). sei_diff is the difference of the two finished
+    # percentiles, not compute_adjusted_sei's own return.
+    shot_difficulty, _ = compute_shot_difficulty(df, reference_mask=qualified_mask)
+    df["_shot_difficulty"] = finish(shot_difficulty, "shot_difficulty")
+    adjusted_sei, _ = compute_adjusted_sei(df, reference_mask=qualified_mask)
+    df["_adjusted_sei"] = finish(adjusted_sei, "adjusted_sei")
+    df["_sei_diff"] = df["_adjusted_sei"] - df["_sei"]
+    df["_shot_creation"] = finish(compute_shot_creation(df, reference_mask=qualified_mask))
+    df["_ath"] = finish(compute_ath(df, use_torvik=use_torvik, reference_mask=qualified_mask), "ath")
+    df["_ris"] = finish(compute_ris(df, use_torvik=use_torvik, reference_mask=qualified_mask), "ris")
 
 
 def shrink_toward_average(raw_score, mp, max_mp, pct=0.25, average=50):
@@ -1737,6 +1855,11 @@ def main():
         return _bucket_from_positions(positions) or "Wing"
 
     df["pos_bucket"] = df.apply(_pos_bucket_for_row, axis=1)
+    _espn = {} if args.historical else load_espn_positions(args.year)
+    df["_espn_forward"] = [corrected_bucket(b, _espn.get(int(p)) if pd.notna(p) else None) != b
+                           for b, p in zip(df["pos_bucket"], df["pid"])]
+    df.loc[df["_espn_forward"], "pos_bucket"] = "Forward"
+    print(f"  {int(df['_espn_forward'].sum())} guards/wings grouped as Forwards (ESPN position)")
 
     # Physical percentiles (position-relative) — used inside compute_ath
     if "sb_height" in df.columns:
@@ -1744,31 +1867,7 @@ def main():
     if "sb_weight" in df.columns:
         df["_weight_pct"] = percentrank_by_pos(df, "sb_weight", reference_mask=qualified_mask)
 
-    # Season-high total minutes played (mp) this run -- mirrors
-    # torvik_metrics.py's identical mechanism exactly, see that file for the
-    # full rationale.
-    _max_mp = df["mp"].max() if "mp" in df.columns else None
-    _mp_series = df["mp"] if "mp" in df.columns else pd.Series(float("nan"), index=df.index)
-
-    def _shrink(raw_pct):
-        return shrink_toward_average(raw_pct, _mp_series, _max_mp) if _max_mp else raw_pct
-
-    use_torvik = args.use_torvik_data
-    df["_cdi"] = _shrink(compute_cdi(df, use_torvik=use_torvik, reference_mask=qualified_mask))
-    df["_dds"] = _shrink(compute_dds(df, use_torvik=use_torvik, reference_mask=qualified_mask))
-    df["_sei"] = _shrink(compute_sei(df, use_torvik=use_torvik, reference_mask=qualified_mask))
-    # Shot Difficulty / Adjusted SEI — must run after compute_sei (reads its
-    # _sei_raw/_sei side-effect columns). See each function's docstring.
-    # sei_diff computed here (not from compute_adjusted_sei's own return) so
-    # it's the difference of the two SHRUNK percentiles.
-    _shot_difficulty_pct, _shot_difficulty_modifier = compute_shot_difficulty(df, reference_mask=qualified_mask)
-    df["_shot_difficulty"] = _shrink(_shot_difficulty_pct)
-    _adjusted_sei_pct, _ = compute_adjusted_sei(df, reference_mask=qualified_mask)
-    df["_adjusted_sei"] = _shrink(_adjusted_sei_pct)
-    df["_sei_diff"] = df["_adjusted_sei"] - df["_sei"]
-    df["_shot_creation"] = _shrink(compute_shot_creation(df, reference_mask=qualified_mask))
-    df["_ath"] = _shrink(compute_ath(df, use_torvik=use_torvik, reference_mask=qualified_mask))
-    df["_ris"] = _shrink(compute_ris(df, use_torvik=use_torvik, reference_mask=qualified_mask))
+    compute_ratings(df, qualified_mask, use_torvik=args.use_torvik_data)
     if args.skip_nil:
         df[["_nil", "_nil_low", "_nil_high", "_nil_perf_score"]] = float("nan")
         df["_projected_tier"] = ""
@@ -1820,7 +1919,7 @@ def main():
         # Build stats lookup: (player_id, calendar_year) → stats row id (paginated)
         _sr_rows, _page = [], 0
         while True:
-            _sr = run_query(db.table("w_player_stats").select("id, player_id, calendar_year, " + ", ".join(OVERALL_HISTORY_COLUMNS)) \
+            _sr = run_query(db.table("w_player_stats").select("id, player_id, calendar_year, school, " + ", ".join(OVERALL_HISTORY_COLUMNS)) \
                     .order("id").range(_page * 1000, (_page + 1) * 1000 - 1))
             _sr_rows.extend(_sr.data or [])
             if len(_sr.data or []) < 1000:
@@ -1839,7 +1938,7 @@ def main():
         # player_id -> {calendar_year: {"cdi": ..., ...}} -- mirrors
         # torvik_metrics.py's identical mechanism exactly.
         _history_by_player = {}
-        for r in _sr_rows:
+        for r in level_adjust_history(_sr_rows, _pl_map, args.year):
             _history_by_player.setdefault(r["player_id"], {})[r["calendar_year"]] = {
                 k: r.get(k) for k in OVERALL_HISTORY_COLUMNS
             }
@@ -2059,6 +2158,8 @@ def main():
                 positions = torvik_role_to_positions(role_raw)
                 if not positions:
                     positions = list(_BUCKET_TO_POSITIONS.get(normalise_pos(role_raw), []))
+                if row["_espn_forward"]:
+                    positions = ["SF", "PF"]  # what the site reads as Forward
                 if positions:
                     player_patch["positions"] = positions
                     player_patch["primary_position"] = positions[0]
