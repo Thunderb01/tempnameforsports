@@ -559,10 +559,10 @@ fixed on the display side instead:
 
 ### Adjusted Scoring Efficiency on the site (2026-12-23)
 
-`src/lib/skillMetrics.js` decides which scoring number is shown. Men's rows
-with `adjusted_sei` (2027 on) show it as "Adj. Scoring Efficiency" on the player
-card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
-women's and the career blend keep the original. On the card that row opens a
+`src/lib/skillMetrics.js` decides which scoring number is shown. Rows
+with `adjusted_sei` (2027 on, women's too since 2026-12-30) show it as "Adj. Scoring Efficiency" on the player
+card, Full Board, Player Finder and Compare; past seasons, the Time Machine
+and the career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
 board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
 Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns,
@@ -742,10 +742,7 @@ already sends a browser-like `User-Agent`, so this is IP-range blocking, not
 a fixable header/code issue. That means `--fetch` run from an ordinary
 residential connection (your own machine) isn't subject to it — still worth
 a `--fetch --dry-run` once to confirm before trusting it for a real run.
-Women's has no `team_players`-equivalent sync script yet (a pre-existing
-gap — see the fork-model section) and no live-fetch endpoint either (`data/
-trank_ncaaw_2026.csv` is a one-time seed, not a refreshable live source), so
-`--fetch` and the team_players step are men's-only for now.
+`--fetch` is men's only; for women's see "Women's 2026-27 board" below.
 
 **Automation decision (2026-11-11): manual-but-streamlined, not scheduled.**
 A GitHub Actions workflow automating this on a schedule was built, then
@@ -979,17 +976,17 @@ carries. Decisions, all by request:
 
 ---
 
-### 2027 season data: what's loaded, and where (last refresh 2026-12-25)
+### 2027 season data: what's loaded, and where (last refresh 2026-12-30)
 
 Start here before building archetypes or checking stats.
 - **Source files in the repo**, both pulled from Barttorvik on the same day
   and matched by `torvik_pid`:
-  - `data/torvik_2027.csv`: advanced stats, 5,213 players, with the header
+  - `data/torvik_2027.csv`: advanced stats, 5,227 players, with the header
     added by `parse_trank_response()`. This is the live CSV.
     `data/trank_data_2027.csv` is a stale Nov 8 precursor: never pass it to
     `run_season_pipeline.py`. Its board-cleanup step would take ~950
     current players off the board.
-  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,949
+  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,966
     players. The raw made/missed/assisted counts per zone (rim, mid, three,
     dunk) exist **only in this file**. The database stores just the derived
     percentages.
@@ -999,24 +996,28 @@ Start here before building archetypes or checking stats.
   `torvik_metrics.py` in the same run. So the archetype prerequisite "PBP
   assisted-share data in Supabase" (see Archetypes v2 below) is met for
   2027. The old `archetype_defs` still need clearing before going live.
+- **Dec 29: an outdated checkout ran the pipeline on live data.** Old formulas
+  came back (DDS from season-total stops, $20M HM budget) and the old
+  unordered paging crash left 203 players out of `team_players`. The Dec 30 run
+  replaced all of it. Run `git pull` before any pipeline run.
 - **Known gaps in this load:**
   - The CSV is missing one game per pair for Villanova vs Saint Joseph's and
     UNLV vs Washington St. The PBP file has both games, so 32 players are
     one game off between the two files. The export had no date filter, so
     this is Barttorvik-side.
-  - 13 CSV players can't be created and stay off the board. Each has an old
+  - 15 CSV players can't be created and stay off the board. Each has an old
     no-`torvik_pid` row from `scraper_to_supabase.py` (source `program`)
     that blocks the insert via `UNIQUE (name, current_team, source)`.
     Examples: Tommy Humphries (St. Thomas), CJ Parker (Old Dominion),
     Howard Eisley Jr. (Michigan). The one-time repair pass described at the
     top of this file would fix them. Not done.
-  - 2 PBP players have no `players` row for the same reason and get no
+  - 6 PBP players have no `players` row for the same reason and get no
     assisted shares.
-  - Final state after the Dec 25 run: 5,200 players on the board, each with
-    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,366 have
+  - Final state after the Dec 30 run: 5,212 players on the board, each with
+    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,389 have
     `assisted_pct_rim`; the rest made no rim shots, so it's null by design.
     No repeated `torvik_pid`, no repeated `(player_id, calendar_year)`, and
-    `team_players` has 5,200 rows.
+    `team_players` has 5,212 rows.
 - **Running the pipeline from a Claude Code cloud session** needs the
   `tempnameforsports` environment, which can reach Supabase and has its key.
   The `Default` environment can't. Long runs hit dropped connections
@@ -1140,8 +1141,8 @@ without `--write` to see what it would assign.
   assisted, Adjusted SEI 62, now 73). The two go together: the lower three
   penalty alone pushes midrange creators down. 12 variants are compared in
   `exports/shot_difficulty_test.xlsx`. Shot Creation keeps the original
-  weights (`SHOT_CREATION_BUCKET_WEIGHT`), and so does
-  `torvik_metrics_w.py`. About 40% of rotation players still hit the ±10%
+  weights (`SHOT_CREATION_BUCKET_WEIGHT`).
+  `torvik_metrics_w.py` kept all the old ones until 2026-12-30. About 40% of rotation players still hit the ±10%
   clamp; ±20% was tested and left out because it cuts assisted finishers
   hard. Live since the 2026-12-23 run, along with the $15M cap and shooter bonus.
 - **Dunks are counted twice in the rim bucket on purpose — decided
@@ -1415,6 +1416,37 @@ Why forked and not toggle-driven:
 3. Swap any scoring imports to `WOMENS_SCORING_CONFIG`.
 4. Add a lazy route under `/w/<path>` in `src/main.jsx`.
 5. Add the path-pair to `M_TO_W` in `SiteHeader.jsx` so the toggle navigates.
+
+---
+
+## Women's 2026-27 board (2026-12-30)
+
+Starts as a mirror of the men's, by request; expect it to be adjusted later.
+- **No NIL, by request, so no OVR either** (OVR and the old tier label are
+  computed from NIL). `torvik_metrics_w.py` computes NIL only with `--with-nil`.
+  On the site `hasNil(sport)` (`src/lib/nilBudget.js`) decides, and
+  `nilFieldsFromRow(row, sport)` blanks the 2026 values still stored in
+  `w_players` and the archive. The Full Board's default order is
+  `skillAverage()` (`skillMetrics.js`), and that's what "unevaluated" means there.
+- **Adj. Scoring Efficiency, Shot Creation and Shot Difficulty are live**, with the
+  men's shot weights. The Dec 23 exception that kept women's on the old ones is over.
+- **Migration**: `supabase/womens_2027_season.sql` (run 2026-12-30). Uniqueness is
+  `(player_id, calendar_year)`; it was `(player_id, year)`, and `year` is the class,
+  so anyone listed in the same class twice was rejected. `vw_w_players` now picks the
+  newest season (it sorted by class name) and its `calendar_year` is the season, as text.
+- **Source files**: `data/trank_ncaaw_2027.csv` and
+  `data/2027_ncaaw_pbp_playerstat_array.json`. Barttorvik's `/ncaaw/getadvstats.php`
+  returns nothing with `csv=1`; without it, it returns the same rows as JSON.
+  The two metrics files' pids are separate spaces: some women's pids equal men's.
+- **New players need a `w_players` row before the play-by-play import**, or they get
+  no assisted shares until the next run. They were created first by hand this time.
+- **Seven returning players got a second Torvik ID** and were relinked by hand (same
+  name, height and class progression, plus team or jersey number). Taylor Ross
+  (UTSA) and Taylor Ross (Southeastern Louisiana) are different people.
+- The save is slow (about 40 players a minute). It was split by team into three
+  processes with `--teams`, which only limits what's written, not the comparison pool.
+- Headshots: ESPN IDs matched on team and name plus height or hometown.
+- Not built for women's yet: archetypes, traits, projected level.
 
 ---
 

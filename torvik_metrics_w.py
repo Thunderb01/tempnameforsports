@@ -121,8 +121,10 @@ def parse_args():
                    help="Skip players that already have cdi written in player_stats")
     p.add_argument("--use-torvik-data", action="store_true",
                    help="Use Torvik CSV columns for all metrics instead of scraped Supabase totals")
-    p.add_argument("--skip-nil",        action="store_true",
-                   help="Do not overwrite nil_valuation on the players table")
+    # Women's has no NIL values, by request (2026-12-30): nothing NIL is computed
+    # or written unless this is passed.
+    p.add_argument("--with-nil",        dest="skip_nil", action="store_false",
+                   help="Compute and write NIL values (off by default for women's)")
     p.add_argument("--skip-team-sync",  action="store_true",
                    help="Do not overwrite current_team on the w_players table. Use this when running "
                         "an older/off-season CSV (e.g. last season's real-role data) purely to refresh "
@@ -859,7 +861,10 @@ def compute_sei(df, use_torvik=False, reference_mask=None):
 # See the matching functions in torvik_metrics.py for the full derivation —
 # kept identical here, just against w_player_stats-sourced columns.
 
-SHOT_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.6}
+# Same weights as the men's side since 2026-12-30, by request ("start by
+# mirroring the men's"); see torvik_metrics.py for why they are what they are.
+SHOT_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.8}
+SHOT_CREATION_BUCKET_WEIGHT = {"three": 1.0, "rim": 0.8, "mid": 0.6}
 
 SHOT_R_RATIO = {
     "three": {"Guard": 0.75, "Wing": 0.80, "Forward": 0.78, "Big": 0.85},
@@ -867,7 +872,7 @@ SHOT_R_RATIO = {
     "mid":   {"Guard": 0.80, "Wing": 0.85, "Forward": 0.85, "Big": 0.90},
 }
 
-SHOT_DIFFICULTY_CREATION_DISCOUNT = 0.6
+SHOT_DIFFICULTY_CREATION_DISCOUNT = {"three": 0.5, "rim": 0.6, "mid": 0.6}
 SHOT_DIFFICULTY_CLAMP = (0.9, 1.1)
 
 
@@ -900,7 +905,7 @@ def compute_shot_difficulty(df, reference_mask=None):
         r = df["pos_bucket"].map(SHOT_R_RATIO[bucket])
         a = asm[bucket]
         estimated_assisted_attempts_share = (r * a) / ((1 - a) + r * a)
-        creation_factor = 1 - SHOT_DIFFICULTY_CREATION_DISCOUNT * estimated_assisted_attempts_share
+        creation_factor = 1 - SHOT_DIFFICULTY_CREATION_DISCOUNT[bucket] * estimated_assisted_attempts_share
         weighted_total += data["attempts"] * SHOT_BUCKET_WEIGHT[bucket] * creation_factor
         attempts_total += data["attempts"]
 
@@ -969,7 +974,7 @@ def compute_shot_creation(df, reference_mask=None):
     weighted_unassisted_makes = pd.Series(0.0, index=df.index)
 
     for bucket, data in buckets.items():
-        w = SHOT_BUCKET_WEIGHT[bucket]
+        w = SHOT_CREATION_BUCKET_WEIGHT[bucket]
         weighted_makes            += data["makes"] * w
         weighted_unassisted_makes += data["makes"] * (1 - asm[bucket]) * w
 
@@ -1759,7 +1764,11 @@ def main():
     df["_shot_creation"] = _shrink(compute_shot_creation(df, reference_mask=qualified_mask))
     df["_ath"] = _shrink(compute_ath(df, use_torvik=use_torvik, reference_mask=qualified_mask))
     df["_ris"] = _shrink(compute_ris(df, use_torvik=use_torvik, reference_mask=qualified_mask))
-    df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"] = compute_nil_valuation(df, reference_mask=qualified_mask)
+    if args.skip_nil:
+        df[["_nil", "_nil_low", "_nil_high", "_nil_perf_score"]] = float("nan")
+        df["_projected_tier"] = ""
+    else:
+        df["_nil"], df["_nil_low"], df["_nil_high"], df["_projected_tier"], df["_nil_perf_score"] = compute_nil_valuation(df, reference_mask=qualified_mask)
 
     # ── Specialist tags ───────────────────────────────────────────────────────
     _total_fga   = (df["twoPA"].fillna(0) + df["TPA"].fillna(0)).replace(0, float("nan"))

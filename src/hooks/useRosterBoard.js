@@ -21,7 +21,7 @@ import { STATUS_COLUMNS, isFresh, loadPages, mergeStatuses } from "@/lib/boardLo
 const STORAGE_VERSION = 15; // bump this whenever the state shape changes
 
 /** View rows as the player objects every page uses, commits already moved to their new team. */
-function playersFromRows(rows) {
+function playersFromRows(rows, sport) {
   const players = rows.map(row => ({
     id:             row.id,
     source:         row.source ?? "program",
@@ -37,7 +37,7 @@ function playersFromRows(rows) {
     hometown:          row.hometown          ?? null,
     espn_id:           row.espn_id           ?? null,
     eligibility_years: row.eligibility_years ?? null,
-    ...nilFieldsFromRow(row),
+    ...nilFieldsFromRow(row, sport),
     ...levelFieldsFromRow(row),
     archetype:         archetypeFromRow(row),
     ...traitFieldsFromRow(row),
@@ -139,7 +139,7 @@ export function createRosterBoardHook(cfg) {
       .from(cfg.vwPlayersTable).select("*").order("name").order("id").range(from, to));
     if (epoch !== _epoch) return;
     const ts = Date.now();
-    setList({ players: playersFromRows(rows), status: "loaded", updatedAt: ts });
+    setList({ players: playersFromRows(rows, cfg.sport), status: "loaded", updatedAt: ts });
     if (rows.length) writeBoard(cfg.sessionBoardKey, { rows, ts, v: cfg.sessionBoardVer });
   }
 
@@ -152,7 +152,7 @@ export function createRosterBoardHook(cfg) {
       if (epoch !== _epoch) return;
       const merged = mergeStatuses(rows, statuses);
       if (merged.unknown) await download(epoch);   // someone new was added since the list was saved
-      else if (merged.changed) setList({ players: playersFromRows(merged.rows) });
+      else if (merged.changed) setList({ players: playersFromRows(merged.rows, cfg.sport) });
     } catch (err) { console.error("portal status check:", err); }   // the saved statuses stay
   }
 
@@ -170,7 +170,7 @@ export function createRosterBoardHook(cfg) {
         const saved = fresh ? null : await readBoard(cfg.sessionBoardKey);
         if (epoch !== _epoch) return;
         if (isFresh(saved, cfg.sessionBoardVer)) {
-          setList({ players: playersFromRows(saved.rows), status: "loaded", updatedAt: saved.ts });
+          setList({ players: playersFromRows(saved.rows, cfg.sport), status: "loaded", updatedAt: saved.ts });
           refreshStatuses(saved.rows, epoch);
         } else await download(epoch);
       } catch (err) {
@@ -389,7 +389,7 @@ export function createRosterBoardHook(cfg) {
             pos:               row.primary_position,
             espn_id:           row.espn_id           ?? null,
             eligibility_years: row.eligibility_years ?? null,
-            ...nilFieldsFromRow(row),
+            ...nilFieldsFromRow(row, cfg.sport),
             ...levelFieldsFromRow(row),
             archetype: archetypeFromRow(row),
             stats: {
@@ -444,7 +444,7 @@ export function createRosterBoardHook(cfg) {
             height:         row.height   ?? null,
             hometown:       row.hometown ?? null,
             espn_id:        row.espn_id  ?? null,
-            ...nilFieldsFromRow(row),
+            ...nilFieldsFromRow(row, cfg.sport),
             ...levelFieldsFromRow(row),
             archetype:      archetypeFromRow(row),
             stats: {
@@ -970,7 +970,7 @@ const MENS_CONFIG = {
   // New roster builds start at the team's conference-tier budget.
   defaultNilBudget:           team => team ? teamBudgetForConference(getTeamConference(team)) : null,
   migrateNilBudget:           (saved, team) => currentTeamBudget(saved, getTeamConference(team)),
-  sessionBoardVer:            46, // 7→8: board rows carry player_status/transfer_* inline instead of a second portal_transfers query. 8→9: added transfer_from_team (its absence blanked the from-team logo). 9→10: force one clean refetch so sessions cached before admin-write invalidation existed don't keep showing players whose status has since changed. 10→11: repair_positions_from_prior_role ran against the live players table (fixing rows stuck at positions=["SF"]), a server-side write the cache has no other way to find out about -- force one more clean refetch so already-cached sessions pick up the corrected positions instead of waiting out the 4h TTL. 11→12: same story for the current_team-on-transfer fix. 12→13: the pos_bucket fix, same story. 13→14: torvik_metrics.py was actually re-run with the pos_bucket fix in place, writing the real corrected ratings. 14→15: repair_departed_on_board flipped on_board=false for departed players directly against Supabase -- same story, no other invalidation path for a direct pipeline/repair write. 15→16: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 16→17: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 17→18: run_season_pipeline.py (2026-11-12) -- data refresh, no other invalidation path. 18→19: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 19→20: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 20→21: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 21→22: added overall/nilValuationOverall to the per-player shape (multi-season rating blend) -- cached sessions need the new fields, not just a data refresh. 22→23: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 23→24: run_season_pipeline.py (2026-11-17) -- data refresh, no other invalidation path. 24→25: run_season_pipeline.py (2026-11-23) -- data refresh, no other invalidation path. 25→26: run_season_pipeline.py (2026-11-30) -- data refresh, no other invalidation path. 26→27: run_season_pipeline.py (2026-12-03) -- data refresh, no other invalidation path. 27→28: run_season_pipeline.py (2026-12-07) -- data refresh, no other invalidation path. 28→29: added nilCapShare (budget-tier NIL revamp) to the per-player shape. 29→30: run_season_pipeline.py (2026-12-10 and 2026-12-15, two runs merged into one bump) -- data refresh; also forces sessions cached on legacy-scale NIL values to refetch now that vw_players exposes nil_cap_share. 30→31: added nilRatingValue (NIL premium ramp: uncompressed value for OVR / projected tier / team-score market) to the per-player shape. 31→32: apply_premium_ramp.py (2026-12-15) wrote the compressed NIL prices + nil_rating_value directly to Supabase -- data refresh, no other invalidation path. 32→33: added nilOvrValue (OVR by high-major-equivalent value, option B) to the per-player shape. 33→34: torvik_metrics.py (2026-12-16) re-run with the pid-keyed, current-season merge and NaN fixes -- data refresh, no other invalidation path. 34→35: run_season_pipeline.py (2026-12-22) -- data refresh, no other invalidation path. 35→36: run_season_pipeline.py (2026-12-23) -- data refresh, no other invalidation path. 36→37: run_season_pipeline.py (2026-12-23) -- data refresh, no other invalidation path. 37→38: added adjusted_sei/shot_creation/shot_difficulty to stats. Also 37→38: conf now comes from the team table (2026-27 realignment, 39 teams) instead of the empty view column. 38→39: both of those shipped as 38 in separate PRs. 39→40: torvik_metrics.py (2026-12-23, $15M cap + off-ball shooter bonus) -- data refresh, no other invalidation path. 40→41: added tags/archetypeBase/archetypeElite/archetypeGroup (Full Board filters). 41→42: archetype is now filled, from the view's archetype_base + archetype_elite. 42→43: run_season_pipeline.py (2026-12-25) -- data refresh, no other invalidation path. 43→44: added projectedLevel/projectedLevelCeiling to the per-player shape. 44→45: 30 same-name player mix-ups repaired directly in Supabase (2026-12-27) -- height, headshot, name and overall ratings changed, no other invalidation path. 45→46: assign_archetypes.py (2026-12-28) saved the narrower All-Around Star, wider Elite and rare-passer labels -- data refresh, no other invalidation path.
+  sessionBoardVer:            47, // 7→8: board rows carry player_status/transfer_* inline instead of a second portal_transfers query. 8→9: added transfer_from_team (its absence blanked the from-team logo). 9→10: force one clean refetch so sessions cached before admin-write invalidation existed don't keep showing players whose status has since changed. 10→11: repair_positions_from_prior_role ran against the live players table (fixing rows stuck at positions=["SF"]), a server-side write the cache has no other way to find out about -- force one more clean refetch so already-cached sessions pick up the corrected positions instead of waiting out the 4h TTL. 11→12: same story for the current_team-on-transfer fix. 12→13: the pos_bucket fix, same story. 13→14: torvik_metrics.py was actually re-run with the pos_bucket fix in place, writing the real corrected ratings. 14→15: repair_departed_on_board flipped on_board=false for departed players directly against Supabase -- same story, no other invalidation path for a direct pipeline/repair write. 15→16: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 16→17: run_season_pipeline.py (2026-11-08) -- data refresh, no other invalidation path. 17→18: run_season_pipeline.py (2026-11-12) -- data refresh, no other invalidation path. 18→19: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 19→20: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 20→21: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 21→22: added overall/nilValuationOverall to the per-player shape (multi-season rating blend) -- cached sessions need the new fields, not just a data refresh. 22→23: run_season_pipeline.py (2026-11-13) -- data refresh, no other invalidation path. 23→24: run_season_pipeline.py (2026-11-17) -- data refresh, no other invalidation path. 24→25: run_season_pipeline.py (2026-11-23) -- data refresh, no other invalidation path. 25→26: run_season_pipeline.py (2026-11-30) -- data refresh, no other invalidation path. 26→27: run_season_pipeline.py (2026-12-03) -- data refresh, no other invalidation path. 27→28: run_season_pipeline.py (2026-12-07) -- data refresh, no other invalidation path. 28→29: added nilCapShare (budget-tier NIL revamp) to the per-player shape. 29→30: run_season_pipeline.py (2026-12-10 and 2026-12-15, two runs merged into one bump) -- data refresh; also forces sessions cached on legacy-scale NIL values to refetch now that vw_players exposes nil_cap_share. 30→31: added nilRatingValue (NIL premium ramp: uncompressed value for OVR / projected tier / team-score market) to the per-player shape. 31→32: apply_premium_ramp.py (2026-12-15) wrote the compressed NIL prices + nil_rating_value directly to Supabase -- data refresh, no other invalidation path. 32→33: added nilOvrValue (OVR by high-major-equivalent value, option B) to the per-player shape. 33→34: torvik_metrics.py (2026-12-16) re-run with the pid-keyed, current-season merge and NaN fixes -- data refresh, no other invalidation path. 34→35: run_season_pipeline.py (2026-12-22) -- data refresh, no other invalidation path. 35→36: run_season_pipeline.py (2026-12-23) -- data refresh, no other invalidation path. 36→37: run_season_pipeline.py (2026-12-23) -- data refresh, no other invalidation path. 37→38: added adjusted_sei/shot_creation/shot_difficulty to stats. Also 37→38: conf now comes from the team table (2026-27 realignment, 39 teams) instead of the empty view column. 38→39: both of those shipped as 38 in separate PRs. 39→40: torvik_metrics.py (2026-12-23, $15M cap + off-ball shooter bonus) -- data refresh, no other invalidation path. 40→41: added tags/archetypeBase/archetypeElite/archetypeGroup (Full Board filters). 41→42: archetype is now filled, from the view's archetype_base + archetype_elite. 42→43: run_season_pipeline.py (2026-12-25) -- data refresh, no other invalidation path. 43→44: added projectedLevel/projectedLevelCeiling to the per-player shape. 44→45: 30 same-name player mix-ups repaired directly in Supabase (2026-12-27) -- height, headshot, name and overall ratings changed, no other invalidation path. 45→46: assign_archetypes.py (2026-12-28) saved the narrower All-Around Star, wider Elite and rare-passer labels -- data refresh, no other invalidation path. 46→47: run_season_pipeline.py (2026-12-30) -- data refresh, no other invalidation path.
 };
 
 const _mens = createRosterBoardHook(MENS_CONFIG);

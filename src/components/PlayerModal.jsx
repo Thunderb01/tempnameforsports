@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
 import { money, nilRange, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor } from "@/lib/nilBudget";
+import { hasNil, valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { SkillProfile, PENTAGON_METRICS } from "@/components/SkillProfile";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
@@ -121,6 +121,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
     : gradeIndex === undefined ? () => "…" : graderFor(gradeIndex, player);
 
   const playersTable = sport === "womens" ? "w_players"        : "players";
+  const statsTable   = sport === "womens" ? "w_player_stats"   : "player_stats";
 
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
@@ -132,7 +133,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
     if (!player?.id) return;
     setLoadingStats(true);
     supabase
-      .from("player_stats")
+      .from(statsTable)
       .select("*")
       .eq("player_id", player.id)
       .order("calendar_year", { ascending: false })
@@ -148,7 +149,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
         }
         setLoadingStats(false);
       });
-  }, [player?.id]);
+  }, [player?.id, statsTable]);
 
   // Resolved archetype list. An archived season keeps the labels stored with it;
   // the players table only knows the live season's.
@@ -214,7 +215,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
 
           <>
 
-          <div className="modal-section" style={{ display: "flex", flexWrap: "wrap", gap: "14px 24px" }}>
+          {hasNil(sport) && <div className="modal-section" style={{ display: "flex", flexWrap: "wrap", gap: "14px 24px" }}>
             <div style={{ flex: "1 1 220px" }}>
             <h4>Overall</h4>
             {overall != null ? (
@@ -236,7 +237,7 @@ export function PlayerModal({ player, onClose, onReplace, sport = "mens", season
                 <ProjectedLevel value={level} size={19} emptyText="Not enough minutes yet" />
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="modal-section">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>

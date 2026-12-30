@@ -11,8 +11,8 @@ import { supabase }        from "@/lib/supabase";
 import { getTeamConference, getCanonicalTeamName, seasonTeamConferences } from "@/lib/teamLookup";
 import { useTeamLogos } from "@/hooks/useTeamLogos";
 import { money, nilValue, nilRange, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
-import { skillValue, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
+import { hasNil, valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
+import { skillValue, skillAverage, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
@@ -83,9 +83,9 @@ const COLS = [
   })),
   // `ceiling` = per-player dollar cap this board's values were computed under
   // (women's / pre-revamp archive seasons are on the legacy scale).
-  { label: "OVR",       title: "Overall rating",  group: "Value", get: (p, ceiling) => overallFor(p, ceiling) ?? "—" },
-  { label: "Mkt Low",   title: "NIL market low",  group: "Value", get: p => nilValue(p.marketLow),  sortValue: p => p.marketLow  || null, nilOnly: true },
-  { label: "Mkt High",  title: "NIL market high", group: "Value", get: p => nilValue(p.marketHigh), sortValue: p => p.marketHigh || null, nilOnly: true },
+  { label: "OVR",       title: "Overall rating",  group: "Value", get: (p, ceiling) => overallFor(p, ceiling) ?? "—", fromNil: true },
+  { label: "Mkt Low",   title: "NIL market low",  group: "Value", get: p => nilValue(p.marketLow),  sortValue: p => p.marketLow  || null, nilOnly: true, fromNil: true },
+  { label: "Mkt High",  title: "NIL market high", group: "Value", get: p => nilValue(p.marketHigh), sortValue: p => p.marketHigh || null, nilOnly: true, fromNil: true },
   { label: "To Team",   title: "Transferring to", group: "Player", get: p => p._toTeam || "—", text: true },
 ];
 const SORT_GROUPS = ["Player", "Beyond the Portal Metrics", "Stats", "Value"];
@@ -95,6 +95,8 @@ const DEFAULT_SORT_COL = {
   label: "__default", title: "NIL valuation",
   sortValue: p => (p.nilValuation > 0 ? p.nilValuation : (p.marketHigh > 0 ? p.marketHigh : null)),
 };
+// Women's has no NIL values, so its default order is the average skill score.
+const SKILL_SORT_COL = { label: "__default", title: "Average skill score", sortValue: p => skillAverage(p.stats) };
 // Height dropdown choices, 5'0" to 7'6" (low end covers the women's board).
 const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 6 - 5 * 12 + 1 }, (_, i) => 5 * 12 + i);
 
@@ -102,7 +104,7 @@ const HEIGHT_OPTIONS = Array.from({ length: 7 * 12 + 6 - 5 * 12 + 1 }, (_, i) =>
 // same shape loadPortalBoard() produces from vw_players/vw_w_players so the
 // rest of this file (filters, sort, cards, table) doesn't need to know
 // whether it's looking at the live board or an archived season.
-function mapArchiveRow(row) {
+function mapArchiveRow(row, sport) {
   return {
     id:                 row.player_id || row.id,
     source:             "archive",
@@ -115,7 +117,7 @@ function mapArchiveRow(row) {
     height:             row.height   ?? null,
     hometown:           row.hometown ?? null,
     espn_id:            row.espn_id  ?? null,
-    ...nilFieldsFromRow(row),
+    ...nilFieldsFromRow(row, sport),
     ...levelFieldsFromRow(row),
     archetype:          row.archetype  ?? null,
     archetypes:         row.archetypes ?? null,
@@ -135,7 +137,7 @@ function mapArchiveRow(row) {
 // Archive rows can carry several labels; a live row carries one.
 const archetypeLabels = p => (p.archetypes?.length ? p.archetypes : [p.archetype].filter(Boolean));
 
-async function loadArchiveBoard(table, season) {
+async function loadArchiveBoard(table, season, sport) {
   const PAGE = 1000;
   let from = 0, all = [];
   for (;;) {
@@ -147,7 +149,7 @@ async function loadArchiveBoard(table, season) {
     if (!data || data.length < PAGE) break;
     from += PAGE;
   }
-  return all.map(mapArchiveRow);
+  return all.map(row => mapArchiveRow(row, sport));
 }
 
 // The archetype filter/badge feature only exists on the men's side today —
@@ -162,6 +164,8 @@ async function loadArchiveBoard(table, season) {
 // HistoricalPage rename the h1 without forking this file.
 export function BoardPage({ sport = "men", season = null, title = "Full Board", headerExtra = null }) {
   const isWomens = sport === "women";
+  const showNil = hasNil(sport); // OVR comes from NIL too
+  const defaultSort = showNil ? DEFAULT_SORT_COL : SKILL_SORT_COL;
   const archiveMode = season != null;
   const valueCeiling = valueCeilingFor({ sport, season });
   const levelOf = p => projectedLevelFor(p, { sport, season });
@@ -235,8 +239,8 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   const scoringLabel = scoringLabelFor(archiveMode ? null : board.state.board);
   const showShotProfile = !archiveMode && hasShotProfile(board.state.board);
   const allCols = useMemo(() => COLS
-    .filter(c => showShotProfile || !c.shotProfile)
-    .map(c => (c.metric === "sei" ? { ...c, title: scoringLabel } : c)), [scoringLabel, showShotProfile]);
+    .filter(c => (showShotProfile || !c.shotProfile) && (showNil || !c.fromNil))
+    .map(c => (c.metric === "sei" ? { ...c, title: scoringLabel } : c)), [scoringLabel, showShotProfile, showNil]);
   const cols = useMemo(() => allCols.filter(c => nilVisible || !c.nilOnly), [allCols, nilVisible]);
   // Board players only carry these four classes. A stray redshirt code from
   // a manual admin edit ("RS Fr") still matches its base class.
@@ -355,7 +359,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
     if (archiveMode) {
       const table = isWomens ? "w_season_board_archive" : "season_board_archive";
-      loadArchiveBoard(table, season).then(rows => {
+      loadArchiveBoard(table, season, sport).then(rows => {
         setArchiveRows(rows);
         setLoading(false);
       });
@@ -498,7 +502,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
       if (!matchesLevel(p, levelFilter, { sport, season })) return false;
       if (!matchesArchetypes(p, archetypeFilter, eliteOnly)) return false;
       if (!matchesTags(p, tagFilter, tagMatch)) return false;
-      if (!includeUnevaluated && !(p.marketHigh > 0)) return false;
+      if (!includeUnevaluated && (showNil ? !(p.marketHigh > 0) : skillAverage(p.stats) == null)) return false;
       if (portalOnly) {
         const portalSet = includeCommitted ? allPortalIds : availableIds;
         if (!portalSet.has(p.id)) return false;
@@ -515,7 +519,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
 
   // ── Sort (separate so filter changes don't re-sort and vice versa) ──────────
   const sorted = useMemo(() => {
-    const col = sortKey ? allCols.find(c => c.label === sortKey) : DEFAULT_SORT_COL;
+    const col = sortKey ? allCols.find(c => c.label === sortKey) : defaultSort;
     if (!col) return filtered;
     // Players with no value for the sort column always go to the bottom,
     // whichever direction — otherwise "—" rows sort to the top of high→low.
@@ -828,7 +832,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   </select>
                   <button type="button" className="btn btn-ghost" style={{ padding: "6px 9px", flexShrink: 0 }}
                     disabled={!sortKey}
-                    title={!sortKey ? "Default order: NIL valuation, high to low" : sortCol?.text
+                    title={!sortKey ? `Default order: ${defaultSort.title}, high to low` : sortCol?.text
                       ? (sortDir === "asc" ? "A → Z (click to flip)" : "Z → A (click to flip)")
                       : (sortDir === "desc" ? "High → Low (click to flip)" : "Low → High (click to flip)")}
                     onClick={() => setSortDir(d => (d === "asc" ? "desc" : "asc"))}>
@@ -881,7 +885,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   ↺ Reset
                 </button>
               </div>
-              {RANGE_GROUPS.filter(g => !g.nil || nilVisible).map((g, i) => (
+              {RANGE_GROUPS.filter(g => !g.nil || (nilVisible && showNil)).map((g, i) => (
                 <div key={g.title} style={{ marginTop: i ? 16 : 0 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, opacity: .7, marginBottom: 10 }}>
                     {g.title}{g.hint && <span style={{ fontWeight: 400, opacity: .6 }}> · {g.hint}</span>}
@@ -947,14 +951,14 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                             </div>
                           );
                         })()}
-                        <div className="row-sub">
+                        {showNil && <div className="row-sub">
                           <span style={{ fontWeight: 700, color: overallColor(overallFor(p, valueCeiling)) }}>
                             {overallFor(p, valueCeiling) != null ? `${overallFor(p, valueCeiling)} OVR` : "Unrated"}
                           </span>
                           {nilVisible && (p.marketLow > 0 || p.marketHigh > 0) && (
                             <span style={{ opacity: .6 }}>{"  ·  "}{nilRange(p.marketLow, p.marketHigh)}</span>
                           )}
-                        </div>
+                        </div>}
                         {(() => {
                           const s = p.stats || {};
                           const st = v => v != null && String(v) !== "NaN" ? Number(v).toFixed(1) : null;
