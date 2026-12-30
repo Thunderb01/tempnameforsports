@@ -1385,7 +1385,33 @@ Starts as a mirror of the men's, by request; expect it to be adjusted later.
 - The save is slow (about 40 players a minute). It was split by team into three
   processes with `--teams`, which only limits what's written, not the comparison pool.
 - Headshots: ESPN IDs matched on team and name plus height or hometown.
-- Not built for women's yet: archetypes, traits, projected level.
+- Not built for women's yet: traits, projected level.
+- **Ratings account for level of competition (2026-12-30, by request; women's
+  only; saved the same day).** Each skill's percentile gets a credit for
+  conference strength (`LEVEL_WEIGHT`, `adjust_for_level()` in
+  `torvik_metrics_w.py`), then is re-ranked within position and shrunk as before.
+  - Conference strength, not games played so far: by December high majors have
+    mostly played weaker teams, so schedule-to-date shows almost no gap.
+  - The size comes from 2025-26 players who changed level. Refit after the season.
+  - Shot Creation, raw stats (3P%, usage) and the archetype cutoffs on them are
+    not adjusted. Stored past seasons aren't either; `level_adjust_history()`
+    credits them only inside the Overall blend, and needs that season's CSV.
+  - The same run groups players by ESPN position (`corrected_bucket()`), so ratings,
+    grades, shown positions and archetypes now agree.
+  - Side effect: 143 star labels (98 before; men 69), because the credit lifts high-major
+    players in several skills at once. Raising the women's star cutoffs is undecided.
+- **Archetypes (2026-12-30): saved.** Same rules and labels as the
+  men's. `supabase/womens_archetypes.sql` was run 2026-12-30. To redo them, run
+  `python espn_positions_w.py --year 2027`, the ratings (`torvik_metrics_w.py`), then `python assign_archetypes.py --womens --year 2027 --write
+  --sync-board`, then bump the women's `sessionBoardVer`.
+  - **Groups use ESPN's listed position.** Barttorvik's roles are built around men's
+    sizes: of the rotation women it calls "Wing G", 46% are forwards or centers on
+    ESPN, and only 75 came out as Forwards. Anyone it calls a guard or wing whom ESPN
+    lists as F/C goes to Forward (944 players).
+  - **Women's cutoffs** are `_W_CUTOFFS` in `archetypes.py`: raw stats only, set where
+    about the same share clears them as on the men's side; 3P% is 3 points lower
+    everywhere (league averages 30.9% and 33.7%). Off-ball shooter: `W_CONFIG` in
+    `off_ball_shooting.py`. The site reads `womensRules` in `archetype_rules.json`.
 
 ---
 

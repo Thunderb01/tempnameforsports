@@ -37,6 +37,8 @@ eq(archetypeReasonFields("Hub Big", "big", { ast_rank: 80, ast_pct: 14, min_pct:
 eq(archetypeWhy("Table Setter", row("Role Guard", "guard", { cdi: 71 })), null, "another label's numbers never explain this one");
 eq(archetypeWhy("Role Guard", row("Role Guard", "guard", { cdi: 71 })), null);
 eq(archetypeWhy("Table Setter", null), null);
+eq(archetypeReasonFields("Perimeter Stopper", "guard", { dds: 90, min_pct: 60, stl_40: 1.9, blk_40: 0.8 }, "womens"), ["dds", "blk_40", "min_pct"],
+  "women's has its own steals cutoff");
 
 // Every non-Role label in every group can be explained.
 const inputs = Object.fromEntries(["sei", "ath", "ris", "dds", "cdi", "shot_difficulty", "usg", "three_pct", "tpa_pg",

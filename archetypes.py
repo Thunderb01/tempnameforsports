@@ -291,6 +291,39 @@ def _build_default_params():
 
 DEFAULT_PARAMS = _build_default_params()
 
+# ── Women's cutoffs (2026-12-30) ──────────────────────────────────────────────
+# Same rules and labels as the men's. Only raw-stat cutoffs that don't carry over
+# change, to where about the same share of women clears them as men (rotation
+# players, 2026-27). 3P% is the exception: 3 points lower everywhere, the gap
+# between the two league averages (30.9% and 33.7%). Usage, minutes, rim share
+# and everything ranked within position stay as they are.
+# (field, men's cutoff) -> women's, for every group unless the group is named.
+_W_CUTOFFS = {
+    ("three_pct", 0.36): 0.33, ("three_pct", 0.35): 0.32, ("three_pct", 0.34): 0.31,
+    ("three_pct", 0.33): 0.30, ("three_pct", 0.25): 0.22,
+    ("tpa_pg", 4): 3.5, ("tpa_pg", 3): 2.5, ("tpa_pg", 2.5): 2, ("tpa_pg", 2): 1.5,
+    ("stl_40", 1.8): 2.1,
+    ("rim_fg_pct", 0.65): 0.58,
+    ("guard", "ast_to", 1.5): 1.0, ("guard", "ast_to", 2.0): 1.25, ("guard", "blk_40", 0.6): 0.75,
+    ("wing", "blk_40", 0.8): 1.0, ("wing", "drb_pct", 14): 16, ("wing", "drb_pct", 16): 18, ("wing", "orb_pct", 6): 7,
+    ("forward", "ast_to", 1.3): 0.85, ("forward", "blk_40", 0.8): 0.9, ("forward", "blk_40", 1.0): 1.1,
+    ("forward", "drb_pct", 16): 17, ("forward", "drb_pct", 17): 18, ("forward", "drb_pct", 18): 19,
+    ("forward", "orb_pct", 8): 9,
+    ("big", "ast_to", 1.5): 0.9, ("big", "blk_40", 1.5): 1.7, ("big", "drb_pct", 18): 19.5,
+    ("big", "drb_pct", 20): 21, ("big", "orb_pct", 10): 11.5,
+}
+
+
+def _womens_cutoff(group, field, cutoff):
+    return _W_CUTOFFS.get((group, field, cutoff), _W_CUTOFFS.get((field, cutoff), cutoff))
+
+
+W_DEFAULT_PARAMS = {**DEFAULT_PARAMS, **{
+    key: _womens_cutoff(group, field, default)
+    for group, rules in RULES.items() for slug, _label, conds in rules if conds
+    for key, field, _op, default in _walk_conditions(group, slug, conds)
+}}
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def _num(v):
@@ -304,10 +337,10 @@ def _num(v):
     return None if math.isnan(f) else f
 
 
-def resolve_params(overrides=None):
-    """DEFAULT_PARAMS with `overrides` applied. Unknown keys raise, so a typo
+def resolve_params(overrides=None, defaults=DEFAULT_PARAMS):
+    """`defaults` (W_DEFAULT_PARAMS for women's) with `overrides` applied. Unknown keys raise, so a typo
     in the parameter table fails loudly instead of silently doing nothing."""
-    params = dict(DEFAULT_PARAMS)
+    params = dict(defaults)
     for k, v in (overrides or {}).items():
         if k not in params:
             raise KeyError(f"Unknown archetype parameter {k!r}")
@@ -480,11 +513,18 @@ DISPLAY_RULES_PATH = "data/archetype_rules.json"
 def display_rules():
     # A label can have an earlier shortcut rule (rare_passer) besides its normal one.
     shortcut = {g: {label: conds for slug, label, conds in rules if slug == "rare_passer"} for g, rules in RULES.items()}
+    # Women's: the same rules with W_DEFAULT_PARAMS cutoffs, shown the same way.
+    def womens(group, cond):
+        if cond[0] == "any":
+            return ("any", [womens(group, c) for c in cond[1]])
+        return (cond[0], cond[1], _womens_cutoff(group, cond[0], cond[2]))
     return {
         "stars": sorted(STAR_LABELS),
         "shortcuts": {g: r for g, r in shortcut.items() if r},
         "elite": {k: list(v) for k, v in ELITE_COMPOSITES.items()},
         "rules": {g: {label: conds or [] for slug, label, conds in rules if slug != "rare_passer"} for g, rules in RULES.items()},
+        "womensRules": {g: {label: [womens(g, c) for c in conds or []] for slug, label, conds in rules if slug != "rare_passer"}
+                        for g, rules in RULES.items()},
     }
 
 

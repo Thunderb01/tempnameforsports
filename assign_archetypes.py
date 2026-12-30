@@ -198,16 +198,17 @@ def load_csv_by_pid(path, metrics):
     return out
 
 
-def add_off_ball_shooters(csv_by_pid, path, metrics, year, assisted_by_pid):
+def add_off_ball_shooters(csv_by_pid, path, metrics, year, assisted_by_pid, womens=False):
     """Set off_ball_shooter (0 / 1 / 2 = proven elite) on each CSV row, using
-    the same rule as the NIL bonus (off_ball_shooting.py). Men's only."""
+    the same rule as the men's NIL bonus (off_ball_shooting.py)."""
     import pandas as pd
-    from off_ball_shooting import load_prior_threes, off_ball_shooters
+    from off_ball_shooting import CSV_NAMES, W_CSV_NAMES, load_config, load_prior_threes, off_ball_shooters
     df = metrics.read_trank_csv(path)
     df = df[pd.to_numeric(df["pid"], errors="coerce").notna()].drop_duplicates("pid").reset_index(drop=True)
     assisted = pd.Series([assisted_by_pid.get(int(p)) for p in df["pid"]], index=df.index, dtype="float64")
-    obs = off_ball_shooters(df, assisted, load_prior_threes(year, metrics.read_trank_csv),
-                            df["Min_per"] >= 20, metrics.NIL_BUDGET_TIERS["off_ball_shooter"])
+    obs = off_ball_shooters(df, assisted, load_prior_threes(
+                                year, metrics.read_trank_csv, names=W_CSV_NAMES if womens else CSV_NAMES),
+                            df["Min_per"] >= 20, load_config(womens))
     for pid, q, e in zip(df["pid"], obs["qualifies"], obs["elite"]):
         csv_by_pid[int(pid)]["off_ball_shooter"] = 2 if e else 1 if q else 0
 
@@ -233,7 +234,13 @@ def gather_inputs(stats_row, csv_row):
     return out
 
 
-def bucket_for(csv_row, positions, metrics):
+def bucket_for(csv_row, positions, metrics, espn_position=None):
+    """espn_position: women's only, corrects Barttorvik's role (torvik_metrics_w.py)."""
+    bucket = _torvik_bucket(csv_row, positions, metrics)
+    return metrics.corrected_bucket(bucket, espn_position) if espn_position else bucket
+
+
+def _torvik_bucket(csv_row, positions, metrics):
     role = (csv_row or {}).get("_role")
     role_str = str(role).strip().lower() if role is not None else ""
     if role_str and role_str != "nan":
@@ -282,9 +289,9 @@ def load_param_overrides(db, table):
     return {r["key"]: r["value"] for r in rows if r.get("value") is not None}
 
 
-def seed_params(db, table):
+def seed_params(db, table, defaults):
     from db_retry import run_query
-    rows = [{"key": k, "value": v} for k, v in A.DEFAULT_PARAMS.items()]
+    rows = [{"key": k, "value": v} for k, v in defaults.items()]
     # ignore_duplicates: never overwrite a cutoff someone already tuned.
     run_query(db.table(table).upsert(rows, on_conflict="key", ignore_duplicates=True))
     print(f"Seeded {len(rows)} default parameters into {table} (existing keys left untouched).")
@@ -368,7 +375,7 @@ def main():
     db = create_client(url, key)
 
     if args.seed_params:
-        seed_params(db, sport["params"])
+        seed_params(db, sport["params"], A.W_DEFAULT_PARAMS if args.womens else A.DEFAULT_PARAMS)
         return
     if not args.year:
         sys.exit("--year is required")
@@ -377,8 +384,9 @@ def main():
 
     metrics = __import__(sport["metrics_module"])
 
-    params = A.resolve_params(load_param_overrides(db, sport["params"]))
-    n_over = sum(1 for k, v in params.items() if v != A.DEFAULT_PARAMS[k])
+    defaults = A.W_DEFAULT_PARAMS if args.womens else A.DEFAULT_PARAMS
+    params = A.resolve_params(load_param_overrides(db, sport["params"]), defaults)
+    n_over = sum(1 for k, v in params.items() if v != defaults[k])
     print(f"Parameters: {len(params)} ({n_over} overridden from {sport['params']})")
 
     csv_path = args.csv or next(
@@ -393,19 +401,21 @@ def main():
               f"will be missing for everyone (pass --csv).")
 
     print(f"Fetching {sport['stats']} for {args.year} …")
-    select_cols = ", ".join(["id", "player_id"] + STATS_COLUMNS + ([] if args.womens else ["assisted_pct_three"]))
+    select_cols = ", ".join(["id", "player_id"] + STATS_COLUMNS + ["assisted_pct_three"])
     stats_rows = fetch_all(db, sport["stats"], select_cols, eq={"calendar_year": args.year})
     stats_by_player = {r["player_id"]: r for r in stats_rows}
     print(f"  {len(stats_rows)} stats rows")
 
     print(f"Fetching {sport['players']} …")
-    players = fetch_all(db, sport["players"], "id, name, current_team, torvik_pid, positions, archetype_override, on_board")
+    players = fetch_all(db, sport["players"], "id, name, current_team, torvik_pid, positions, on_board"
+                        + (", archetype_override" if args.sync_board else ""))
     print(f"  {len(players)} players")
 
-    if csv_by_pid and not args.womens:
+    if csv_by_pid:
         assisted = {int(p["torvik_pid"]): _num((stats_by_player.get(p["id"]) or {}).get("assisted_pct_three"))
                     for p in players if p.get("torvik_pid") is not None}
-        add_off_ball_shooters(csv_by_pid, csv_path, metrics, args.year, assisted)
+        add_off_ball_shooters(csv_by_pid, csv_path, metrics, args.year, assisted,
+                              womens=args.womens)
 
     # The live (newest) season only classifies players on the board. Its
     # stats table also holds rows for players who have since left the board,
@@ -418,6 +428,7 @@ def main():
     if live_only:
         print(f"  {args.year} is the live season: classifying on-board players only")
 
+    espn = metrics.load_espn_positions(args.year) if args.womens else {}
     pending, n_no_bucket, n_no_stats, n_off_board = [], 0, 0, 0
     for p in players:
         stats = stats_by_player.get(p["id"])
@@ -429,7 +440,8 @@ def main():
             continue
         pid = _num(p.get("torvik_pid"))
         csv_row = csv_by_pid.get(int(pid)) if pid is not None else None
-        bucket = bucket_for(csv_row, p.get("positions"), metrics)
+        bucket = bucket_for(csv_row, p.get("positions"), metrics,
+                            espn.get(int(pid)) if pid is not None else None)
         if A.group_for_bucket(bucket) is None:
             n_no_bucket += 1
             continue
