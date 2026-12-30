@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fitFor, fitPct, impactPrices, valueToProgram } from "@/lib/coachFit";
+import { fitFor, fitPct, impactPrices, stepDown, valueToProgram } from "@/lib/coachFit";
 import { nilTierForConference, teamBudgetForConference } from "@/lib/nilBudget";
 import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
 import { metricBucketFor } from "@/lib/positions";
@@ -13,17 +13,18 @@ export function useSandboxRoster(board, team, profile) {
   const { returningPlayers, state } = board;
   const { settings, retentionById, roster } = state;
   // A player's type comes from the profile. One without an entry (too few minutes, a freshman)
-  // still counts at their position, as a role player.
+  // still counts at their position, as a role player. `moved` = what coming down a level takes off their impact.
+  const conf = getTeamConference(team);
   const describe = p => {
     const read = fitFor(profile, p.id);
-    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0, proj: null }), hasType: !!read };
+    const moved = read?.proj == null ? 0 : stepDown(nilTierForConference(p.conf), nilTierForConference(conf));
+    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0, proj: null }), hasType: !!read, moved, ...(moved && { proj: read.proj + moved }) };
   };
-  const mine = useMemo(() => returningPlayers.map(describe).sort((a, b) => b.minutes - a.minutes), [returningPlayers, profile]);
-  const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile]);
+  const mine = useMemo(() => returningPlayers.map(describe).sort((a, b) => b.minutes - a.minutes), [returningPlayers, profile, conf]);
+  const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile, conf]);
   const statusOf = p => retentionById[p.id] || "returning";
   const isLeaving = p => LEAVING_RETENTION_STATUSES.has(statusOf(p));
 
-  const conf = getTeamConference(team);
   const prices = useMemo(() => impactPrices(state.board.map(p => {
     const read = fitFor(profile, p.id);
     return { tier: nilTierForConference(p.conf), proj: read?.proj, minutes: read?.minutes, price: p.nilValuation };

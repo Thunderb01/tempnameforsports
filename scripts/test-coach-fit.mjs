@@ -124,6 +124,8 @@ eq(C.playersForRole(role("Big", "Rim"), pool, true).map(p => p.name).sort(), ["f
 
 // Better than the player who held the role.
 eq(C.beatChance({ proj: 2 }, { bpm: 2 }), 50);
+eq(C.beatChance({ proj: 0.3 }, { bpm: 3.9, here: 0.3 }), 50, "a role from a stronger level is read at this one");
+eq([C.stepDown("HM", "MM"), C.stepDown("MM", "MM"), C.stepDown("LM", "HM")], [-1.6, 0, 0], "only moving down costs impact");
 ok(C.beatChance({ proj: 4.4 }, { bpm: 2 }) >= 83 && C.beatChance({ proj: 4.4 }, { bpm: 2 }) <= 85, "one typical miss better is about 84%");
 eq([C.beatChance({ proj: 30 }, { bpm: 0 }), C.beatChance({ proj: -30 }, { bpm: 0 })], [99, 1], "never certain");
 eq([C.beatChance({}, { bpm: 1 }), C.beatChance({ proj: 1 }, {})], [null, null], "unknown stays unknown");

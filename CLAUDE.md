@@ -1326,6 +1326,12 @@ exactly as it was.**
   seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
   chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
   down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
+- **Roles from another level are read at the coach's own** (2026-12-30, by request: nobody at Murray State could match
+  Miller's Creighton players). The holder's BPM is shifted by the gap between the average player at each level and
+  position (Nembhard +3.9, like +0.2 at MM); it's the 9th item of a top-eight row, `here`. Always compare through
+  `roleImpact()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
+  was 1.6 from HM to MM). Moving up isn't adjusted. Overall rating was tried instead: within a level it ranks players
+  exactly like market price, and predicts transfers worse (0.29 against 0.51).
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
   coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),

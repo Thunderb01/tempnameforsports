@@ -8,7 +8,7 @@ import { MaxPrice, lastName } from "@/components/finder/FinderMatches";
 import { useRoleSeason } from "@/hooks/useFinderData";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import {
-  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, beatChance, playersForRole, roleScore, scoreLineup, seasonLabel, signed, typeName,
+  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, beatChance, playersForRole, roleScore, scoreLineup, roleImpact, seasonLabel, signed, typeName,
 } from "@/lib/coachFit";
 
 const STEP = 5;
@@ -102,9 +102,9 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
             {isListed && <span className="coach-listed">On your shortlist</span>}
             <div className="coach-muted">{sub(p)}</div>
-            {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} />}
+            {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} moved={p.moved} />}
             <ArchetypeLabel label={p.archetype} />
-            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {lastName(role.was)} had {signed(role.bpm, 1)}</div>}
+            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {lastName(role.was)} had {signed(role.bpm, 1)}{role.here != null && `, like ${signed(role.here, 1)} at your level`}</div>}
             {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% covered</div>}
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>
@@ -219,7 +219,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             : startsAt != null && `Starts at what three in four ${conf} ${at < 5 ? "starters" : "bench players"} cost less than. Type any amount, or clear it for no limit.`}</p>}
           {!search && <label className="coach-check"><input type="checkbox" checked={anyType} onChange={e => { setAnyType(e.target.checked); setLimit(STEP); }} />
             Include other types and nearby positions</label>}
-          {!search && !custom && role.bpm != null && <label className="coach-check"><input type="checkbox" checked={upgrades} onChange={e => { setUpgrades(e.target.checked); setLimit(STEP); }} />
+          {!search && !custom && roleImpact(role) != null && <label className="coach-check"><input type="checkbox" checked={upgrades} onChange={e => { setUpgrades(e.target.checked); setLimit(STEP); }} />
             Only players likely to outperform {role.was}</label>}
           {loading ? <p className="coach-muted">Loading players…</p> : (
             <>

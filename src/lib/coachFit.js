@@ -105,6 +105,12 @@ export function valueToProgram({ proj, minutes, fit = 0, level, scale = 1, cap =
   return { value: Math.round(value / 1000) * 1000, above, minutes, rate, base, fit, bench: level.bench, floor, floored: full < floor, capped: full > cap };
 }
 
+// Players who move down a level land this far below their projection, per level (1,267 moves, 2011-2026):
+// impact partly measures the team around them. Players moving up aren't adjusted.
+const STEP_DOWN = 0.8, TIER_ORDER = ["LM", "MM", "HMM", "HM"];
+/** What to take off a player's projected impact when they'd come down from `from` to `to` (NIL tier keys). 0 or less. */
+export const stepDown = (from, to) => -STEP_DOWN * Math.max(0, TIER_ORDER.indexOf(from) - TIER_ORDER.indexOf(to)) || 0;
+
 const LEVELS = ["LM", "MM", "MM+", "HM"];
 const levelOf = label => LEVELS.indexOf(String(label ?? "").split(" ")[0]);
 
@@ -123,9 +129,14 @@ export function blueprints(profile) {
   const own = (profile.bp ?? []).map(s => profile.t8.find(q => q.s === s)).filter(Boolean).map(q => ({ ...q, own: true }));
   return own.length >= 2 ? own : [...own, ...(profile.lb ?? [])].slice(0, 4);
 }
-/** Top-eight rows -> roles: who held each one, their minutes, metric percentiles, plain stats and impact (BPM). Most minutes first. */
-export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null]) =>
-  ({ was, bucket, family, archetype, minutes, pct, stats, bpm }));
+/**
+ * Top-eight rows -> roles: who held each one, their minutes, metric percentiles, plain stats and impact (BPM). Most minutes first.
+ * `here` = the impact that would stand out as much at the coach's level now, null when the season was at that level.
+ */
+export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null, here = null]) =>
+  ({ was, bucket, family, archetype, minutes, pct, stats, bpm, here }));
+/** The impact to beat in a role: what its holder did, read at the coach's level. */
+export const roleImpact = role => role?.here ?? role?.bpm ?? null;
 
 const SKILL_SHARE = 0.7;      // the rest is position and type
 const DEFAULT_MINUTES = 20;   // a role with no minutes on file
@@ -212,10 +223,11 @@ export function placeIn(lineup, i, id) {
 
 // How far next season's impact usually lands from the projection (add_projection in coach_profiles.py).
 const PROJ_MISS = 2.4;
-/** % chance a player's next season beats what the one who held the role did. null when either is unknown. */
+/** % chance a player's next season beats what the one who held the role did, at this level (roleImpact). null when either is unknown. */
 export function beatChance(player, role) {
-  if (player?.proj == null || role?.bpm == null) return null;
-  const z = (player.proj - role.bpm) / PROJ_MISS;
+  const target = roleImpact(role);
+  if (player?.proj == null || target == null) return null;
+  const z = (player.proj - target) / PROJ_MISS;
   return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-1.702 * z)))));   // normal curve, to within 1%
 }
 /** Order for a role: half how much of it they'd cover, a third how good they project to be, the rest style fit. */

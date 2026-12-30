@@ -85,7 +85,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
     const minutes = (board.state.sandbox?.custom ?? (plan ? rolesOf(plan) : []))[roleIndex]?.minutes;
     const held = plan && String(plan.s) === params.get("season") ? rolesOf(plan)[roleIndex] : null;
     return {
-      max: Number(params.get("max")) || null, had: held?.bpm,
+      max: Number(params.get("max")) || null, had: held?.bpm, here: held?.here,
       valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, chanceOf: p => (held?.was === season?.name ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
     };
   }, [roleIndex, coach, board.state, board.returningPlayers, params, season]);

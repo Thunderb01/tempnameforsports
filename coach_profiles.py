@@ -410,16 +410,24 @@ class Study:
                              for q in d.to_dict("records")]
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
+        # Average impact by position and level: a role held at another level is read at the coach's own.
+        z = P[(P.season <= LAST) & (P.season >= 2015) & (P.mp >= 8) & (P.GP >= 8)]
+        self.usual_bpm = z.groupby(["pos_bucket", "lvl"]).bpm.mean()
         self.level = P.groupby(["team", "season"]).lvl.first().to_dict()
         self.live = live_board(P)
         self.pool = self.live[(self.live.mp >= 8) & (self.live.GP >= 4)].copy()
         self.pool["overall"] = self.pool.val.rank(pct=True)
         self.examples = {lv: self.level_examples(lv) for lv in TIERS}
 
-    def eight(self, team, season, job="Head coach"):
-        r = self.T.loc[(team, season)]
+    def eight(self, team, season, job="Head coach", lv=None):
+        """`lv` = the level to read it for. Each player from another level also gets the impact that
+        would stand out as much there: the same distance above that level's average player."""
+        r, at = self.T.loc[(team, season)], self.level.get((team, season))
+        rows, usual = self.eights[(team, season)], self.usual_bpm
+        if lv and at and at != lv:
+            rows = [e + [num(e[7] + usual[e[1], lv] - usual[e[1], at])] if e[7] is not None else e for e in rows]
         return {"s": int(season), "t": team, "j": job, "rec": r.record, "rk": int(r["rank"]),
-                "vs": num(r.vs), "m": num(r.margin), "e": self.eights[(team, season)]}
+                "vs": num(r.vs), "m": num(r.margin), "e": rows}
 
     def level_examples(self, lv):
         """Recent teams at a level that were good and beat expectations, for coaches without a record."""
@@ -453,7 +461,7 @@ class Study:
         t = self.t.merge(cs[["team", "season", "w", "role"]].rename(columns={"role": "job"}), on=["team", "season"])
         t = t[t.GP >= 8]
         out["dev"] = self.development(t)
-        out.update(self.top_eights(cs))
+        out.update(self.top_eights(cs, lv))
         if len(out["bp"]) < 2:
             out["lb"] = self.examples[lv]
         out["skd"] = self.skill_by_skill(self.D[self.D.coach == name])
@@ -508,9 +516,9 @@ class Study:
                 "up": [row(q) for q in rr.sort_values("res", ascending=False).head(6).itertuples()],
                 "down": [row(q) for q in bad.sort_values("k").head(6).itertuples()]}
 
-    def top_eights(self, cs):
+    def top_eights(self, cs, lv):
         known = [(q.team, int(q.season), q.role) for q in cs[cs.season >= FIRST].itertuples()]
-        t8 = [self.eight(*q) for q in known if q[:2] in self.eights and q[:2] in self.T.index]
+        t8 = [self.eight(*q, lv) for q in known if q[:2] in self.eights and q[:2] in self.T.index]
         rated = [q for q in t8 if q["vs"] is not None]
         out = {"t8": sorted(t8, key=lambda q: -q["s"]), "mix": None}
         # A recent season wins a close call.
