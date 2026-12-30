@@ -125,6 +125,10 @@ def parse_args():
     p.add_argument("--skip-repair", action="store_true", help="Skip the --repair-departed-on-board step.")
     p.add_argument("--skip-team-players-sync", action="store_true", help="Skip the team_players / w_team_players rebuild step.")
     p.add_argument("--skip-cache-bump", action="store_true", help="Skip bumping sessionBoardVer at the end.")
+    p.add_argument("--one-by-one", action="store_true",
+                    help="Backup: save one row at a time instead of in groups (much slower; see bulk_save.py).")
+    p.add_argument("--allow-outdated", action="store_true",
+                    help="Run even if origin/main has newer pipeline code (see repo_guard.py).")
     p.add_argument("--git-push", action="store_true",
                     help="Commit the refreshed CSV + diagnostic files + sessionBoardVer bump and push, "
                          "once the run completes. Skipped under --dry-run (nothing would have changed).")
@@ -238,6 +242,15 @@ def main():
             [sys.executable, "torvik_to_csv.py", "--year", str(args.year), "--output", fetched_path],
         )
         csv_path = fetched_path
+
+    # Inherited by every step below.
+    if args.one_by_one:
+        os.environ["SAVE_ONE_BY_ONE"] = "1"
+    if args.allow_outdated:
+        os.environ["ALLOW_OUTDATED_CODE"] = "1"
+    if not args.dry_run:
+        from repo_guard import stop_if_outdated
+        stop_if_outdated()
 
     metrics_script = "torvik_metrics.py" if args.sport == "men" else "torvik_metrics_w.py"
 
