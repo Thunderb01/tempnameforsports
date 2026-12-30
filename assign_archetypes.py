@@ -354,6 +354,8 @@ def parse_args():
                                  "else data/trank_data_<year>.csv; women's: data/trank_ncaaw_<year>.csv)")
     p.add_argument("--preview-csv", help="Write every player's inputs + assignment to this CSV")
     p.add_argument("--write", action="store_true", help="Store results on the season's stats rows")
+    p.add_argument("--part", metavar="I/N", help="With --write: save only the I-th of N slices, e.g. 1/3, so "
+                   "slices can run side by side. Ranking still uses every player.")
     p.add_argument("--sync-board", action="store_true",
                    help="Also copy the label to players.archetype/archetypes (skips archetype_override). "
                         "Refused while the old archetype_defs table still has rows.")
@@ -492,6 +494,12 @@ def main():
 
     def _clean(v):
         return None if isinstance(v, float) and math.isnan(v) else v
+
+    if args.part:
+        part, parts = map(int, args.part.split("/"))
+        if not 1 <= part <= parts:
+            sys.exit("--part must look like 1/3")
+        records = records[part - 1::parts]
 
     print(f"Writing {len(records)} rows to {sport['stats']} …")
     for i, r in enumerate(records, 1):

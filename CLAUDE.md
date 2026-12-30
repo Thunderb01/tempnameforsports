@@ -1384,7 +1384,8 @@ Starts as a mirror of the men's, by request; expect it to be adjusted later.
 - **Archetypes (2026-12-30): saved.** Same rules and labels as the
   men's. `supabase/womens_archetypes.sql` was run 2026-12-30. To redo them, run
   `python espn_positions_w.py --year 2027`, the ratings (`torvik_metrics_w.py`), then `python assign_archetypes.py --womens --year 2027 --write
-  --sync-board`, then bump the women's `sessionBoardVer`.
+  --sync-board`, then bump the women's `sessionBoardVer`. That save is slow too:
+  run three side by side with `--part 1/3`, `2/3`, `3/3`.
   - **Groups use ESPN's listed position.** Barttorvik's roles are built around men's
     sizes: of the rotation women it calls "Wing G", 46% are forwards or centers on
     ESPN, and only 75 came out as Forwards. Anyone it calls a guard or wing whom ESPN
