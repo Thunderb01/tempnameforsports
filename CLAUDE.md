@@ -1016,10 +1016,25 @@ Start here before building archetypes or checking stats.
   retries those for updates (PATCH) only, since every pipeline update sets
   fixed values on a row by `id` and resending it is harmless. Inserts (POST)
   are not retried on a read error, so a lost response can't duplicate a row.
-  Route every write through `run_query`, never a bare `.execute()`, and keep
+  Route every write through `run_query` (or `Saver`, below), never a bare `.execute()`, and keep
   any new `.update()` idempotent. (The Dec 22 run predates this and used a
   session-only `sitecustomize.py` patch instead.) If a run still dies
   midway, rerunning it is safe. Tests: `python test_db_retry.py`.
+- **Saves go in groups of 100 (`bulk_save.py`, 2026-12-30, by request).** The shot
+  data, metrics and archetype scripts made ~25,000 single updates, and waiting for
+  each reply took nearly two hours from a cloud session. `Saver` sends about 520
+  requests instead, one after another (parallel writers overload the database).
+  Replaying the Dec 30 data gave identical rows both ways. **The one-at-a-time method
+  is kept as the backup**: used for any group that fails twice, for the rest of a run
+  after 3 failed groups, and for everything with `--one-by-one`. A group save is an
+  upsert, and Postgres checks required columns before it sees the row exists, so
+  `Saver` needs them named: `("name", "source")` for `players`, `("player_id",)` for
+  `player_stats`. `torvik_metrics_w.py` still saves one at a time.
+  Tests: `python test_bulk_save.py`.
+- **Outdated copies are refused** (`repo_guard.py`): `run_season_pipeline.py` and
+  `torvik_metrics.py` stop before writing if `origin/main` has newer pipeline code.
+  `--allow-outdated` on the pipeline (or `ALLOW_OUTDATED_CODE=1`) skips it. A copy
+  from before this check isn't protected.
 - **`player_stats` reads can hit Supabase's statement timeout** (error 57014,
   seen 2026-12-25), mostly the unfiltered season-history lookup at deep
   `.range()` offsets, and more so under parallel load. `run_query` does not
