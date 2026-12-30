@@ -1480,7 +1480,7 @@ export function WomensAppPage() {
                   filtered.length === 0
                     ? <div className="empty">No players match your filters.</div>
                     : filtered.map(p => (
-                      <PlayerCard key={p.id} player={p} showOverall={false}
+                      <PlayerCard key={p.id} player={p} valueCeiling={null}
                         inRoster={board.inRoster(p.id)} inShortlist={board.inShort(p.id)}
                         onRoster={id => { track("roster_add", { player_id: id }); board.addToRoster(id); }}
                         onShortlist={id => { track("shortlist_add", { player_id: id }); board.addToShortlist(id); }}

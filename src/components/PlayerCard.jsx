@@ -5,7 +5,7 @@ import { positionLabel } from "@/lib/positions";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
-export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, valueCeiling = HM_RATING_CEILING, showOverall = true }) {
+export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortlist, onRoster, onShortlist, onClick, valueCeiling = HM_RATING_CEILING }) {
   const [nilVisible] = useNilVisible();
   const overall = overallFor(player, valueCeiling);
   const s = player.stats || {};
@@ -24,14 +24,15 @@ export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortli
       <div className="row-main">
         <div className="row-title">{player.name}</div>
         <div className="row-sub">{player.team} · {positionLabel(player)} · {player.year}</div>
-        {showOverall && <div className="row-sub">
+        {/* valueCeiling={null} = a board with no NIL (women's), so no OVR line */}
+        <div className="row-sub" style={{ display: valueCeiling === null ? "none" : undefined }}>
           <span style={{ fontWeight: 700, color: overallColor(overall) }}>
             {overall != null ? `${overall} OVR` : "Unrated"}
           </span>
           {nilVisible && (player.marketLow > 0 || player.marketHigh > 0) && (
             <span style={{ opacity: .6 }}>{"  ·  "}{nilRange(player.marketLow, player.marketHigh)}</span>
           )}
-        </div>}
+        </div>
         {statLine && <div className="row-sub" style={{ opacity: .75 }}>{statLine}</div>}
         <ArchetypeLabel label={player.archetype} style={{ marginTop: 7 }} />
       </div>
