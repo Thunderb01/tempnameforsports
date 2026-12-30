@@ -5,7 +5,7 @@ import { CoachProfile, jobsLine } from "@/components/coach/CoachProfile";
 import { CoachPublic } from "@/components/coach/CoachPublic";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminTeam } from "@/hooks/useAdminTeam";
-import { useCoachProfile, useCoachPublic } from "@/hooks/useCoachProfile";
+import { useCoachNames, useCoachProfile, useCoachPublic } from "@/hooks/useCoachProfile";
 
 /**
  * A school's own staff see the full coach profile. Everyone else, and staff looking at
@@ -15,6 +15,7 @@ import { useCoachProfile, useCoachPublic } from "@/hooks/useCoachProfile";
 export function CoachPage() {
   const { profile: login } = useAuth();
   const { isAdmin, isNonAffiliate, activeTeam, selectedTeam, setSelectedTeam, allTeams } = useAdminTeam(login);
+  const coaches = useCoachNames(isAdmin || isNonAffiliate);
   const [params, setParams] = useSearchParams();
   const staff = useCoachProfile(activeTeam, !!login && !isNonAffiliate);
   const fan = useCoachPublic(staff.loading || staff.profile ? null : activeTeam);
@@ -35,7 +36,7 @@ export function CoachPage() {
         <div className="app-top coach-top">
           <h1>{(p ?? page)?.coach ?? "Coach Profile"}</h1>
           {(isAdmin || isNonAffiliate) && (
-            <TeamAutocomplete value={selectedTeam} onChange={setSelectedTeam} teams={allTeams} placeholder="Select team…" />
+            <TeamAutocomplete value={selectedTeam} onChange={setSelectedTeam} teams={allTeams} coaches={coaches} placeholder="Search team or coach…" />
           )}
         </div>
         {p && <p className="coach-muted">{p.team}. {jobsLine(p)}</p>}

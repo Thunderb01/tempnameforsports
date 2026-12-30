@@ -12,7 +12,7 @@ import { useAuth }          from "@/hooks/useAuth";
 import { useRosterBoard }   from "@/hooks/useRosterBoard";
 import { useAdminTeam }     from "@/hooks/useAdminTeam";
 import { useAppSettings }   from "@/hooks/useAppSettings";
-import { useCoachProfile }  from "@/hooks/useCoachProfile";
+import { useCoachNames, useCoachProfile } from "@/hooks/useCoachProfile";
 import { TeamAutocomplete } from "@/components/TeamAutocomplete";
 import { supabase }         from "@/lib/supabase";
 import { exportRosterPDF }  from "@/lib/exportRoster";
@@ -1165,6 +1165,7 @@ export function AppPage() {
   const navigate = useNavigate();
   const userId = user?.id || "";
   const { isAdmin, isNonAffiliate, activeTeam, selectedTeam, setSelectedTeam, allTeams } = useAdminTeam(profile);
+  const coachNames = useCoachNames(isAdmin);
   const board = useRosterBoard(activeTeam, userId);
   const { transferSeasonActive } = useAppSettings();
 
@@ -1510,7 +1511,7 @@ export function AppPage() {
               {isAdmin && (
                 <TeamAutocomplete value={selectedTeam}
                   onChange={t => { setSelectedTeam(t); handleSettingChange("program", t); }}
-                  teams={allTeams} placeholder="Select team…" />
+                  teams={allTeams} coaches={coachNames} placeholder="Search team or coach…" />
               )}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

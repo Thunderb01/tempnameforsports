@@ -1289,6 +1289,8 @@ per team, staff only) and `coach_public` (anyone, price ranges only) from
 Builder's Sandbox, "Best fit first" and "Fit" line (`src/hooks/useCoachProfile.js`,
 `src/lib/coachFit.js`, `src/components/coach/`). **A team with no row gets the builder
 exactly as it was.**
+- **Trying any coach** (2026-12-30, by request): admins pick a team, or type its coach's name (`useCoachNames()`), on the
+  Coach page, Roster Builder and Player Finder. Only superadmins get another school's full profile (row-level security).
 - **Not a pipeline step.** Run `python coach_profiles.py --write` (about 5 minutes) last,
   after `assign_archetypes.py` and `assign_player_levels.py`: fits and types are saved per
   player and go stale otherwise. It writes nothing without `--write`.

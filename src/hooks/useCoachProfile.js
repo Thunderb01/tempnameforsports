@@ -43,3 +43,21 @@ export function useCoachPublic(team) {
     .from("coach_public").select("team, coach, stats").contains("stats", { names: [team] }).limit(1));
   return { page: row, ...rest };
 }
+
+let _names = null;   // one download per page load
+
+/** { team: head coach } under every spelling of the team, for searching teams by coach. {} until loaded. */
+export function useCoachNames(enabled = true) {
+  const [names, setNames] = useState({});
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    _names ??= supabase.from("coach_public").select("coach, names:stats->names").then(({ data, error }) => {
+      if (error) { console.warn("coach names:", error.message); _names = null; return {}; }
+      return Object.fromEntries(data.flatMap(r => (r.names ?? []).map(team => [team, r.coach])));
+    });
+    _names.then(n => { if (live) setNames(n); });
+    return () => { live = false; };
+  }, [enabled]);
+  return names;
+}
