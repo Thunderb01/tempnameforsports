@@ -4,6 +4,9 @@ import { PlayerModal } from "@/components/PlayerModal";
 import { FinderMatches, TargetCard } from "@/components/finder/FinderMatches";
 import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
 import { loadPastSeasons, useFinderGroup } from "@/hooks/useFinderData";
+import { useCoachProfile } from "@/hooks/useCoachProfile";
+import { useSandboxRoster } from "@/hooks/useSandboxRoster";
+import { beatChance, blueprints, rolesOf } from "@/lib/coachFit";
 import { liveProfiles, seasonLabel } from "@/lib/playerMatch";
 import { getCanonicalTeamName } from "@/lib/teamLookup";
 import { positionLabel } from "@/lib/positions";
@@ -21,7 +24,7 @@ const boxScore = s => [[s?.ppg, "ppg"], [s?.rpg, "rpg"], [s?.apg, "apg"]]
 /**
  * The Player Finder tab, shared by both sports. `board` comes from the page's own
  * roster hook. What's selected lives in the URL, so Back and refresh keep it:
- * ?role=<n>&for=<name> is a search opened from a Sandbox role: adding a player takes them there.
+ * ?role=<n>&for=<name>&max=<price> is a search opened from a Sandbox role: adding a player takes them there.
  * ?mode=current|past, ?replace=<player id>, ?past=<torvik_pid>&season=<year>.
  */
 export function PlayerFinder({ board, team, sport = "mens" }) {
@@ -71,6 +74,19 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
 
   const seasons = past.pid === pid ? past.seasons : [];
   const season = seasons.find(s => String(s.year) === params.get("season")) ?? seasons[seasons.length - 1] ?? null;
+
+  const { profile: coach, loading: coachLoading } = useCoachProfile(team, roleIndex != null);
+  const sandbox = useSandboxRoster(board, coach);
+  // What the Sandbox knows about this search. The chance only makes sense for the player who held that role.
+  const role = useMemo(() => {
+    if (roleIndex == null || !coach) return undefined;
+    const plan = blueprints(coach).find(q => `${q.t}|${q.s}` === board.state.sandbox?.plan);
+    const held = plan && String(plan.s) === params.get("season") ? rolesOf(plan)[roleIndex] : null;
+    return {
+      max: Number(params.get("max")) || null, had: held?.bpm,
+      valueOf: p => sandbox.programValue(sandbox.describe(p)), chanceOf: p => (held?.was === season?.name ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
+    };
+  }, [roleIndex, coach, board.state, board.returningPlayers, params, season]);
 
   const { rows, failed, retry } = useFinderGroup({
     sport, year: liveYear,
@@ -156,9 +172,9 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
           {mode === "past" && pid && past.pid === pid && !past.failed && !season && <p className="finder-muted">None of their seasons can be matched.</p>}
           {target && <TargetCard target={target} />}
         </section>
-        {!(target && (profiles || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
-        {target?.profile && profiles && (
-          <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} addLabel={roleIndex != null ? "Add to this role" : undefined} onAdd={roleIndex != null ? addToRole : undefined} sport={sport} onOpenPlayer={setModal} />
+        {!(target && ((profiles && !coachLoading) || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
+        {target?.profile && profiles && !coachLoading && (
+          <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} addLabel={roleIndex != null ? "Add to this role" : undefined} onAdd={roleIndex != null ? addToRole : undefined} role={role} sport={sport} onOpenPlayer={setModal} />
         )}
       </div>
 

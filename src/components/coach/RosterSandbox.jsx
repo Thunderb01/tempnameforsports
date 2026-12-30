@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Confidence, Note } from "@/components/coach/parts";
 import { RoleBoard } from "@/components/coach/RoleBoard";
+import { TeamCompare } from "@/components/coach/TeamCompare";
 import { useNilVisible } from "@/hooks/useNilVisible";
+import { useSandboxRoster } from "@/hooks/useSandboxRoster";
 import { money } from "@/lib/display";
-import { valueForTeamBudget } from "@/lib/nilBudget";
-import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
-import { metricBucketFor } from "@/lib/positions";
 import { getTeamConference } from "@/lib/teamLookup";
 import { track } from "@/lib/track";
 import {
-  blueprints, fillRoles, fitFor, fitPct, isRealistic, openMinutes, openingPct, placeIn, rolesOf, scoreLineup,
-  seasonLabel, typeName, typicalPrices, worthToYou,
+  PROGRAM_VALUE, blueprints, fillRoles, fitFor, isRealistic, placeIn, rolesOf, scoreLineup, seasonLabel, typeName, typicalPrices,
 } from "@/lib/coachFit";
 
 const CHOICES = [["returning", "Staying"], ["undecided", "Unsure"], ["entering_portal", "Leaving"]];
@@ -28,21 +26,11 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const [opened, setOpened] = useState(null);   // the lineup shown before the coach chooses one
   const [resetting, setResetting] = useState(false);
   const { returningPlayers, state, calc } = board;
-  const { settings, retentionById, roster, sandbox = {} } = state;
+  const { retentionById, roster, sandbox = {} } = state;
   const custom = sandbox.custom ?? null;        // roles edited by hand
 
-  // A player's type here comes from the profile. One without an entry (too few minutes, a
-  // freshman) still counts at their position, as a role player.
-  const describe = p => {
-    const read = fitFor(profile, p.id);
-    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0 }), hasType: !!read };
-  };
-  const mine = useMemo(() => returningPlayers.map(describe).sort((a, b) => b.minutes - a.minutes), [returningPlayers, profile]);
-  const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile]);
-  const statusOf = p => retentionById[p.id] || "returning";
-  const isLeaving = p => LEAVING_RETENTION_STATUSES.has(statusOf(p));
+  const { describe, mine, added, statusOf, isLeaving, startingPrice, programValue } = useSandboxRoster(board, profile);
   const next = [...mine.filter(p => statusOf(p) === "returning"), ...added];
-  const opening = openMinutes(mine.filter(isLeaving), added);
 
   const candidates = useMemo(() => {
     const here = new Set(returningPlayers.map(p => p.id));
@@ -65,9 +53,6 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
     const here = new Set(returningPlayers.map(p => p.id));
     return state.shortlistIds.filter(id => !here.has(id)).map(board.byId).filter(Boolean).map(describe);
   }, [state.shortlistIds, state.board, state.intlPlayers, returningPlayers, profile]);
-
-  function startingPrice(p) { return valueForTeamBudget(p, settings.nilTotal, settings.maxPct) ?? p.nilValuation ?? 0; }
-  const worth = p => worthToYou(startingPrice(p), fitPct(profile, p), openingPct(opening[p.bucket]));
 
   // The coach's own placements for a lineup, or null. Players who have since left drop out of them.
   const placed = key => sandbox.lineups?.[key]?.map(id => next.find(p => p.id === id) ?? null);
@@ -99,7 +84,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   function place(i, p) {
     if (p && !next.some(x => x.id === p.id)) {
       track("roster_add", { player_id: p.id, from: "sandbox" });
-      const offer = worth(describe(p));
+      const offer = programValue(describe(p));
       board.addToRoster(p.id);
       board.updateOffer(p.id, offer);
     }
@@ -126,7 +111,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
     if (on) track("shortlist_add", { player_id: p.id, from: "sandbox" });
     (on ? board.addToShortlist : board.removeFromShortlist)(p.id);
   }
-  const sub = p => [p.team, p.year, p.minutes ? `${p.minutes} min` : null, p.fit != null && `style fit ${p.fit}`, nilVisible && `${money(worth(p))} to you`]
+  const sub = p => [p.team, p.year, p.minutes ? `${p.minutes} min` : null, p.fit != null && `style fit ${p.fit}`, nilVisible && `${money(programValue(p))} ${PROGRAM_VALUE}`]
     .filter(Boolean).join(", ");
 
   return (
@@ -186,14 +171,18 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       <h2>3. Fill the roles</h2>
       <RoleBoard key={key} board={board} plan={plan} roles={roles} custom={custom} lineup={lineup} byHand={!!own}
         mine={next} addedIds={new Set(added.map(p => p.id))} candidates={available} shortlisted={shortlisted} find={find}
-        sub={sub} cautions={cautions} priceOf={worth} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
+        sub={sub} cautions={cautions} priceOf={programValue} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role}
         onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
-      <p className="coach-muted">Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
+      <p className="coach-muted">"To outperform" is the chance a player's next season has more impact than the season of the one who held the role.
+        {" "}Impact is points per 100 possessions a player adds next to an average one (box plus-minus), projected from this season and last.
+        {" "}Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
         {" "}Style fit runs from 1 to 100 and compares playing style, not talent.
-        {nilVisible && ` "To you" is your builder's starting offer, moved up to 8% for fit and up to 12% for minutes you marked as opening.`}
+        {nilVisible && ` ${PROGRAM_VALUE} is what a player is worth to your program: your builder's starting offer, moved up to 8% for fit and up to 12% for minutes you marked as opening.`}
         {" "}In past seasons, teams that covered more of a coach's best lineup did better, mostly because they had more talent. Treat
         this as a guide.</p>
+
+      <TeamCompare board={board} conf={conf} profile={profile} plan={plan} custom={custom} roles={roles} filled={lineup.filled} />
     </div>
   );
 }

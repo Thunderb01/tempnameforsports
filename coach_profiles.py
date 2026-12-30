@@ -150,6 +150,7 @@ def load_history(prices):
     P = P.sort_values(["pid", "season"]).reset_index(drop=True)
     P["fam"] = P.base.map(fam)
     add_traits(P)
+    add_projection(P)
     return P, box.drop(columns=shown[:3] + shown[4:]).rename(columns={"usg_raw": "usg"})
 
 
@@ -174,6 +175,29 @@ def add_traits(P):
         for q in Q:
             v = P.loc[i, q].fillna(.5).values.copy()
             P.loc[i, q] = v - M @ np.linalg.lstsq(M[ok], v[ok], rcond=None)[0]
+
+
+def add_projection(P):
+    """proj: the BPM to expect next season, from this one, the last one, class and level.
+
+    A short season counts for less. Tested on 2016-2026: r = 0.76, typical miss 2.4 (PROJ_MISS in
+    coachFit.js), and stated chances of beating another player came true as often as they said.
+    """
+    minutes = P.mp * P.GP
+    share = lambda m: m / (m + 300)
+    key = ["pid", "season"]
+    season = P[key].assign(bpm=P.bpm, m=minutes).dropna()
+    before = P[key].merge(season.assign(season=season.season + 1), on=key, how="left")
+    after = P[key].merge(season.assign(season=season.season - 1), on=key, how="left")
+    now = share(minutes)
+    old = share(before.m.fillna(0)).values * (1 - now)
+    X = np.c_[np.ones(len(P)), P.bpm.fillna(0) * now, now, before.bpm.fillna(0) * old, old, P.yr_n,
+              pd.get_dummies(P.lvl, dtype=float)[TIERS[1:]]].astype(float)
+    # Finished seasons only: this one is still being played.
+    fit = ((P.season < LAST) & (minutes >= 60) & (P.mp >= 8) & (after.m >= 300) & P.bpm.notna() & P.yr_n.notna()).values
+    w = np.sqrt(share(after.m.values[fit]))
+    b = np.linalg.lstsq(X[fit] * w[:, None], after.bpm.values[fit] * w, rcond=None)[0]
+    P["proj"] = np.where(P.bpm.notna(), X @ b, np.nan)
 
 
 def load_team_results():
@@ -376,7 +400,7 @@ class Study:
         self.eights = {key: [[q["player_name"], q["pos_bucket"], q["fam"] if isinstance(q["fam"], str) else "Role",
                               q["label"] if isinstance(q["label"], str) else "Role player", num(q["mp"], 0),
                               [num(q[m], 0) for m in METRICS],
-                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS]]
+                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS], num(q["bpm"])]
                              for q in d.to_dict("records")]
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
@@ -389,7 +413,7 @@ class Study:
     def eight(self, team, season, job="Head coach"):
         r = self.T.loc[(team, season)]
         return {"s": int(season), "t": team, "j": job, "rec": r.record, "rk": int(r["rank"]),
-                "vs": num(r.vs), "e": self.eights[(team, season)]}
+                "vs": num(r.vs), "m": num(r.margin), "e": self.eights[(team, season)]}
 
     def level_examples(self, lv):
         """Recent teams at a level that were good and beat expectations, for coaches without a record."""
@@ -528,11 +552,11 @@ class Study:
         return out
 
     def fits(self, style, team, thin):
-        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric]}"""
+        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric, projected BPM]}"""
         def row(q, fit, overall):
             f = q["fam"] if isinstance(q["fam"], str) else "Role"
             return [fit, BUCKETS.index(q["pos_bucket"]), FAMILIES.index(f), int(q["final"]), overall, int(round(q["mp"])),
-                    *(num(q[m], 0) for m in METRICS)]
+                    *(num(q[m], 0) for m in METRICS), num(q["proj"])]
 
         rows = {}
         for i in BUCKETS:

@@ -740,6 +740,34 @@ select.input { cursor: pointer; }
 .coach-card-actions .finder-link { min-height: 40px; }
 .coach-score { flex: none; text-align: right; }
 .coach-score b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.coach-scores { flex: none; display: flex; gap: 14px; }
+.coach-scores .coach-score { width: 62px; }
+.coach-scores .coach-score + .coach-score { width: 88px; }
+@media (max-width: 640px) {
+  .coach-item > .coach-row { flex-direction: column; align-items: stretch; gap: 6px; }
+  .coach-scores { gap: 20px; }
+  .coach-scores .coach-score, .coach-scores .coach-score + .coach-score { width: auto; display: flex; align-items: baseline; gap: 6px; }
+}
+.coach-stack { display: grid; gap: 14px; min-width: 0; }
+.finder-chance { margin-top: 8px; font-size: 14px; }
+.coach-versus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0; }
+.coach-versus span, .coach-versus b { display: block; }
+.finder-bar.coach-skill { grid-template-columns: 96px minmax(0, 1fr) 28px 34px; }
+.coach-duel { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 40px; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px; }
+.coach-duel > span:first-child > * { display: block; overflow-wrap: anywhere; }
+.coach-duel > :last-child, .coach-rank > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.coach-duel .track { position: relative; height: 10px; border-radius: 4px; background: linear-gradient(90deg, transparent calc(50% - 1px), rgba(255,255,255,.5) 0 calc(50% + 1px), transparent 0), rgba(255,255,255,.08); }
+.coach-duel i { position: absolute; left: calc(50% + 1px); height: 10px; border-radius: 0 4px 4px 0; background: #5b9cf6; }
+.coach-duel i.less { left: auto; right: calc(50% + 1px); border-radius: 4px 0 0 4px; background: #f59e6b; }
+.coach-rank { display: grid; grid-template-columns: 28px minmax(0, 150px) minmax(0, 1fr) 46px; gap: 8px; align-items: center; min-height: 30px; font-size: 13px; }
+.coach-rank > :first-child { color: rgba(255,255,255,.66); font-variant-numeric: tabular-nums; }
+.coach-rank .track { height: 8px; }
+.coach-rank i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: rgba(255,255,255,.3); }
+.coach-rank.you { font-weight: 700; }
+.coach-rank.you i { background: #5b9cf6; }
+.coach-rank.today { font-style: italic; }
+.coach-rank.today i { background: #f2f4f8; }
+.coach-choice.slim { flex: 0 1 200px; margin: 0; }
 .coach-buttons.tight { margin: 4px 0 10px; }
 .coach-field { display: block; margin-top: 12px; }
 .coach-field .input { width: 100%; min-height: 44px; margin-top: 4px; }

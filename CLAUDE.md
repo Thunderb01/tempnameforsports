@@ -1275,7 +1275,7 @@ exactly as it was.**
   rotation helps and parts that need history are locked with a note. Suggestions carry the
   "fit, not availability" note unless `transfer_season_active` is on.
 - **Fit is style, not talent** (overall quality is removed from each stat first), so it
-  moves a price 8% at most. "To you" = the builder's starting offer + fit + up to 12% for
+  moves a price 8% at most. Program Value = the builder's starting offer + fit + up to 12% for
   minutes marked as opening. It never touches stored NIL, OVR or team scores, and follows
   the Show NIL $ switch.
 - **A role is covered by degree, against the player who held it** (2026-12-30, by request;
@@ -1290,6 +1290,19 @@ exactly as it was.**
   in the roster blob (`state.sandbox`: plan, custom roles, a lineup per plan), so they survive a refresh.
 - **Search is per role**: the per-login shortlist first (it skips the level and price filters and
   carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
+- **Better than the player who held the role** (2026-12-30, by request). `add_projection()` in
+  `coach_profiles.py` projects each player's next-season BPM (this season, last season, class, level; short
+  seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
+  chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
+  down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
+- **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
+  coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
+  through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),
+  the real margin for past teams. An open role counts as a typical bench player. It isn't the Roster
+  Strength tab's score. Both features hide themselves for profiles saved before the projection existed.
+- **"Program Value"** is the coach-facing name for what a player is worth to that team (was "to you"; a
+  working name, `PROGRAM_VALUE` in `coachFit.js`). `useSandboxRoster()` works it out for the Sandbox and for
+  Player Finder opened from a role, so both show the same amount.
 - **Suggestions have a typed max price and a conference filter.** The price starts at the 75th
   percentile of what the team's conference pays a starter (top five in minutes) or a bench player
   (next three), worked out in the browser by `typicalPrices()`. Never commit the amounts.

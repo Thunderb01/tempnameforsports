@@ -12,6 +12,7 @@ export const TRAITS = [
 ];
 /** The five metrics and the plain stats a player is compared on, in the order the rows carry them. */
 export const METRICS = ["sei", "ath", "ris", "dds", "cdi"];
+export const SKILL_LABELS = ["Scoring", "Athleticism", "Rim impact", "Defending", "Playmaking"];
 export const STATS = ["ppg", "rpg", "apg", "usg", "ast_tov", "fg_pct", "3p_pct", "ft_pct"];
 export const SKILLS = [
   { key: "ts",  label: "Scoring efficiency",      show: v => `${v.toFixed(0)}% TS` },
@@ -57,10 +58,12 @@ export const playerKey = id => String(id ?? "").replace(/-/g, "").slice(0, 10);
 export function fitFor(profile, id) {
   const row = profile?.fit?.[playerKey(id)];
   if (!row) return null;
-  const [fit, b, f, final, overall, minutes, ...pct] = row;
-  return { fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes, pct };
+  const [fit, b, f, final, overall, minutes, ...rest] = row, pct = rest.slice(0, METRICS.length);
+  return { fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes, pct, proj: rest[METRICS.length] ?? null };
 }
 
+/** What a player is worth to this program, as opposed to the market price. The name shown to coaches. */
+export const PROGRAM_VALUE = "Program Value";
 // The most each reason can move a price. Fit's cap is small because its measured effect is.
 export const MAX_FIT_PCT  = 8;    // MAX_FIT_PCT in coach_profiles.py
 export const MAX_OPEN_PCT = 12;
@@ -105,9 +108,9 @@ export function blueprints(profile) {
   const own = (profile.bp ?? []).map(s => profile.t8.find(q => q.s === s)).filter(Boolean).map(q => ({ ...q, own: true }));
   return own.length >= 2 ? own : [...own, ...(profile.lb ?? [])].slice(0, 4);
 }
-/** Top-eight rows -> roles: who held each one, their minutes, metric percentiles and plain stats. Most minutes first. */
-export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats]) =>
-  ({ was, bucket, family, archetype, minutes, pct, stats }));
+/** Top-eight rows -> roles: who held each one, their minutes, metric percentiles, plain stats and impact (BPM). Most minutes first. */
+export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null]) =>
+  ({ was, bucket, family, archetype, minutes, pct, stats, bpm }));
 
 const SKILL_SHARE = 0.7;      // the rest is position and type
 const DEFAULT_MINUTES = 20;   // a role with no minutes on file
@@ -192,8 +195,20 @@ export function placeIn(lineup, i, id) {
   return lineup.map((now, k) => (k === i ? id : k === from ? lineup[i] : now));
 }
 
+// How far next season's impact usually lands from the projection (add_projection in coach_profiles.py).
+const PROJ_MISS = 2.4;
+/** % chance a player's next season beats what the one who held the role did. null when either is unknown. */
+export function beatChance(player, role) {
+  if (player?.proj == null || role?.bpm == null) return null;
+  const z = (player.proj - role.bpm) / PROJ_MISS;
+  return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-1.702 * z)))));   // normal curve, to within 1%
+}
+/** Order for a role: half how much of it they'd cover, a third how good they project to be, the rest style fit. */
+const rolePriority = (p, score) => 50 * score + (p.proj == null ? matchScore(p) / 2
+  : 35 * Math.min(1, Math.max(0, (p.proj + 6) / 18)) + 0.15 * (p.fit ?? 50));
+
 /**
- * Who to look at for a role, best first: half how much of it they'd cover, half fit and overall.
+ * Who to look at for a role, best first (rolePriority).
  * Same position and type, unless `anyType`, which takes everyone who could cover part of it.
  */
 export function playersForRole(role, candidates, anyType = false) {
@@ -201,7 +216,7 @@ export function playersForRole(role, candidates, anyType = false) {
     .filter(p => anyType || (p.bucket === role.bucket && (role.family === "Role" || p.family === role.family)))
     .map(p => ({ p, score: roleScore(p, role) }))
     .filter(x => x.score > 0)
-    .sort((a, b) => (50 * b.score + matchScore(b.p) / 2) - (50 * a.score + matchScore(a.p) / 2))
+    .sort((a, b) => rolePriority(b.p, b.score) - rolePriority(a.p, a.score))
     .map(x => x.p);
 }
 
@@ -220,6 +235,58 @@ export function typicalPrices(players) {
   const top = prices => (prices.length
     ? Math.round(prices.sort((a, b) => a - b)[Math.floor(0.75 * (prices.length - 1))] / 10000) * 10000 : null);
   return { starter: top(starters), bench: top(bench) };
+}
+
+// ── Comparing whole teams ────────────────────────────────────────────────────
+// A team = { strength, skills: one 0-100 per metric, players }. Strength is points per 100 possessions
+// against an average team, from its eight most-used players.
+
+const average = (rows, value) => {
+  const known = rows.filter(r => value(r) != null), total = known.reduce((s, r) => s + r.minutes, 0);
+  return total ? known.reduce((s, r) => s + value(r) * r.minutes, 0) / total : null;
+};
+const skillsOf = rows => METRICS.map((_, i) => average(rows, r => r.pct?.[i]));
+/** Projected impact, averaged over minutes, to team strength. Fitted on next-season results, 2016-2026 (r = 0.89). */
+const toStrength = impact => 4.65 * impact - 2.34;
+
+/** Every team on the board as it plays now, best first. `bpm` is each player's projected impact. */
+export function currentTeams(board, profile) {
+  const teams = new Map();
+  for (const p of board) {
+    const read = p.team && fitFor(profile, p.id);
+    if (read?.proj == null || !read.minutes) continue;
+    if (!teams.has(p.team)) teams.set(p.team, { team: p.team, conf: p.conf, players: [] });
+    teams.get(p.team).players.push({ id: p.id, name: p.name, ...read, bpm: read.proj });
+  }
+  return [...teams.values()].filter(t => t.players.length >= 5).map(t => {
+    const players = t.players.sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+    return { ...t, players, strength: toStrength(average(players, p => p.proj)), skills: skillsOf(players) };
+  }).sort((a, b) => b.strength - a.strength);
+}
+/** A finished season: its real scoring margin, and the eight who played most. */
+export function pastTeam(eight) {
+  const players = rolesOf(eight);
+  return { strength: eight.m, skills: skillsOf(players), players };
+}
+/** Typical impact off the bench across these teams, which stands in for an open role. */
+export function benchLevel(teams) {
+  const all = teams.flatMap(t => t.players.slice(5).map(p => p.proj)).sort((a, b) => a - b);
+  return all.length ? all[Math.floor(all.length / 2)] : 0;
+}
+/** The Sandbox lineup as a team, everyone playing their role's minutes. */
+export function lineupTeam(filled, roles, bench) {
+  const rows = roles.map((r, i) => ({ minutes: r.minutes || DEFAULT_MINUTES, proj: filled[i]?.proj ?? bench, pct: filled[i]?.pct }));
+  return { strength: toStrength(average(rows, r => r.proj)), skills: skillsOf(rows) };
+}
+/** Where a strength would place among these teams, 1 = best. */
+export const rankAmong = (strength, teams) => 1 + teams.filter(t => t.strength > strength).length;
+
+/** Another team's players, each beside the one of yours most like them: [{ them, you }]. Someone on both is paired with themselves. */
+export function pairUp(yours, theirs) {
+  const same = theirs.map(t => (t.id && yours.find(p => p.id === t.id)) || null);
+  const left = theirs.filter((_, i) => !same[i]);
+  const { filled } = fillRoles(yours.filter(p => !same.includes(p)), left);
+  return theirs.map((t, i) => ({ them: t, you: same[i] ?? filled[left.indexOf(t)] }));
 }
 
 /** Skills a group really improved: clearly above expectation, for most players, and in the plain number too. */
