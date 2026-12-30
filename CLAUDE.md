@@ -550,10 +550,10 @@ fixed on the display side instead:
 
 ### Adjusted Scoring Efficiency on the site (2026-12-23)
 
-`src/lib/skillMetrics.js` decides which scoring number is shown. Men's rows
-with `adjusted_sei` (2027 on) show it as "Adj. Scoring Efficiency" on the player
-card, Full Board, Player Finder and Compare; past seasons, the Time Machine,
-women's and the career blend keep the original. On the card that row opens a
+`src/lib/skillMetrics.js` decides which scoring number is shown. Rows
+with `adjusted_sei` (2027 on, women's too since 2026-12-30) show it as "Adj. Scoring Efficiency" on the player
+card, Full Board, Player Finder and Compare; past seasons, the Time Machine
+and the career blend keep the original. On the card that row opens a
 shot profile (Shot Creation, Shot Difficulty); the chart stays five-sided. The
 board pages need `supabase/add_adjusted_scoring_to_view.sql` (run 2026-12-23).
 Shot Creation and Shot Difficulty are also Full Board filters, sorts and columns,
@@ -733,10 +733,7 @@ already sends a browser-like `User-Agent`, so this is IP-range blocking, not
 a fixable header/code issue. That means `--fetch` run from an ordinary
 residential connection (your own machine) isn't subject to it — still worth
 a `--fetch --dry-run` once to confirm before trusting it for a real run.
-Women's has no `team_players`-equivalent sync script yet (a pre-existing
-gap — see the fork-model section) and no live-fetch endpoint either (`data/
-trank_ncaaw_2026.csv` is a one-time seed, not a refreshable live source), so
-`--fetch` and the team_players step are men's-only for now.
+`--fetch` is men's only; for women's see "Women's 2026-27 board" below.
 
 **Automation decision (2026-11-11): manual-but-streamlined, not scheduled.**
 A GitHub Actions workflow automating this on a schedule was built, then
@@ -1135,8 +1132,8 @@ without `--write` to see what it would assign.
   assisted, Adjusted SEI 62, now 73). The two go together: the lower three
   penalty alone pushes midrange creators down. 12 variants are compared in
   `exports/shot_difficulty_test.xlsx`. Shot Creation keeps the original
-  weights (`SHOT_CREATION_BUCKET_WEIGHT`), and so does
-  `torvik_metrics_w.py`. About 40% of rotation players still hit the ±10%
+  weights (`SHOT_CREATION_BUCKET_WEIGHT`).
+  `torvik_metrics_w.py` kept all the old ones until 2026-12-30. About 40% of rotation players still hit the ±10%
   clamp; ±20% was tested and left out because it cuts assisted finishers
   hard. Live since the 2026-12-23 run, along with the $15M cap and shooter bonus.
 - **Dunks are counted twice in the rim bucket on purpose — decided
@@ -1343,6 +1340,37 @@ Why forked and not toggle-driven:
 3. Swap any scoring imports to `WOMENS_SCORING_CONFIG`.
 4. Add a lazy route under `/w/<path>` in `src/main.jsx`.
 5. Add the path-pair to `M_TO_W` in `SiteHeader.jsx` so the toggle navigates.
+
+---
+
+## Women's 2026-27 board (2026-12-30)
+
+Starts as a mirror of the men's, by request; expect it to be adjusted later.
+- **No NIL, by request, so no OVR either** (OVR and the old tier label are
+  computed from NIL). `torvik_metrics_w.py` computes NIL only with `--with-nil`.
+  On the site `hasNil(sport)` (`src/lib/nilBudget.js`) decides, and
+  `nilFieldsFromRow(row, sport)` blanks the 2026 values still stored in
+  `w_players` and the archive. The Full Board's default order is
+  `skillAverage()` (`skillMetrics.js`), and that's what "unevaluated" means there.
+- **Adj. Scoring Efficiency, Shot Creation and Shot Difficulty are live**, with the
+  men's shot weights. The Dec 23 exception that kept women's on the old ones is over.
+- **Migration**: `supabase/womens_2027_season.sql` (run 2026-12-30). Uniqueness is
+  `(player_id, calendar_year)`; it was `(player_id, year)`, and `year` is the class,
+  so anyone listed in the same class twice was rejected. `vw_w_players` now picks the
+  newest season (it sorted by class name) and its `calendar_year` is the season, as text.
+- **Source files**: `data/trank_ncaaw_2027.csv` and
+  `data/2027_ncaaw_pbp_playerstat_array.json`. Barttorvik's `/ncaaw/getadvstats.php`
+  returns nothing with `csv=1`; without it, it returns the same rows as JSON.
+  The two metrics files' pids are separate spaces: some women's pids equal men's.
+- **New players need a `w_players` row before the play-by-play import**, or they get
+  no assisted shares until the next run. They were created first by hand this time.
+- **Seven returning players got a second Torvik ID** and were relinked by hand (same
+  name, height and class progression, plus team or jersey number). Taylor Ross
+  (UTSA) and Taylor Ross (Southeastern Louisiana) are different people.
+- The save is slow (about 40 players a minute). It was split by team into three
+  processes with `--teams`, which only limits what's written, not the comparison pool.
+- Headshots: ESPN IDs matched on team and name plus height or hometown.
+- Not built for women's yet: archetypes, traits, projected level.
 
 ---
 

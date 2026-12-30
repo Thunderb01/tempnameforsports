@@ -21,7 +21,7 @@ import { STATUS_COLUMNS, isFresh, loadPages, mergeStatuses } from "@/lib/boardLo
 const STORAGE_VERSION = 15; // bump this whenever the state shape changes
 
 /** View rows as the player objects every page uses, commits already moved to their new team. */
-function playersFromRows(rows) {
+function playersFromRows(rows, sport) {
   const players = rows.map(row => ({
     id:             row.id,
     source:         row.source ?? "program",
@@ -37,7 +37,7 @@ function playersFromRows(rows) {
     hometown:          row.hometown          ?? null,
     espn_id:           row.espn_id           ?? null,
     eligibility_years: row.eligibility_years ?? null,
-    ...nilFieldsFromRow(row),
+    ...nilFieldsFromRow(row, sport),
     ...levelFieldsFromRow(row),
     archetype:         archetypeFromRow(row),
     ...traitFieldsFromRow(row),
@@ -139,7 +139,7 @@ export function createRosterBoardHook(cfg) {
       .from(cfg.vwPlayersTable).select("*").order("name").order("id").range(from, to));
     if (epoch !== _epoch) return;
     const ts = Date.now();
-    setList({ players: playersFromRows(rows), status: "loaded", updatedAt: ts });
+    setList({ players: playersFromRows(rows, cfg.sport), status: "loaded", updatedAt: ts });
     if (rows.length) writeBoard(cfg.sessionBoardKey, { rows, ts, v: cfg.sessionBoardVer });
   }
 
@@ -152,7 +152,7 @@ export function createRosterBoardHook(cfg) {
       if (epoch !== _epoch) return;
       const merged = mergeStatuses(rows, statuses);
       if (merged.unknown) await download(epoch);   // someone new was added since the list was saved
-      else if (merged.changed) setList({ players: playersFromRows(merged.rows) });
+      else if (merged.changed) setList({ players: playersFromRows(merged.rows, cfg.sport) });
     } catch (err) { console.error("portal status check:", err); }   // the saved statuses stay
   }
 
@@ -170,7 +170,7 @@ export function createRosterBoardHook(cfg) {
         const saved = fresh ? null : await readBoard(cfg.sessionBoardKey);
         if (epoch !== _epoch) return;
         if (isFresh(saved, cfg.sessionBoardVer)) {
-          setList({ players: playersFromRows(saved.rows), status: "loaded", updatedAt: saved.ts });
+          setList({ players: playersFromRows(saved.rows, cfg.sport), status: "loaded", updatedAt: saved.ts });
           refreshStatuses(saved.rows, epoch);
         } else await download(epoch);
       } catch (err) {
@@ -388,7 +388,7 @@ export function createRosterBoardHook(cfg) {
             pos:               row.primary_position,
             espn_id:           row.espn_id           ?? null,
             eligibility_years: row.eligibility_years ?? null,
-            ...nilFieldsFromRow(row),
+            ...nilFieldsFromRow(row, cfg.sport),
             ...levelFieldsFromRow(row),
             archetype: archetypeFromRow(row),
             stats: {
@@ -443,7 +443,7 @@ export function createRosterBoardHook(cfg) {
             height:         row.height   ?? null,
             hometown:       row.hometown ?? null,
             espn_id:        row.espn_id  ?? null,
-            ...nilFieldsFromRow(row),
+            ...nilFieldsFromRow(row, cfg.sport),
             ...levelFieldsFromRow(row),
             archetype:      archetypeFromRow(row),
             stats: {

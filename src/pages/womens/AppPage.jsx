@@ -16,7 +16,7 @@ import { supabase }         from "@/lib/supabase";
 import { exportRosterPDF }  from "@/lib/exportRoster";
 import { track }            from "@/lib/track";
 import { money, letterGrade, gradeColor } from "@/lib/display";
-import { LEGACY_PLAYER_CEILING } from "@/lib/nilBudget";
+import { skillAverage } from "@/lib/skillMetrics";
 import { MultiSelectFilter, RangeFilter, FilterChips, parseHeight, formatHeight, playerHeightInches } from "@/components/Filters";
 import { normalizeYear } from "@/lib/yearLookup";
 import { getTeamConference } from "@/lib/teamLookup";
@@ -1101,7 +1101,7 @@ export function WomensAppPage() {
         }
         return true;
       })
-      .sort((a, b) => (b.marketHigh || 0) - (a.marketHigh || 0));
+      .sort((a, b) => (skillAverage(b.stats) ?? 0) - (skillAverage(a.stats) ?? 0)); // no NIL to order by
   }, [board.state.board, search, posFilter, yearFilter, heightMin, heightMax, portalOnly, availableIds]);
 
   // ── View mode: combined roster table ─────────────────────────────────────
@@ -1480,7 +1480,7 @@ export function WomensAppPage() {
                   filtered.length === 0
                     ? <div className="empty">No players match your filters.</div>
                     : filtered.map(p => (
-                      <PlayerCard key={p.id} player={p} valueCeiling={LEGACY_PLAYER_CEILING}
+                      <PlayerCard key={p.id} player={p} valueCeiling={null}
                         inRoster={board.inRoster(p.id)} inShortlist={board.inShort(p.id)}
                         onRoster={id => { track("roster_add", { player_id: id }); board.addToRoster(id); }}
                         onShortlist={id => { track("shortlist_add", { player_id: id }); board.addToShortlist(id); }}

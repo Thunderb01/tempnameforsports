@@ -3,7 +3,7 @@ import { buildGradeIndex, graderFor } from "@/lib/metricGrades";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
 import { money, nilRange, letterGrade, overallFor, overallColor } from "@/lib/display";
-import { valueCeilingFor } from "@/lib/nilBudget";
+import { hasNil, valueCeilingFor } from "@/lib/nilBudget";
 import { positionLabel } from "@/lib/positions";
 import { skillValue, scoringKey, scoringLabelFor } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
@@ -422,6 +422,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                 </tr>
               </thead>
               <tbody>
+                {hasNil(sport) && <>
                 {sectionHeader("Value")}
                 <tr>
                   <td style={labelStyle}>Overall</td>
@@ -456,6 +457,7 @@ export function PlayerComparison({ initialIds = [], allPlayers = [], sport = "me
                     ))}
                   </tr>
                 )}
+                </>}
 
                 {sectionHeader("Stats (Most Recent Season)")}
                 {STAT_ROWS.map(row => (

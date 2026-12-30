@@ -552,8 +552,8 @@ def get_player_urls(team_name, slug, year):
 
 # ── Main ───────────────────────────────────────────────────────────────────────
 
-def sync_team_players_from_db(db, dry_run):
-    """Rebuild team_players from players.current_team instead of re-scraping
+def sync_team_players_from_db(db, dry_run, sport="men"):
+    """Rebuild team_players (women's: w_team_players) from players.current_team instead of re-scraping
     Sports-Reference. current_team is kept in sync with Barttorvik every
     pipeline run (torvik_metrics.py), but team_players never was -- it's
     only ever written by this file's own scrape loop below, so a season
@@ -565,13 +565,15 @@ def sync_team_players_from_db(db, dry_run):
     A full delete-then-reinsert, not an upsert: a transferred player's row
     under their OLD team has to actually disappear, not just gain a second
     row under the new one."""
-    print("Fetching on_board players (id, name, current_team, year) …")
+    prefix = "w_" if sport == "women" else ""
+    players_table, team_table = f"{prefix}players", f"{prefix}team_players"
+    print(f"Fetching on_board {players_table} (id, name, current_team, year) …")
     players, page, page_size = [], 0, 1000
     while True:
         # .order("id") is required: paging with .range() and no ORDER BY lets
         # Postgres return a row on two pages and skip another, which crashed
         # the insert below on a duplicate (team, player_id) in Dec 2026.
-        res = db.table("players").select("id, name, current_team, year") \
+        res = db.table(players_table).select("id, name, current_team, year") \
                 .eq("on_board", True).order("id") \
                 .range(page * page_size, (page + 1) * page_size - 1).execute()
         players.extend(res.data or [])
@@ -594,18 +596,18 @@ def sync_team_players_from_db(db, dry_run):
             print(f"  {r}")
         return
 
-    print("Deleting existing team_players rows …")
-    db.table("team_players").delete().not_.is_("id", "null").execute()
+    print(f"Deleting existing {team_table} rows …")
+    db.table(team_table).delete().not_.is_("id", "null").execute()
 
-    print("Inserting fresh team_players rows …")
+    print(f"Inserting fresh {team_table} rows …")
     written = 0
     for i in range(0, len(rows), 500):
         chunk = rows[i:i + 500]
-        db.table("team_players").insert(chunk).execute()
+        db.table(team_table).insert(chunk).execute()
         written += len(chunk)
         if written % 2000 == 0:
             print(f"  ... {written}/{len(rows)} inserted")
-    print(f"\nDone. team_players now has {written} row(s), rebuilt from current_team.")
+    print(f"\nDone. {team_table} now has {written} row(s), rebuilt from current_team.")
 
 
 def parse_args():
@@ -618,6 +620,8 @@ def parse_args():
                     help="Skip scraping entirely; rebuild team_players from players.current_team "
                          "(which torvik_metrics.py already keeps in sync with Barttorvik) instead. "
                          "Use this for a season rollover instead of re-scraping every team.")
+    p.add_argument("--sport", choices=["men", "women"], default="men",
+                    help="Only for --sync-team-players-from-db; scraping is men's only.")
     return p.parse_args()
 
 def main():
@@ -628,7 +632,7 @@ def main():
         # preview against), unlike the normal scrape path below.
         if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
             sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY env vars.")
-        sync_team_players_from_db(create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY), args.dry_run)
+        sync_team_players_from_db(create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY), args.dry_run, args.sport)
         return
 
     if not args.dry_run:

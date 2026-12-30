@@ -24,7 +24,8 @@ export const PlayerCard = memo(function PlayerCard({ player, inRoster, inShortli
       <div className="row-main">
         <div className="row-title">{player.name}</div>
         <div className="row-sub">{player.team} · {positionLabel(player)} · {player.year}</div>
-        <div className="row-sub">
+        {/* valueCeiling={null} = a board with no NIL (women's), so no OVR line */}
+        <div className="row-sub" style={{ display: valueCeiling === null ? "none" : undefined }}>
           <span style={{ fontWeight: 700, color: overallColor(overall) }}>
             {overall != null ? `${overall} OVR` : "Unrated"}
           </span>

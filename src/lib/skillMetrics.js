@@ -4,8 +4,8 @@
 //
 // Adjusted Scoring Efficiency (player_stats.adjusted_sei: Scoring Efficiency
 // moved by shot difficulty) replaces Scoring Efficiency wherever a row has it:
-// men's, 2026-27 (calendar_year 2027) on. Everything else keeps the original:
-// past seasons, the Time Machine, women's, the career ("Overall") blend.
+// 2026-27 (calendar_year 2027) on, both sports. Everything else keeps the
+// original: past seasons, the Time Machine, the career ("Overall") blend.
 //
 // Display only. NIL, OVR and roster/team scores are computed from the original
 // `sei`, by decision (2026-12-23): don't swap this into btpPlayerScore.
@@ -38,9 +38,15 @@ export function scoringLabelFor(players) {
   return (players || []).some(p => scoringKey(p?.stats) === "adjusted_sei") ? ADJ_SCORING_LABEL : SCORING_LABEL;
 }
 
-/** Whether a list of players has shot-profile data (men's live board only), i.e. whether to offer it. */
+/** Whether a list of players has shot-profile data (live boards only), i.e. whether to offer it. */
 export function hasShotProfile(players) {
   return (players || []).some(p => SHOT_PROFILE_METRICS.some(m => num(p?.stats?.[m.key]) != null));
+}
+
+/** Mean of the five skill scores, null if any is missing. Orders the women's lists, which have no NIL. */
+export function skillAverage(stats) {
+  const vals = ["sei", "ath", "ris", "dds", "cdi"].map(k => skillValue(stats, k));
+  return vals.includes(null) ? null : vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
 /** The shot metrics off a vw_players row, for a player's `stats` object. */
