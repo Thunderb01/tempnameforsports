@@ -1368,7 +1368,7 @@ Starts as a mirror of the men's, by request; expect it to be adjusted later.
 - Headshots: ESPN IDs matched on team and name plus height or hometown.
 - Not built for women's yet: traits, projected level.
 - **Ratings account for level of competition (2026-12-30, by request; women's
-  only; built, not saved yet).** Each skill's percentile gets a credit for
+  only; saved the same day).** Each skill's percentile gets a credit for
   conference strength (`LEVEL_WEIGHT`, `adjust_for_level()` in
   `torvik_metrics_w.py`), then is re-ranked within position and shrunk as before.
   - Conference strength, not games played so far: by December high majors have
@@ -1379,8 +1379,10 @@ Starts as a mirror of the men's, by request; expect it to be adjusted later.
     credits them only inside the Overall blend, and needs that season's CSV.
   - The same run groups players by ESPN position (`corrected_bucket()`), so ratings,
     grades, shown positions and archetypes now agree.
-- **Archetypes (2026-12-30): built, not saved yet.** Same rules and labels as the
-  men's. `supabase/womens_archetypes.sql` was run 2026-12-30. Run
+  - Side effect: 143 star labels (98 before; men 69), because the credit lifts high-major
+    players in several skills at once. Raising the women's star cutoffs is undecided.
+- **Archetypes (2026-12-30): saved.** Same rules and labels as the
+  men's. `supabase/womens_archetypes.sql` was run 2026-12-30. To redo them, run
   `python espn_positions_w.py --year 2027`, the ratings (`torvik_metrics_w.py`), then `python assign_archetypes.py --womens --year 2027 --write
   --sync-board`, then bump the women's `sessionBoardVer`.
   - **Groups use ESPN's listed position.** Barttorvik's roles are built around men's
