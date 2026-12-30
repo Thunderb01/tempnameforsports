@@ -1264,11 +1264,17 @@ exactly as it was.**
   come only from players they mark as leaving. Fans see ranges, never exact prices. All
   staff see Misses. Assistant seasons count 0.75. Under four seasons on file, this season's
   rotation helps and parts that need history are locked with a note. Suggestions carry the
-  midseason warning unless `transfer_season_active` is on.
+  "fit, not availability" note unless `transfer_season_active` is on.
 - **Fit is style, not talent** (overall quality is removed from each stat first), so it
   moves a price 8% at most. "To you" = the builder's starting offer + fit + up to 12% for
   minutes marked as opening. It never touches stored NIL, OVR or team scores, and follows
   the Show NIL $ switch.
+- **A role is covered by degree, against the player who held it** (2026-12-30, by request;
+  `roleScore()` in `coachFit.js`): share of his minutes x (70% metrics, 30% position and type).
+  Metrics are percentiles within position and season; only falling short counts. A lineup's % is
+  those scores weighted by each role's minutes. Before, a 4-minute big fully covered a role
+  just by type. On 3,881 past team-to-lineup comparisons the new % tracks next-season margin
+  about twice as well (+1.8 per sd against +0.8), but adds nothing once roster talent is known.
 - **The coach's shortlist leads the suggestions** (2026-12-30, by request): the same per-login
   `shortlistIds` as Build and the Full Board, not shared with staff. Shortlisted players skip
   the level and price filters and carry a caution instead (`cautions()` in `RosterSandbox.jsx`).

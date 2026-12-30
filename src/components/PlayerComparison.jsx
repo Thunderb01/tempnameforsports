@@ -9,9 +9,9 @@ import { skillValue, scoringKey, scoringLabelFor } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
 
 // One color per slot — consistent across the whole comparison
-const SLOT_COLORS = ["#5b9cf6", "#f97316", "#4ade80", "#a78bfa"];
+export const SLOT_COLORS = ["#5b9cf6", "#f97316", "#4ade80", "#a78bfa"];
 
-const STAT_ROWS = [
+export const STAT_ROWS = [
   { label: "PPG",     get: p => p.stats?.ppg,        fmt: v => Number(v).toFixed(1) },
   { label: "RPG",     get: p => p.stats?.rpg,        fmt: v => Number(v).toFixed(1) },
   { label: "APG",     get: p => p.stats?.apg,        fmt: v => Number(v).toFixed(1) },
@@ -124,7 +124,7 @@ function PlayerAutocomplete({ value, onChange, allPlayers, label, color }) {
 }
 
 // ── BtP Metrics side panel ────────────────────────────────────────────────────
-function MetricSidebar({ players, slotIds, gradeIndex }) {
+export function MetricSidebar({ players, slotIds, gradeIndex }) {
   // Same pentagon geometry as PlayerModal
   const cx = 100, cy = 98, r = 58;
   const n = 5;

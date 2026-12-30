@@ -670,6 +670,10 @@ select.input { cursor: pointer; }
 .coach-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
 .coach-row:last-child { border-bottom: 0; }
 .coach-row > :first-child { min-width: 0; }
+.coach-item { border-bottom: 1px solid rgba(255,255,255,.08); }
+.coach-item .coach-row { border-bottom: 0; padding-bottom: 2px; }
+.coach-compare { display: flex; flex-wrap: wrap; gap: 16px; padding: 4px 0 14px; }
+.coach-compare .coach-table { flex: 1 1 260px; margin: 0; }
 .coach-listed { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(91,156,246,.22); font-size: 12px; white-space: nowrap; }
 .coach-muted.coach-open { color: #f5a623; }
 .coach-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }

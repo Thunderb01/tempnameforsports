@@ -791,10 +791,11 @@ export function createRosterBoardHook(cfg) {
       setState(s => ({ ...s, settings }));
     }
 
-    function reset(teamName) {
+    // The Sandbox resets the roster only: the shortlist stays, and committed players it removed come back.
+    function reset(teamName, { rosterOnly = false } = {}) {
       setState(s => ({
         ...s,
-        shortlistIds:  [],
+        ...(rosterOnly ? { removedIncomings: [] } : { shortlistIds: [] }),
         roster:        [],
         statusById:    {},
         retentionById: {},

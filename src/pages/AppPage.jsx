@@ -1630,7 +1630,7 @@ export function AppPage() {
 
         {viewMode === "loading" && <div className="empty">Loading…</div>}
         {viewMode === "sandbox" && (
-          <RosterSandbox key={activeTeam} board={board} profile={coachProfile} midseason={!transferSeasonActive} onOpenPlayer={handleOpenModal} />
+          <RosterSandbox key={activeTeam} team={activeTeam} board={board} profile={coachProfile} midseason={!transferSeasonActive} onOpenPlayer={handleOpenModal} />
         )}
 
         {/* ── Build mode ──────────────────────────────────────────────────── */}
@@ -1699,7 +1699,7 @@ export function AppPage() {
                   )}
                 </div>
                 {boardMode === "domestic" && coachProfile && fitFirst && !portalOnly && !transferSeasonActive && (
-                  <div className="row-sub">It's midseason. These players are on other teams right now and may never enter the transfer portal.</div>
+                  <div className="row-sub">During the season, players are suggested based on fit, not availability.</div>
                 )}
                 <FilterChips
                   items={[

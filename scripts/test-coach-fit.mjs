@@ -15,19 +15,20 @@ eq(block(/^BUCKETS = \[(.*?)\]/ms), C.BUCKETS, "BUCKETS");
 eq(block(/^FAMILIES = \[(.*?)\]/ms), C.FAMILIES, "FAMILIES");
 eq(block(/^TRAITS = dict\((.*?)\)\nTK/ms), C.TRAITS, "TRAITS");
 eq(block(/^SKILLS = \[(.*?)\]\n/ms), C.SKILLS.map(s => s.key), "SKILLS");
+eq(block(/^METRICS = \[(.*?)\]/ms), C.METRICS, "METRICS");
+eq(block(/^STATS = \[(.*?)\]/ms), C.STATS, "STATS");
 eq(Number(py.match(/^MAX_FIT_PCT = (\d+)/m)[1]), C.MAX_FIT_PCT, "MAX_FIT_PCT");
 for (const f of C.FAMILIES) ok(C.FAMILY_PLURAL[f] && !C.typeName("Wing", f).includes("undefined"), `${f} has a name`);
 
 // Reading a fit row.
 const id = "86ab6e58-8412-4000-8000-000000000000";
 const profile = {
-  cf: { Guard: 0.9 }, past: [["Old Player", 2020, "Purdue", "Floor General", 12.1]],
-  fit: { "86ab6e5884": [90, 0, 1, 0, 70, 28, 0, 9, -10], "aaaaaaaaaa": [null, 0, 7, 1, 40, 9] },
+  cf: { Guard: 0.9 },
+  fit: { "86ab6e5884": [90, 0, 1, 0, 70, 28, 80, 60, 50, 40, 30], "aaaaaaaaaa": [null, 0, 7, 1, 40, 9, 5, 5, 5, 5, 5] },
 };
 const read = C.fitFor(profile, id);
 eq([read.fit, read.bucket, read.family, read.minutes, read.finalSeason], [90, "Guard", "Scorer", 28, false]);
-eq(read.why, ["High 3-point accuracy", "Low shots at the rim"]);
-eq(read.similar.name, "Old Player");
+eq(read.pct, [80, 60, 50, 40, 30]);
 eq(C.fitFor(profile, "aaaaaaaa-aa00").fit, null, "unknown fit stays unknown");
 eq(C.fitFor(profile, "missing"), null);
 eq(C.fitFor(null, id), null, "no profile");
@@ -52,39 +53,50 @@ ok(!C.isRealistic(at("HM Starter"), "MM+"), "projected above the level");
 ok(!C.isRealistic({}, "LM"), "no projection");
 
 // Filling roles.
-const role = (bucket, family) => ({ bucket, family }), man = (name, bucket, family, minutes = 20) => ({ name, bucket, family, minutes });
-eq(C.roleMatch(man("", "Guard", "Scorer"), role("Guard", "Scorer")), 1);
-eq(C.roleMatch(man("", "Wing", "Scorer"), role("Guard", "Scorer")), 0.75);
+const near = (a, b, m) => ok(Math.abs(a - b) < 1e-9, m ?? `${a} is ${b}`);
+const role = (bucket, family, minutes = 20, pct) => ({ bucket, family, minutes, pct });
+const man = (name, bucket, family, minutes = 20, pct) => ({ name, bucket, family, minutes, pct });
+near(C.roleMatch(man("", "Guard", "Scorer"), role("Guard", "Scorer")), 1);
+near(C.roleMatch(man("", "Wing", "Scorer"), role("Guard", "Scorer")), 0.7);
 eq(C.roleMatch(man("", "Forward", "Scorer"), role("Guard", "Scorer")), 0, "two positions away");
-eq(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Role")), 1, "a Role spot takes any type");
+near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Role")), 1, "a Role spot takes any type");
+near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Scorer")), 0.6, "wrong type");
+eq(C.skillMatch({ pct: [90, 90, 90, 90, 90] }, { pct: [50, 50, 50, 50, 50] }), 1, "being better is never held against a player");
+ok(C.skillMatch({ pct: [40, 90, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }) < C.skillMatch({ pct: [90, 0, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }),
+  "falling short counts most where the past player was strong");
+eq(C.skillMatch({}, { pct: [1, 1, 1, 1, 1] }), null);
+// San Francisco: same type and similar percentiles, but 4 minutes a game against 13.
+const odonnell = role("Big", "Rim", 13, [4, 46, 11, 40, 33]);
+const tyson = C.roleScore(man("Tyson", "Big", "Rim", 4, [32, 46, 36, 32, 33]), odonnell);
+ok(tyson > 0.25 && tyson < 0.35, `Tyson covers ${tyson} of O'Donnell's role`);
+eq(C.roleScore(man("O'Donnell", "Big", "Rim", 26, [87, 77, 78, 48, 83]), odonnell), 1, "never over 100%");
+eq(C.roleScore(man("", "Big", "Rim", 0), odonnell), 0, "no minutes, nothing covered");
+
 const roles = [role("Guard", "Scorer"), role("Wing", "Scorer")];
 const pair = [man("A", "Guard", "Scorer"), man("B", "Wing", "Scorer")];
 eq(C.fillRoles(pair, roles).filled.map(p => p.name), ["A", "B"]);
-eq(C.fillRoles(pair, roles).percent, 100);
-eq(C.fillRoles([man("W", "Wing", "Scorer"), man("F", "Forward", "Scorer")], roles).filled.map(p => p.name), ["W", "F"],
-  "moves a player over when that fills both");
-eq(C.fillRoles([], roles), { filled: [null, null], percent: 0 });
-eq(C.fillRoles([man("X", "Guard", "Rim")], roles).percent, 0, "wrong type doesn't cover a role");
+eq([C.fillRoles(pair, roles).percent, C.fillRoles(pair, roles).scores], [100, [100, 100]]);
+eq(C.fillRoles([], roles), { filled: [null, null], scores: [0, 0], percent: 0 });
+eq(C.fillRoles([man("H", "Guard", "Scorer", 10)], [role("Guard", "Scorer", 30), role("Big", "Rim", 10)]).percent, 25, "a role counts by its minutes");
 // Exact: the same as trying every assignment, whatever order players come in.
 let seed = 7;
 const pick = a => a[(seed = seed * 48271 % 2147483647) % a.length];
 for (let t = 0; t < 60; t++) {
-  const rs = Array.from({ length: 4 }, () => role(pick(C.BUCKETS), pick(["Scorer", "Rim", "Role"])));
-  const ps = Array.from({ length: 5 }, (_, i) => man("p" + i, pick(C.BUCKETS), pick(["Scorer", "Rim"])));
-  const brute = (i, used) => i === rs.length ? 0 : Math.max(brute(i + 1, used), ...ps.map((p, k) => {
-    const m = C.roleMatch(p, rs[i]);
-    return used.has(k) || m < 0.75 ? 0 : m + brute(i + 1, new Set([...used, k]));
-  }));
-  const res = C.fillRoles(ps, rs);
-  eq(res.percent, Math.round(100 * brute(0, new Set()) / 4), "best assignment");
+  const rs = Array.from({ length: 4 }, () => role(pick(C.BUCKETS), pick(["Scorer", "Rim", "Role"]), pick([10, 20, 30])));
+  const ps = Array.from({ length: 5 }, (_, i) => man("p" + i, pick(C.BUCKETS), pick(["Scorer", "Rim"]), pick([5, 15, 30])));
+  const brute = (i, used) => i === rs.length ? 0 : Math.max(brute(i + 1, used), ...ps.map((p, k) =>
+    used.has(k) ? 0 : C.roleScore(p, rs[i]) * rs[i].minutes + brute(i + 1, new Set([...used, k]))));
+  const res = C.fillRoles(ps, rs), total = rs.reduce((s, r) => s + r.minutes, 0);
+  ok(Math.abs(res.percent - 100 * brute(0, new Set()) / total) <= 0.5 + 1e-9, "best assignment");
   eq(C.fillRoles([...ps].reverse(), rs).percent, res.percent, "player order doesn't matter");
 }
 
-// Suggestions: identical open roles don't repeat a player.
+// Suggestions: nobody twice, and only players who'd cover more than whoever is there now.
 const pool = Array.from({ length: 8 }, (_, i) => ({ ...man("s" + i, "Big", "Rim"), fit: 10 * i, overall: 50 }));
 const [one, two] = C.suggestFor([role("Big", "Rim"), role("Big", "Rim")], pool);
 eq(one.map(p => p.name), ["s7", "s6", "s5"]);
 eq(two.map(p => p.name), ["s4", "s3", "s2"]);
+eq(C.suggestFor([{ ...role("Big", "Rim", 40), have: 0.55 }], pool), [[]], "20 of 40 minutes is no improvement on 55%");
 
 // Shortlist: one place each, best match first, spread over identical roles, unknown types aside.
 const listed = (name, bucket, family, fit = 50, hasType = true) => ({ ...man(name, bucket, family), fit, overall: 50, hasType });

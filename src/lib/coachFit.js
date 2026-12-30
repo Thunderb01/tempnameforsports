@@ -10,6 +10,9 @@ export const TRAITS = [
   "Threes taken", "3-point accuracy", "Shots at the rim", "Assist rate", "Steals", "Blocks",
   "Offensive rebounding", "Defensive rebounding", "Height",
 ];
+/** The five metrics and the plain stats a player is compared on, in the order the rows carry them. */
+export const METRICS = ["sei", "ath", "ris", "dds", "cdi"];
+export const STATS = ["ppg", "rpg", "apg", "usg", "ast_tov", "fg_pct", "3p_pct", "ft_pct"];
 export const SKILLS = [
   { key: "ts",  label: "Scoring efficiency",      show: v => `${v.toFixed(0)}% TS` },
   { key: "rim", label: "Finishing at the rim",    show: v => `${v.toFixed(0)}%` },
@@ -54,13 +57,8 @@ export const playerKey = id => String(id ?? "").replace(/-/g, "").slice(0, 10);
 export function fitFor(profile, id) {
   const row = profile?.fit?.[playerKey(id)];
   if (!row) return null;
-  const [fit, b, f, final, overall, minutes, like, ...why] = row;
-  const [n, s, t, a, ppg] = profile.past?.[like] ?? [];
-  return {
-    fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes,
-    similar: n ? { name: n, season: s, team: t, archetype: a, ppg } : null,
-    why: why.map(k => `${k > 0 ? "High" : "Low"} ${TRAITS[Math.abs(k) - 1].toLowerCase()}`),
-  };
+  const [fit, b, f, final, overall, minutes, ...pct] = row;
+  return { fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes, pct };
 }
 
 // The most each reason can move a price. Fit's cap is small because its measured effect is.
@@ -107,74 +105,104 @@ export function blueprints(profile) {
   const own = (profile.bp ?? []).map(s => profile.t8.find(q => q.s === s)).filter(Boolean).map(q => ({ ...q, own: true }));
   return own.length >= 2 ? own : [...own, ...(profile.lb ?? [])].slice(0, 4);
 }
-/** [name, bucket, family, ...] rows -> roles. The first five played the most minutes. */
-export const rolesOf = eight => eight.e.map(([was, bucket, family]) => ({ was, bucket, family }));
+/** Top-eight rows -> roles: who held each one, their minutes, metric percentiles and plain stats. Most minutes first. */
+export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats]) =>
+  ({ was, bucket, family, archetype, minutes, pct, stats }));
 
-const roleWeight = i => (i < 5 ? 1 : 0.6);
-const MIN_MATCH = 0.75;
+const SKILL_SHARE = 0.7;      // the rest is position and type
+const DEFAULT_MINUTES = 20;   // a role with no minutes on file
+/** A role covered less than this still needs someone. */
+export const NEED = 0.6;
 
-/** 0-1: half for position (one step away counts half), half for type. A "Role" spot takes any type. */
+/** 0-1: 60% position (one step away counts half), 40% type. A "Role" spot takes any type. 0 when two positions away. */
 export function roleMatch(player, role) {
   const steps = Math.abs(BUCKETS.indexOf(player.bucket) - BUCKETS.indexOf(role.bucket));
-  const position = steps === 0 ? 1 : steps === 1 ? 0.5 : 0;
-  return position && 0.5 * position + (role.family === "Role" || player.family === role.family ? 0.5 : 0);
+  if (steps > 1) return 0;
+  return (steps ? 0.3 : 0.6) + (role.family === "Role" || player.family === role.family ? 0.4 : 0);
 }
 
 /**
- * Best possible way to fill the roles, each player used once. Returns
- * { filled: player or null per role, percent }. Exact (every set of filled roles is tried), so
- * the order players are listed in never changes the percentage.
+ * 0-1: how close a player comes to the one who held the role, metric by metric. Only falling short
+ * counts, and it counts most where that player was strong. null when either has no metrics.
+ */
+export function skillMatch(player, role) {
+  let short = 0, all = 0;
+  METRICS.forEach((_, i) => {
+    const had = role.pct?.[i], has = player.pct?.[i];
+    if (had == null || has == null) return;
+    short += (had + 20) * Math.max(0, had - has);
+    all += (had + 20) * 100;
+  });
+  return all ? 1 - short / all : null;
+}
+
+/** 0-1: how much of a past player's role this player covers: their share of the minutes x how well they match. */
+export function roleScore(player, role) {
+  const match = roleMatch(player, role), skill = skillMatch(player, role);
+  if (!match) return 0;
+  const minutes = Math.min(1, (player.minutes || 0) / (role.minutes || DEFAULT_MINUTES));
+  return minutes * (skill == null ? match : SKILL_SHARE * skill + (1 - SKILL_SHARE) * match);
+}
+
+/**
+ * Best possible way to fill the roles, each player used once. Returns { filled: player or null per
+ * role, scores: 0-100 per role, percent }, where percent is the scores weighted by the minutes each
+ * role had. Exact (every set of filled roles is tried), so player order never changes it.
  */
 export function fillRoles(players, roles) {
-  const size = 1 << roles.length;
+  const size = 1 << roles.length, weight = roles.map(r => r.minutes || DEFAULT_MINUTES);
+  const table = players.map(p => roles.map(r => roleScore(p, r)));
   let best = new Array(size).fill(-1);
   best[0] = 0;
-  const took = players.map(p => {
+  const took = table.map(m => {
     const next = best.slice(), role = new Array(size).fill(-1);
-    const m = roles.map(r => roleMatch(p, r));
     for (let set = 0; set < size; set++) {
       if (best[set] < 0) continue;
       roles.forEach((_, i) => {
-        if (set >> i & 1 || m[i] < MIN_MATCH) return;
-        const with_ = set | 1 << i, score = best[set] + m[i] * roleWeight(i) + (p.minutes || 0) / 1e4;
+        if (set >> i & 1 || !m[i]) return;
+        const with_ = set | 1 << i, score = best[set] + m[i] * weight[i];
         if (score > next[with_]) { next[with_] = score; role[with_] = i; }
       });
     }
     best = next;
     return role;
   });
-  let set = best.indexOf(Math.max(...best));
-  const filled = roles.map(() => null);
+  const top = Math.max(...best);
+  let set = best.indexOf(top);
+  const filled = roles.map(() => null), scores = roles.map(() => 0);
   for (let k = players.length - 1; k >= 0; k--) {
     const i = took[k][set];
-    if (i >= 0) { filled[i] = players[k]; set ^= 1 << i; }
+    if (i >= 0) { filled[i] = players[k]; scores[i] = Math.round(100 * table[k][i]); set ^= 1 << i; }
   }
-  const total = roles.reduce((s, _, i) => s + roleWeight(i), 0);
-  const got = roles.reduce((s, r, i) => s + (filled[i] ? roleMatch(filled[i], r) * roleWeight(i) : 0), 0);
-  return { filled, percent: total ? Math.round(100 * got / total) : 0 };
+  const total = weight.reduce((s, w) => s + w, 0);
+  return { filled, scores, percent: total ? Math.round(100 * top / total) : 0 };
 }
 
-/** Three players per open role. Two identical open roles get different players. */
+/** Three players per open role, better there than whoever has it now (`role.have`, 0-1). Nobody is suggested twice. */
 export function suggestFor(openRoles, candidates, each = 3) {
-  const seen = {};
-  const ranked = [...candidates].sort((a, b) => matchScore(b) - matchScore(a));
+  const used = new Set();
   return openRoles.map(role => {
-    const key = role.bucket + role.family, from = seen[key] ?? 0;
-    seen[key] = from + each;
-    return ranked.filter(p => p.bucket === role.bucket && (role.family === "Role" || p.family === role.family)).slice(from, from + each);
+    const picks = candidates
+      .filter(p => !used.has(p) && p.bucket === role.bucket && (role.family === "Role" || p.family === role.family))
+      .map(p => ({ p, score: roleScore(p, role) }))
+      .filter(x => x.score > (role.have ?? 0))
+      .sort((a, b) => (50 * b.score + matchScore(b.p) / 2) - (50 * a.score + matchScore(a.p) / 2))
+      .slice(0, each).map(x => x.p);
+    picks.forEach(p => used.add(p));
+    return picks;
   });
 }
 
 /**
- * Each shortlisted player goes under the one open role they match best (on a tie, the role with
- * the fewest so far, best player first). Whoever matches none, or has no type yet, is in `other`.
+ * Each shortlisted player goes under the one open role they cover most of (on a tie, the role with
+ * the fewest so far, best player first). Whoever covers under half of every role is in `other`.
  */
 export function placeShortlist(openRoles, shortlisted) {
   const byRole = openRoles.map(() => []), other = [];
   for (const p of [...shortlisted].sort((a, b) => matchScore(b) - matchScore(a))) {
-    const match = openRoles.map(r => (p.hasType ? roleMatch(p, r) : 0));
-    const best = match.reduce((k, m, i) =>
-      (m >= MIN_MATCH && (k < 0 || m > match[k] || (m === match[k] && byRole[i].length < byRole[k].length)) ? i : k), -1);
+    const score = openRoles.map(r => (p.hasType ? roleScore(p, r) : 0));
+    const best = score.reduce((k, m, i) =>
+      (m >= 0.5 && (k < 0 || m > score[k] || (m === score[k] && byRole[i].length < byRole[k].length)) ? i : k), -1);
     (best < 0 ? other : byRole[best]).push(p);
   }
   return { byRole, other };

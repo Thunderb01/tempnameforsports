@@ -58,6 +58,8 @@ FIRST = 2010                         # first season with play-by-play data
 ASSISTANT_WEIGHT = 0.75
 HALF_LIFE = 4                        # seasons
 NIL_ERA = 2022                       # seasons from here on count 1.25x
+METRICS = ["sei", "ath", "ris", "dds", "cdi"]   # percentiles within position and season; METRICS in coachFit.js
+STATS = ["ppg", "rpg", "apg", "usg", "ast_tov", "fg_pct", "3p_pct", "ft_pct"]   # STATS in coachFit.js
 PRICES = "data/past_player_prices.csv.gz"
 THIN_HISTORY = 4                     # below this many seasons, this season's rotation helps
 MAX_FIT_PCT = 8                      # most that fit moves a price (MAX_FIT_PCT in coachFit.js)
@@ -131,7 +133,9 @@ def box_season(year):
         "rim": (100 * n("rimmade") / rim).where(rim >= 25), "tp": (100 * n("TPM") / threes).where(threes >= 30),
         "tpr": threes / minutes * 40, "ft": (100 * n("FTM") / fts).where(fts >= 25), "ast": n("AST_per"),
         "to": n("TO_per"), "orb": n("ORB_per"), "drb": n("DRB_per"), "stl": n("stl_per"),
-        "blk": n("blk_per"), "pf": n("pfr"), "usg_raw": n("usg")})
+        "blk": n("blk_per"), "pf": n("pfr"), "usg_raw": n("usg"),
+        "rpg": n("treb"), "apg": n("ast"), "ast_tov": n("ast/tov"), "fg_pct": 100 * (n("twoPM") + n("TPM")) / (n("twoPA") + threes),
+        "3p_pct": 100 * n("TPM") / threes, "ft_pct": 100 * n("FTM") / fts})
 
 
 def load_history(prices):
@@ -140,12 +144,13 @@ def load_history(prices):
         labels = pd.DataFrame([r for rows in ex.map(label_season, years) for r in rows])
     box = pd.concat([box_season(y) for y in years]).dropna(subset=["pid"]).drop_duplicates(["season", "pid"])
     P = quiet(load_players).drop(columns="usg")
-    for extra in (labels, box[["season", "pid", "height"]], prices):
+    shown = ["height", "rpg", "apg", "usg_raw", "ast_tov", "fg_pct", "3p_pct", "ft_pct"]
+    for extra in (labels, box[["season", "pid"] + shown], prices):
         P = P.merge(extra, on=["season", "pid"], how="left")
     P = P.sort_values(["pid", "season"]).reset_index(drop=True)
     P["fam"] = P.base.map(fam)
     add_traits(P)
-    return P, box.drop(columns="height").rename(columns={"usg_raw": "usg"})
+    return P, box.drop(columns=shown[:3] + shown[4:]).rename(columns={"usg_raw": "usg"})
 
 
 def add_traits(P):
@@ -368,9 +373,11 @@ class Study:
 
         e = P[(P.season <= LAST) & P.pos_bucket.notna() & (P.GP >= 8)]
         e = e.sort_values("Min_per", ascending=False).groupby(["team", "season"]).head(8)
-        self.eights = {key: [[q.player_name, q.pos_bucket, q.fam if isinstance(q.fam, str) else "Role",
-                              q.label if isinstance(q.label, str) else "Role player", num(q.mp, 0)]
-                             for q in d.itertuples()]
+        self.eights = {key: [[q["player_name"], q["pos_bucket"], q["fam"] if isinstance(q["fam"], str) else "Role",
+                              q["label"] if isinstance(q["label"], str) else "Role player", num(q["mp"], 0),
+                              [num(q[m], 0) for m in METRICS],
+                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS]]
+                             for q in d.to_dict("records")]
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
         self.level = P.groupby(["team", "season"]).lvl.first().to_dict()
@@ -423,7 +430,7 @@ class Study:
         counts = x.groupby("pos_bucket").size()
         style = {b: v for b, v in style.items() if counts.get(b, 0) >= (2 if thin else 4)}
         out["cf"] = {b: num(weight[b] / (weight[b] + 4), 2) for b in style}
-        out["past"], out["fit"] = self.fits(x[x.season <= LAST], style, team, thin)
+        out["fit"] = self.fits(style, team, thin)
         me = self.live[(self.live.team == team) & (self.live.mp >= 4)].sort_values("mp", ascending=False)
         out["rot"] = [[q.player_name, q.pos_bucket, q.fam if isinstance(q.fam, str) else "Role", q.label, num(q.mp, 0)]
                       for q in me[me.mp >= 8].itertuples()]
@@ -520,37 +527,26 @@ class Study:
             out += [group(n, kind, g) for n, g in groups if len(g) >= 4 and not n.startswith("Role")]
         return out
 
-    def fits(self, x, style, team, thin):
-        """{player key: [fit, bucket, family, final season?, overall, minutes, similar past player, reasons...]}"""
-        old = x.sort_values("W", ascending=False).drop_duplicates("pid").head(90)
-        used, rows = {}, {}
-        for b, i in enumerate(BUCKETS):
+    def fits(self, style, team, thin):
+        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric]}"""
+        def row(q, fit, overall):
+            f = q["fam"] if isinstance(q["fam"], str) else "Role"
+            return [fit, BUCKETS.index(q["pos_bucket"]), FAMILIES.index(f), int(q["final"]), overall, int(round(q["mp"])),
+                    *(num(q[m], 0) for m in METRICS)]
+
+        rows = {}
+        for i in BUCKETS:
             z = self.pool[self.pool.pos_bucket == i]
             v = style.get(i)
-            A = z[Q].values
-            rank = pd.Series(A @ v).rank(pct=True, method="first").values if v is not None else None
-            o = old[old.pos_bucket == i]
-            for n, q in enumerate(z.itertuples()):
-                f = FAMILIES.index(q.fam) if isinstance(q.fam, str) else FAMILIES.index("Role")
+            rank = pd.Series(z[Q].values @ v).rank(pct=True, method="first").values if v is not None else None
+            for n, q in enumerate(z.to_dict("records")):
                 # A new coach's own players made the profile, so their fit says nothing.
-                fit = None if v is None or (thin and q.team == team) else max(1, int(round(100 * rank[n])))
-                row = [fit, b, f, int(q.final), int(round(100 * q.overall)), int(round(q.mp))]
-                if fit is not None and fit >= 60 and q.team != team:
-                    like = -1
-                    if len(o):
-                        d = ((o[Q].values - A[n]) ** 2).sum(1) + 2 * (o.quality.values - q.quality) ** 2
-                        like = used.setdefault(o.index[int(np.argmin(d))], len(used))
-                    match = A[n] * v
-                    why = [k for k in np.argsort(-match) if match[k] > 0 and abs(A[n][k]) >= .08][:3]
-                    row += [like] + [int((k + 1) * np.sign(A[n][k])) for k in why]
-                rows[q.key] = row
+                fit = None if v is None or (thin and q["team"] == team) else max(1, int(round(100 * rank[n])))
+                rows[q["key"]] = row(q, fit, int(round(100 * q["overall"])))
         # The coach's own bench is on the roster too, even with too few minutes for a fit.
-        for q in self.live[self.live.team == team].itertuples():
-            f = q.fam if isinstance(q.fam, str) else "Role"
-            rows.setdefault(q.key, [None, BUCKETS.index(q.pos_bucket), FAMILIES.index(f), int(q.final), 0, int(round(q.mp))])
-        past_players = [[q.player_name, int(q.season), q.team, q.label, num(q.ppg)]
-                        for q in (old.loc[k] for k in used)]
-        return past_players, rows
+        for q in self.live[self.live.team == team].to_dict("records"):
+            rows.setdefault(q["key"], row(q, None, 0))
+        return rows
 
     # ── The fan page: ranges only, never an exact price ──
     def fan_page(self, name, cs, t):
