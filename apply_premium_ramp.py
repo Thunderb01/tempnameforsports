@@ -46,7 +46,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from code_version import require_current_code
+from repo_guard import stop_if_outdated
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -138,7 +138,7 @@ def main():
     ap.add_argument("--out", default="premium_ramp_preview.csv")
     args = ap.parse_args()
     if args.write:
-        require_current_code()
+        stop_if_outdated()
 
     db = Rest()
     # Refuse if the migration isn't complete: without the view column the

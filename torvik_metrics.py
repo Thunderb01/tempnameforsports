@@ -91,8 +91,9 @@ try:
 except ImportError:
     sys.exit("Run: pip install supabase")
 
-from code_version import require_current_code
+from bulk_save import Saver, finish
 from db_retry import run_query
+from repo_guard import stop_if_outdated
 from off_ball_shooting import load_prior_threes, nil_score_bonus, off_ball_shooters
 
 try:
@@ -139,6 +140,8 @@ def parse_args():
     p.add_argument("--year",    type=int, default=2026,
                    help="Calendar year of this dataset (e.g. 2025 or 2026). Controls which player_stats row is written.")
     p.add_argument("--dry-run",        action="store_true")
+    p.add_argument("--one-by-one", action="store_true",
+                   help="Save one row at a time, the slower backup to bulk_save.py's groups")
     p.add_argument("--skip-matched",   action="store_true",
                    help="Skip players that already have cdi written in player_stats")
     p.add_argument("--use-torvik-data", action="store_true",
@@ -1776,7 +1779,7 @@ def main():
     args = parse_args()
 
     if not args.dry_run:
-        require_current_code()
+        stop_if_outdated()
 
     if args.repair_positions_from:
         # Repair mode needs to read current players rows even on --dry-run,
@@ -2228,6 +2231,9 @@ def main():
     unmatched      = 0
     unmatched_rows = []
     nil_changes    = []
+    if not args.dry_run:
+        save_players = Saver(db, "players", ("name", "source"), one_by_one=args.one_by_one or None)
+        save_stats   = Saver(db, "player_stats", ("player_id",), one_by_one=args.one_by_one or None)
 
     for _, row in df.iterrows():
         name = str(row.get("player_name", "")).strip()
@@ -2510,7 +2516,7 @@ def main():
                     player_patch["nil_valuation_overall"] = nil_overall
 
             if player_patch:
-                run_query(db.table("players").update(player_patch).eq("id", player_id))
+                save_players.update(player_id, player_patch)
                 if nil is not None:
                     old_nil = player_nil_lookup.get(player_id)
                     changed = old_nil is None or abs(nil - old_nil) > 1
@@ -2560,7 +2566,7 @@ def main():
 
         stats_id = stats_lookup.get((player_id, args.year))
         if stats_id:
-            run_query(db.table("player_stats").update(stats_patch).eq("id", stats_id))
+            save_stats.update(stats_id, stats_patch)
         else:
             run_query(db.table("player_stats").insert({
                 **stats_patch,
@@ -2590,6 +2596,8 @@ def main():
 
     if args.dry_run:
         print("(dry-run — nothing written)")
+    else:
+        finish(save_players, save_stats)
 
 
 if __name__ == "__main__":

@@ -347,6 +347,8 @@ def parse_args():
                                  "else data/trank_data_<year>.csv; women's: data/trank_ncaaw_<year>.csv)")
     p.add_argument("--preview-csv", help="Write every player's inputs + assignment to this CSV")
     p.add_argument("--write", action="store_true", help="Store results on the season's stats rows")
+    p.add_argument("--one-by-one", action="store_true",
+                   help="Save one row at a time, the slower backup to bulk_save.py's groups")
     p.add_argument("--sync-board", action="store_true",
                    help="Also copy the label to players.archetype/archetypes (skips archetype_override). "
                         "Refused while the old archetype_defs table still has rows.")
@@ -469,6 +471,7 @@ def main():
         print("Report only — re-run with --write to store results.")
         return
 
+    from bulk_save import Saver, finish
     from db_retry import run_query
 
     if args.sync_board:
@@ -481,10 +484,12 @@ def main():
     def _clean(v):
         return None if isinstance(v, float) and math.isnan(v) else v
 
+    save_stats   = Saver(db, sport["stats"], ("player_id",), one_by_one=args.one_by_one or None)
+    save_players = Saver(db, sport["players"], ("name", "source"), one_by_one=args.one_by_one or None)
     print(f"Writing {len(records)} rows to {sport['stats']} …")
     for i, r in enumerate(records, 1):
         res = r["result"]
-        run_query(db.table(sport["stats"]).update({
+        save_stats.update(r["stats_id"], {
             "archetype":          res["label"],
             "archetype_base":     res["base"],
             "archetype_elite":    res["elite"],
@@ -500,14 +505,15 @@ def main():
                 **{k: _clean(v) for k, v in r["inputs"].items()},
                 **{f"{k}_score": _clean(r["scores"].get(k)) for k in A.COMPOSITES},
             })),
-        }).eq("id", r["stats_id"]))
+        })
         if args.sync_board and r["player"].get("archetype_override") is None:
-            run_query(db.table(sport["players"]).update({
+            save_players.update(r["player"]["id"], {
                 "archetype": res["label"],
                 "archetypes": [res["label"]],
-            }).eq("id", r["player"]["id"]))
+            })
         if i % 500 == 0:
             print(f"  {i}/{len(records)}")
+    finish(save_stats, save_players)
     print("Done.")
 
 
