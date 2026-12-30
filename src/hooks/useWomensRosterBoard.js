@@ -1,6 +1,7 @@
 import { createRosterBoardHook } from "./useRosterBoard";
 
 const WOMENS_CONFIG = {
+  sport:                      "women",
   vwPlayersTable:             "vw_w_players",
   teamPlayersTable:           "w_team_players",
   internationalPlayersTable:  "w_international_players",
