@@ -970,17 +970,17 @@ carries. Decisions, all by request:
 
 ---
 
-### 2027 season data: what's loaded, and where (last refresh 2026-12-25)
+### 2027 season data: what's loaded, and where (last refresh 2026-12-30)
 
 Start here before building archetypes or checking stats.
 - **Source files in the repo**, both pulled from Barttorvik on the same day
   and matched by `torvik_pid`:
-  - `data/torvik_2027.csv`: advanced stats, 5,213 players, with the header
+  - `data/torvik_2027.csv`: advanced stats, 5,227 players, with the header
     added by `parse_trank_response()`. This is the live CSV.
     `data/trank_data_2027.csv` is a stale Nov 8 precursor: never pass it to
     `run_season_pipeline.py`. Its board-cleanup step would take ~950
     current players off the board.
-  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,949
+  - `data/2027_pbp_playerstat_array.json`: play-by-play shot data, 4,966
     players. The raw made/missed/assisted counts per zone (rim, mid, three,
     dunk) exist **only in this file**. The database stores just the derived
     percentages.
@@ -990,24 +990,28 @@ Start here before building archetypes or checking stats.
   `torvik_metrics.py` in the same run. So the archetype prerequisite "PBP
   assisted-share data in Supabase" (see Archetypes v2 below) is met for
   2027. The old `archetype_defs` still need clearing before going live.
+- **Dec 29: an outdated checkout ran the pipeline on live data.** Old formulas
+  came back (DDS from season-total stops, $20M HM budget) and the old
+  unordered paging crash left 203 players out of `team_players`. The Dec 30 run
+  replaced all of it. Run `git pull` before any pipeline run.
 - **Known gaps in this load:**
   - The CSV is missing one game per pair for Villanova vs Saint Joseph's and
     UNLV vs Washington St. The PBP file has both games, so 32 players are
     one game off between the two files. The export had no date filter, so
     this is Barttorvik-side.
-  - 13 CSV players can't be created and stay off the board. Each has an old
+  - 15 CSV players can't be created and stay off the board. Each has an old
     no-`torvik_pid` row from `scraper_to_supabase.py` (source `program`)
     that blocks the insert via `UNIQUE (name, current_team, source)`.
     Examples: Tommy Humphries (St. Thomas), CJ Parker (Old Dominion),
     Howard Eisley Jr. (Michigan). The one-time repair pass described at the
     top of this file would fix them. Not done.
-  - 2 PBP players have no `players` row for the same reason and get no
+  - 6 PBP players have no `players` row for the same reason and get no
     assisted shares.
-  - Final state after the Dec 25 run: 5,200 players on the board, each with
-    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,366 have
+  - Final state after the Dec 30 run: 5,212 players on the board, each with
+    a 2027 `player_stats` row carrying cdi/shot_difficulty/NIL. 4,389 have
     `assisted_pct_rim`; the rest made no rim shots, so it's null by design.
     No repeated `torvik_pid`, no repeated `(player_id, calendar_year)`, and
-    `team_players` has 5,200 rows.
+    `team_players` has 5,212 rows.
 - **Running the pipeline from a Claude Code cloud session** needs the
   `tempnameforsports` environment, which can reach Supabase and has its key.
   The `Default` environment can't. Long runs hit dropped connections
