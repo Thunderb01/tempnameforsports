@@ -74,9 +74,10 @@ export function fitPct(profile, player) {
 }
 /**
  * What each level pays for a player's impact, from every priced player on the board:
- * { HM: { bench, rate }, ... }. `bench` is a deep-bench player's projected impact there (only 1 in 20
+ * { HM: { bench, floor, rate }, ... }. `bench` is a deep-bench player's projected impact there (only 1 in 20
  * rate lower). `rate` is dollars per point above that, per minute a game. It's set so a level's
- * players are worth, all together, exactly what the market pays for them.
+ * players are worth, all together, exactly what the market pays for them. `floor` is the middle price
+ * of its deep-bench players: even they aren't free.
  * players = [{ tier, proj, minutes, price }].
  */
 export function impactPrices(players) {
@@ -86,7 +87,8 @@ export function impactPrices(players) {
     if (rows.length < 50) continue;
     const bench = rows.map(p => p.proj).sort((a, b) => a - b)[Math.floor(0.05 * (rows.length - 1))];
     const points = rows.reduce((t, p) => t + Math.max(0, p.proj - bench) * p.minutes, 0);
-    if (points > 0) out[tier] = { bench, rate: rows.reduce((t, p) => t + p.price, 0) / points };
+    const low = rows.filter(p => p.proj <= bench).map(p => p.price).sort((a, b) => a - b);
+    if (points > 0) out[tier] = { bench, floor: low[Math.floor(low.length / 2)], rate: rows.reduce((t, p) => t + p.price, 0) / points };
   }
   return out;
 }
@@ -94,13 +96,13 @@ export function impactPrices(players) {
 /**
  * Program Value: what this level pays for the impact a player is projected to add over `minutes` a game,
  * moved for style fit. `scale` = the program's budget next to a normal one at its level; `cap` = the most
- * it would pay one player. Returns the steps too, so the page can show how it got there.
+ * it would pay one player. Never below the level's `floor`. Returns the steps too, so the page can show how it got there.
  */
 export function valueToProgram({ proj, minutes, fit = 0, level, scale = 1, cap = Infinity }) {
   if (proj == null || !level) return null;
   const above = Math.max(0, proj - level.bench), rate = level.rate * scale, base = above * minutes * rate;
-  const value = Math.min(cap, base * (1 + fit / 100));
-  return { value: Math.round(value / 1000) * 1000, above, minutes, rate, base, fit, bench: level.bench, capped: base * (1 + fit / 100) > cap };
+  const full = base * (1 + fit / 100), floor = (level.floor ?? 0) * scale, value = Math.min(cap, Math.max(full, floor));
+  return { value: Math.round(value / 1000) * 1000, above, minutes, rate, base, fit, bench: level.bench, floor, floored: full < floor, capped: full > cap };
 }
 
 const LEVELS = ["LM", "MM", "MM+", "HM"];
