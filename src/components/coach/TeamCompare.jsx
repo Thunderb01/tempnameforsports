@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  SKILL_LABELS, pairUp, pastTeam, rankAmong, roleImpact, seasonLabel, signed,
+  SKILL_LABELS, fillProduction, pairUp, pastTeam, productionScore, rankAmong, seasonLabel, signed,
 } from "@/lib/coachFit";
 
 const AROUND = 4;   // teams shown either side of yours in the national list
@@ -32,9 +32,8 @@ export function TeamCompare({ board, conf, profile, plan, custom, roles, filled,
   const them = season ? pastTeam(season) : choice === "today" ? own : others.find(t => `team:${t.team}` === choice);
   const label = season ? `${season.t} ${seasonLabel(season.s)}` : choice === "today" ? "Your roster today" : them.team;
   const open = filled.filter(p => !p).length;
-  const pairs = (choice === planId ? roles.map((r, i) => ({ them: r, you: filled[i] })) : pairUp(filled.filter(Boolean), them.players))
-    .map(x => ({ ...x, gap: x.you?.proj != null && roleImpact(x.them) != null ? x.you.proj - roleImpact(x.them) : null }));
-  const widest = Math.max(4, ...pairs.map(x => Math.abs(x.gap ?? 0)));
+  const pairs = (choice === planId ? roles.map((r, i) => ({ them: r, you: filled[i] })) : pairUp(filled.filter(Boolean), them.players, fillProduction))
+    .map(x => ({ ...x, same: !!x.you && x.you.id === x.them.id, score: x.you ? productionScore(x.you, x.them).score : 0 }));
   const nationally = s => rankAmong(s, others);
   const table = [...(country ? others : inConf.filter(t => t !== own)).map(t => ({ name: t.team, strength: t.strength })),
     { name: "Your Sandbox", strength: yours.strength, you: true }, ...(own ? [{ name: "Your roster today", strength: own.strength, today: true }] : [])]
@@ -104,12 +103,12 @@ export function TeamCompare({ board, conf, profile, plan, custom, roles, filled,
         </div>
         <section className="coach-panel" aria-label="Player by player">
           <h3>Player by player</h3>
-          <p className="coach-muted">Projected impact of your player, less {season ? "what theirs did that season" : "the projected impact of theirs"}{them.players.some(p => p.here != null) && ", level-adjusted"}.</p>
+          <p className="coach-muted">How much of each of their players yours gives, on how good they are and how well they fit the role{them.players.some(p => p.here != null) && ", level-adjusted"}.</p>
           {pairs.map((x, i) => (
             <div className="coach-duel" key={i}>
-              <span><b>{x.you?.name ?? "Open"}</b><span className="coach-muted">{x.you && x.you.id === x.them.id ? "Same player" : `for ${x.them.was ?? x.them.name}`}</span></span>
-              <span className="track">{x.gap != null && <i className={x.gap < 0 ? "less" : ""} style={{ width: `${50 * Math.abs(x.gap) / widest}%` }} />}</span>
-              <b>{x.gap == null ? "–" : signed(x.gap, 1)}</b>
+              <span><b>{x.you?.name ?? "Open"}</b><span className="coach-muted">{x.same ? "Same player" : `for ${x.them.was ?? x.them.name}`}</span></span>
+              <span className="track"><i className={x.score < 85 ? "less" : ""} style={{ width: `${Math.min(100, x.score / 1.2)}%` }} /></span>
+              <b>{x.you ? `${x.score}%` : "–"}</b>
             </div>
           ))}
         </section>

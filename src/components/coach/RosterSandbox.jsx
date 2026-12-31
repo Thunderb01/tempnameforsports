@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Confidence, Note } from "@/components/coach/parts";
 import { RoleBoard } from "@/components/coach/RoleBoard";
+import { productionTone } from "@/components/coach/ProductionScore";
 import { TeamCompare } from "@/components/coach/TeamCompare";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useSandboxRoster } from "@/hooks/useSandboxRoster";
@@ -8,8 +9,8 @@ import { money } from "@/lib/display";
 import { getTeamConference } from "@/lib/teamLookup";
 import { track } from "@/lib/track";
 import {
-  PRODUCTION, PROGRAM_VALUE, REBUILD, benchLevel, blueprints, currentTeams, fillProduction, fitFor, isRealistic, keepSpots, lineupTeam, pastTeam, placeIn,
-  roleImpact, rolesOf, scoreProduction, seasonLabel, signed, teamSeasons, todaysRoles, typeName, typicalPrices,
+  PRODUCTION, PROGRAM_VALUE, REBUILD, benchLevel, blueprints, currentTeams, fillProduction, fitFor, isRealistic, keepSpots, lineupTeam, placeIn,
+  roleProd, rolesOf, scoreProduction, seasonLabel, shareOf, teamSeasons, todaysRoles, typeName, typicalPrices,
 } from "@/lib/coachFit";
 
 const CHOICES = [["returning", "Staying"], ["undecided", "Unsure"], ["entering_portal", "Leaving"]];
@@ -19,7 +20,7 @@ const planKey = q => (q.now ? REBUILD : `${q.t}|${q.s}`);
  * The Roster Builder's Sandbox: who's staying, what to build, and who fills each role (RoleBoard).
  * By default the roles are today's own top eight (todaysRoles), compared with the school's past teams.
  * The other choice is a past top eight to aim for. Each player in a role gets one production score:
- * how much of it they'd fill and whether they'd outperform whoever held it (productionScore in coachFit.js). Everything here lives in the shared roster state (`board`), so
+ * how much of it they'd fill and how good they are next to whoever held it (productionScore in coachFit.js). Everything here lives in the shared roster state (`board`), so
  * Build and View Roster show the same roster and nothing is lost on a refresh. `sandbox.lineups`
  * holds a lineup only once the coach has moved someone; until then roles fill in by themselves.
  */
@@ -94,7 +95,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const inConf = teams.filter(t => t.conf === conf);
   const yours = teams.length ? lineupTeam(lineup.filled, roles, benchLevel(inConf.length ? inConf : teams)) : null;
   const rival = ours.find(q => `past:${planKey(q)}` === picked) ?? ours[0];
-  const headline = building && !custom && yours && rival ? `${signed(yours.strength - pastTeam(rival).strength, 1)} against ${seasonLabel(rival.s)}` : undefined;
+  const headline = building && !custom && rival ? `${shareOf(lineup.filled, rolesOf(rival))}% of ${seasonLabel(rival.s)}` : undefined;
   const versus = picked ?? (ours[0] && `past:${planKey(ours[0])}`);
 
   const setLineup = (ids, role = null) => board.setSandbox({ ...(building && !custom && { spots: ids ? roles.map(r => r.id) : null }), plan: planKey(plan), role, pending: null, lineups: { ...sandbox.lineups, [key]: ids } });
@@ -115,9 +116,9 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
     !p.hasType ? "Too few minutes for a fit or type"
       : !isRealistic(p, profile.lvl) && (p.projectedLevel ? `Projected as ${p.projectedLevel}` : "No projected level yet"),
   ].filter(Boolean);
-  // A role edited by hand keeps its minutes and the impact to beat, but no longer belongs to one player.
+  // A role edited by hand keeps its minutes and the production to match, but no longer belongs to one player.
   const editRole = (i, change) => board.setSandbox({ custom: roles.map((r, k) =>
-    (k === i ? { bucket: r.bucket, family: r.family, minutes: r.minutes, bpm: roleImpact(r), projected: !!(r.id || r.projected), ...change } : r)) });
+    (k === i ? { bucket: r.bucket, family: r.family, minutes: r.minutes, prod: roleProd(r), ...change } : r)) });
   const editRoles = () => board.setSandbox(custom ? { custom: null, lineups: { ...sandbox.lineups, custom: undefined } }
     : { plan: planKey(plan), custom: roles.map(({ wants, ...r }) => r), lineups: { ...sandbox.lineups, custom: sandbox.lineups?.[key] }, wants: { ...sandbox.wants, custom: undefined } });
   const want = (i, wants) => board.setSandbox({ plan: planKey(plan), role: i,
@@ -181,17 +182,17 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       )}
       {building ? (
         <>
-          <p className="coach-muted">Your top eight today, with a spot open for anyone who's leaving. {ours.length > 0 && yours
-            && "Pick one of your past teams to compare with. The number is how many points per 100 possessions better or worse your Sandbox projects."}</p>
-          {yours && <div className="coach-grid four">
+          <p className="coach-muted">Your top eight today, with a spot open for anyone who's leaving. {ours.length > 0
+            && "Pick one of your past teams to compare with. The percentage is how much of that team's production your Sandbox gives, role by role. In past seasons, lineups at 80 to 90% were about as good as the team they were compared with."}</p>
+          {ours.length > 0 && <div className="coach-grid four">
             {ours.map(q => {
-              const key = `past:${planKey(q)}`, gap = yours.strength - pastTeam(q).strength;
+              const key = `past:${planKey(q)}`, share = shareOf(lineup.filled, rolesOf(q));
               return (
                 <button className="coach-panel coach-plan" key={key} aria-pressed={versus === key} onClick={() => setPicked(key)}>
                   <b>{q.t} {seasonLabel(q.s)}</b>
                   <span className="coach-muted">{q.rec}, ranked {q.rk}</span>
-                  <span className={`coach-big ${gap >= 0 ? "coach-up" : "coach-down"}`}>{signed(gap, 1)}</span>
-                  <span className="coach-muted">your Sandbox against them</span>
+                  <span className={`coach-big ${productionTone(share)}`}>{share}%</span>
+                  <span className="coach-muted">of that team</span>
                 </button>
               );
             })}
@@ -202,16 +203,16 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
         {plans.every(q => q.own) ? "This coach's best past seasons."
           : profile.t8.length ? "This coach has few seasons on file, so successful teams at the same level are included."
           : "No past seasons on file, so these are successful teams at the same level."}
-        {" "}The number is your roster's average {PRODUCTION.toLowerCase()} in that lineup's eight roles: how much of each role
-        your player would fill, and how likely they are to outperform the player who had it.</p>
+        {" "}The percentage is how much of that team's production your roster gives, role by role: 100% means your eight do
+        the job as well as they did. In past seasons, lineups at 80 to 90% were about as good as the team they were compared with.</p>
       <div className="coach-grid four">
         {plans.map((q, i) => (
           <button className="coach-panel coach-plan" key={q.t + q.s} aria-pressed={!custom && i === index}
             onClick={() => choose(planKey(q))}>
             <b>{q.t} {seasonLabel(q.s)}</b>
             <span className="coach-muted">{q.rec}, ranked {q.rk}</span>
-            <span className="coach-big">{q.percent}</span>
-            <span className="coach-muted">{PRODUCTION.toLowerCase()}</span>
+            <span className={`coach-big ${productionTone(q.percent)}`}>{q.percent}%</span>
+            <span className="coach-muted">of that team</span>
           </button>
         ))}
       </div>
@@ -223,10 +224,9 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
         sub={sub} programValue={programValue} cautions={cautions} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role} headline={headline} onWant={want}
         onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
-      <p className="coach-muted">The {PRODUCTION.toLowerCase()} is out of 100: up to 60 points for how likely a player is to outperform the one {building ? "whose spot it is" : "who held the role"}, and up to 40 for filling
-        the role. Covering 70% of a role earns all 40, so a better player who does most of the job ranks above a copy who isn't as good.
-        {" "}Outperforming is the chance a player's next season has more impact than {building ? "the next season of the one whose spot it is" : "the season of the one who held the role"}.
-        {" "}Impact is points per 100 possessions a player adds next to an average one (box plus-minus), projected from this season and last.
+      <p className="coach-muted">The {PRODUCTION.toLowerCase()} is a percentage of the player {building ? "whose spot it is" : "who held the role"}: 60 points for being as good, 40 for filling the role.
+        A better player earns more than 60, so the score can reach 120%. Covering 70% of a role earns all 40.
+        {" "}How good a player is counts Overall and BPM equally, since BPM on its own flatters players on strong teams.
         {" "}Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
         {nilVisible && ` ${PROGRAM_VALUE} is what teams at your level pay for the impact a player is projected to add over the minutes of the role, moved up to 8% for style fit.`}
         {" "}Treat this as a guide.</p>

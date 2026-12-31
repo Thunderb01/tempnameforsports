@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fitFor, fitPct, impactPrices, stepDown, valueToProgram } from "@/lib/coachFit";
+import { fitFor, fitPct, impactPrices, prodStepDown, stepDown, valueToProgram } from "@/lib/coachFit";
 import { nilTierForConference, teamBudgetForConference } from "@/lib/nilBudget";
 import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
 import { metricBucketFor } from "@/lib/positions";
@@ -17,8 +17,8 @@ export function useSandboxRoster(board, team, profile) {
   const conf = getTeamConference(team);
   const describe = p => {
     const read = fitFor(profile, p.id);
-    const moved = read?.proj == null ? 0 : stepDown(nilTierForConference(p.conf), nilTierForConference(conf));
-    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0, proj: null }), hasType: !!read, moved, ...(moved && { proj: read.proj + moved }) };
+    const move = [nilTierForConference(p.conf), nilTierForConference(conf)], moved = read?.proj == null ? 0 : stepDown(...move);
+    return { ...p, ...(read ?? { fit: null, bucket: metricBucketFor(p), family: "Role", minutes: 0, proj: null }), hasType: !!read, moved, ...(moved && { proj: read.proj + moved, prod: read.prod == null ? null : read.prod + prodStepDown(...move) }) };
   };
   const mine = useMemo(() => returningPlayers.map(describe).sort((a, b) => b.minutes - a.minutes), [returningPlayers, profile, conf]);
   const added = useMemo(() => roster.map(r => board.byId(r.id)).filter(Boolean).map(describe), [roster, state.board, profile, conf]);

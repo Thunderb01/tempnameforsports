@@ -151,7 +151,13 @@ def load_history(prices):
     P = P.sort_values(["pid", "season"]).reset_index(drop=True)
     P["fam"] = P.base.map(fam)
     add_traits(P)
-    add_projection(P)
+    add_production(P)
+    P["proj"] = project(P, "bpm")
+    P["prod_next"] = project(P, "prod")
+    # Projections bunch up around the average. Spread like real seasons, a player can be held against a past one.
+    pool = P[(P.Min_per >= 20) & P["prod"].notna()]
+    each = pool.groupby("season").prod_next
+    P["prod_next"] = (P.prod_next - P.season.map(each.mean())) / P.season.map(each.std()) * pool["prod"].std()
     return P, box.drop(columns=shown[:3] + shown[4:]).rename(columns={"usg_raw": "usg"})
 
 
@@ -178,27 +184,38 @@ def add_traits(P):
             P.loc[i, q] = v - M @ np.linalg.lstsq(M[ok], v[ok], rcond=None)[0]
 
 
-def add_projection(P):
-    """proj: the BPM to expect next season, from this one, the last one, class and level.
+def add_production(P):
+    """prod: how good a season was, half Overall and half BPM, each in standard deviations from that season's
+    average rotation player.
 
-    A short season counts for less. Tested on 2016-2026: r = 0.76, typical miss 2.4 (PROJ_MISS in
-    coachFit.js), and stated chances of beating another player came true as often as they said.
+    BPM alone rewards good teammates: among high majors it follows the team's margin at 0.59, Overall at 0.26. For
+    2,900 transfers, a new team 10 points better raised BPM by 0.29 sd and lowered Overall by 0.19; the two together
+    barely moved (0.05), and predicted next season's BPM and Overall about as well as anything.
+    """
+    pool = P[(P.Min_per >= 20) & P.bpm.notna()].groupby("season")
+    P["prod"] = sum((P[k] - P.season.map(pool[k].mean())) / P.season.map(pool[k].std()) for k in ("ovr", "bpm")) / 2
+
+
+def project(P, stat):
+    """What to expect of a stat next season, from this one, the last one, class and level.
+
+    A short season counts for less. Tested on 2016-2026: r = 0.76 and a typical miss of 2.4 for BPM, r = 0.82 for prod.
     """
     minutes = P.mp * P.GP
     share = lambda m: m / (m + 300)
     key = ["pid", "season"]
-    season = P[key].assign(bpm=P.bpm, m=minutes).dropna()
+    season = P[key].assign(v=P[stat], m=minutes).dropna()
     before = P[key].merge(season.assign(season=season.season + 1), on=key, how="left")
     after = P[key].merge(season.assign(season=season.season - 1), on=key, how="left")
     now = share(minutes)
     old = share(before.m.fillna(0)).values * (1 - now)
-    X = np.c_[np.ones(len(P)), P.bpm.fillna(0) * now, now, before.bpm.fillna(0) * old, old, P.yr_n,
+    X = np.c_[np.ones(len(P)), P[stat].fillna(0) * now, now, before.v.fillna(0) * old, old, P.yr_n,
               pd.get_dummies(P.lvl, dtype=float)[TIERS[1:]]].astype(float)
     # Finished seasons only: this one is still being played.
-    fit = ((P.season < LAST) & (minutes >= 60) & (P.mp >= 8) & (after.m >= 300) & P.bpm.notna() & P.yr_n.notna()).values
+    fit = ((P.season < LAST) & (minutes >= 60) & (P.mp >= 8) & (after.m >= 300) & P[stat].notna() & P.yr_n.notna()).values
     w = np.sqrt(share(after.m.values[fit]))
-    b = np.linalg.lstsq(X[fit] * w[:, None], after.bpm.values[fit] * w, rcond=None)[0]
-    P["proj"] = np.where(P.bpm.notna(), X @ b, np.nan)
+    b = np.linalg.lstsq(X[fit] * w[:, None], after.v.values[fit] * w, rcond=None)[0]
+    return np.where(P[stat].notna(), X @ b, np.nan)
 
 
 def load_team_results():
@@ -407,13 +424,13 @@ class Study:
         self.eights = {key: [[q["player_name"], q["pos_bucket"], q["fam"] if isinstance(q["fam"], str) else "Role",
                               q["label"] if isinstance(q["label"], str) else "Role player", num(q["mp"], 0),
                               [num(q[m], 0) for m in METRICS],
-                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS], num(q["bpm"])]
+                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS], num(q["bpm"]), num(q["ovr"], 0), num(q["prod"], 2)]
                              for q in d.to_dict("records")]
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
-        # Average impact by position and level: a role held at another level is read at the coach's own.
+        # Average production by position and level: a role held at another level is read at the coach's own.
         z = P[(P.season <= LAST) & (P.season >= 2015) & (P.mp >= 8) & (P.GP >= 8)]
-        self.usual_bpm = z.groupby(["pos_bucket", "lvl"]).bpm.mean()
+        self.usual_prod = z.groupby(["pos_bucket", "lvl"])["prod"].mean()
         self.level = P.groupby(["team", "season"]).lvl.first().to_dict()
         self.live = live_board(P)
         self.pool = self.live[(self.live.mp >= 8) & (self.live.GP >= 4)].copy()
@@ -421,12 +438,12 @@ class Study:
         self.examples = {lv: self.level_examples(lv) for lv in TIERS}
 
     def eight(self, team, season, job="Head coach", lv=None):
-        """`lv` = the level to read it for. Each player from another level also gets the impact that
+        """`lv` = the level to read it for. Each player from another level also gets the production that
         would stand out as much there: the same distance above that level's average player."""
         r, at = self.T.loc[(team, season)], self.level.get((team, season))
-        rows, usual = self.eights[(team, season)], self.usual_bpm
+        rows, usual = self.eights[(team, season)], self.usual_prod
         if lv and at and at != lv:
-            rows = [e + [num(e[7] + usual[e[1], lv] - usual[e[1], at])] if e[7] is not None else e for e in rows]
+            rows = [e + [num(e[9] + usual[e[1], lv] - usual[e[1], at], 2)] if e[9] is not None else e for e in rows]
         return {"s": int(season), "t": team, "j": job, "rec": r.record, "rk": int(r["rank"]),
                 "vs": num(r.vs), "m": num(r.margin), "e": rows}
 
@@ -572,11 +589,11 @@ class Study:
         return out
 
     def fits(self, style, team, thin):
-        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric, projected BPM]}"""
+        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric, projected BPM, BPM, projected production]}"""
         def row(q, fit, overall):
             f = q["fam"] if isinstance(q["fam"], str) else "Role"
             return [fit, BUCKETS.index(q["pos_bucket"]), FAMILIES.index(f), int(q["final"]), overall, int(round(q["mp"])),
-                    *(num(q[m], 0) for m in METRICS), num(q["proj"])]
+                    *(num(q[m], 0) for m in METRICS), num(q["proj"]), num(q["bpm"]), num(q["prod_next"], 2)]
 
         rows = {}
         for i in BUCKETS:

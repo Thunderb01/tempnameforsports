@@ -130,7 +130,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
     && (!hasLevels || levelAtLeast(p.projectedLevel, level))
     && (!nilVisible || maxPrice == null || (p.nilValuation ?? 0) <= maxPrice));
-  const rank = p => (role.held ? productionScore(role.describe(p), role.held).score : role.describe(p).proj ?? -99);
+  const rank = p => (role.held ? productionScore(role.describe(p), role.held).score : role.describe(p).prod ?? -99);
   const rows = (role && bestFirst ? matches.slice(0, CLOSE).sort((a, b) => rank(b.player) - rank(a.player)) : matches).slice(0, SHOWN);
   // The side panel always shows someone; inline comparisons only open when asked.
   const shown = rows.find(r => r.player.id === openId) ?? (wide ? rows[0] : null);

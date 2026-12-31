@@ -1323,29 +1323,32 @@ exactly as it was.**
   carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
 - **Better than the player who held the role** (2026-12-30, by request). `add_projection()` in
   `coach_profiles.py` projects each player's next-season BPM (this season, last season, class, level; short
-  seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
-  chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
+  seasons count less). It drives Program Value and team strength. Players moving up a level beat it by 0.4 to 2.0, players moving
   down miss by 1 to 2; not adjusted. Suggestions are ordered by production score (below).
 - **Roles from another level are read at the coach's own** (2026-12-30, by request: nobody at Murray State could match
-  Miller's Creighton players). The holder's BPM is shifted by the gap between the average player at each level and
-  position (Nembhard +3.9, +0.2 at MM; coaches see "level-adjusted role", the owner's wording); it's the 9th item of a top-eight row, `here`. Always compare through
-  `roleImpact()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
+  Miller's Creighton players). The holder's production is shifted by the gap between the average player at each level and
+  position (coaches see "level-adjusted", the owner's wording); it's the 11th item of a top-eight row, `here`. Always compare through
+  `roleProd()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
   was 1.6 from HM to MM). Moving up isn't adjusted. Overall rating was tried instead: within a level it ranks players
   exactly like market price, and predicts transfers worse (0.29 against 0.51).
 - **Rebuilding today's roster is the default; aiming for a past lineup is the second choice** (2026-12-31, by request).
   The roles are today's top eight, each held by the player himself, so a spot opens only when a coach marks someone as
   leaving (`todaysRoles()`, `keepSpots()`); step 4 starts on the school's last finished season. `ty` in a profile holds the
   school's last five teams whoever coached them, less the ones in `t8`; without it, a coach new to the school has none to
-  compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone. "To outperform" a
-  current player compares two projections, so its spread is wider by the square root of 2.
-- **One production score per player and role** (2026-12-31, by request; `productionScore()` in `coachFit.js`): up to 40 points for
-  the role, all of them at 70% covered, and up to 60 for the chance to outperform its holder. The owner's rule: someone who does
-  60-70% of the job and is better beats a copy who is worse. On 7,538 openings filled by transfers (2016-2026), the chance ranked
-  newcomers' production right 67% of the time, role match 56%, this mix 65%. It's the only number shown in the Sandbox and in Player
-  Finder opened from a role; pressing it opens the parts (`ProductionScore.jsx`). It also fills roles automatically and scores past
-  lineups. Style fit isn't in it. `pairUp()` still pairs by `roleScore()`, since it looks for the most similar player.
+  compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone.
+- **One production score per player and role, as a % of the player who held it** (2026-12-31, by request; `productionScore()` in
+  `coachFit.js`). 60 points for being as good as he was, 40 for filling the role (all 40 at 70% covered), so an equal replacement is
+  100%; better players go up to 120%. The first version gave points for the chance to beat his BPM, so a like-for-like player scored 70
+  (Lino Mark was 58 for Geo Baker's role; now 101).
+- **"As good" is half Overall, half BPM** (`prod`, `add_production()` in `coach_profiles.py`), by request, because BPM rewards good
+  teammates: among high majors it follows the team's margin at 0.59, Overall at 0.26, and only the mix barely moves when a player changes
+  team. A current player's is projected to next season and re-spread to compare with real seasons. Checked on 14,800 pairings from
+  2016-2026: at 85-95% a newcomer matched the man he replaced half the time, at 105%+ 85%.
+- **Whole lineups are a % too** (`shareOf()`); 80-90% was about as good as the team compared with. Team strength in step 4 stays on BPM,
+  since there it's the team being measured (r = 0.65 with the change in margin, against 0.56 for the %). **Program Value still uses
+  projected BPM.** Style fit isn't in the score. `pairUp()` takes the way to pair as its third argument.
 - **Any archetype for any spot** (2026-12-31, by request): suggestions cover every type; choosing archetypes changes what the spot is
-  for (`wants`), keeping its minutes and impact to beat but dropping the likeness to its holder. Replaced "Include other types".
+  for (`wants`), keeping its minutes and production to match but dropping the likeness to its holder. Replaced "Include other types".
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
   coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),

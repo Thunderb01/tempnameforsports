@@ -760,6 +760,10 @@ select.input { cursor: pointer; }
 .coach-dialog p { margin-top: 8px; }
 .coach-dialog ul { margin: 6px 0 0; padding-left: 18px; }
 .coach-dialog .coach-wide { margin-top: 16px; }
+.coach-versus-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.coach-versus-table th, .coach-versus-table td { padding: 5px 0; text-align: right; border-bottom: 1px solid var(--border); }
+.coach-versus-table th { font-weight: 400; color: rgba(255,255,255,.66); }
+.coach-versus-table tbody th { text-align: left; }
 .coach-meter { height: 8px; margin-top: 6px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
 .coach-meter i { display: block; height: 100%; border-radius: 4px; background: #5b9cf6; }
 @media (max-width: 640px) {
@@ -773,9 +777,9 @@ select.input { cursor: pointer; }
 .coach-duel { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 40px; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px; }
 .coach-duel > span:first-child > * { display: block; overflow-wrap: anywhere; }
 .coach-duel > :last-child, .coach-rank > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
-.coach-duel .track { position: relative; height: 10px; border-radius: 4px; background: linear-gradient(90deg, transparent calc(50% - 1px), rgba(255,255,255,.5) 0 calc(50% + 1px), transparent 0), rgba(255,255,255,.08); }
-.coach-duel i { position: absolute; left: calc(50% + 1px); height: 10px; border-radius: 0 4px 4px 0; background: #5b9cf6; }
-.coach-duel i.less { left: auto; right: calc(50% + 1px); border-radius: 4px 0 0 4px; background: #f59e6b; }
+.coach-duel .track { position: relative; height: 10px; border-radius: 4px; background: linear-gradient(90deg, transparent calc(83.3% - 1px), rgba(255,255,255,.5) 0 calc(83.3% + 1px), transparent 0), rgba(255,255,255,.08); }
+.coach-duel i { display: block; height: 10px; border-radius: 4px; background: #5b9cf6; }
+.coach-duel i.less { background: #f59e6b; }
 .coach-rank { display: grid; grid-template-columns: 28px minmax(0, 150px) minmax(0, 1fr) 46px; gap: 8px; align-items: center; min-height: 30px; font-size: 13px; }
 .coach-rank > :first-child { color: rgba(255,255,255,.66); font-variant-numeric: tabular-nums; }
 .coach-rank .track { height: 8px; }

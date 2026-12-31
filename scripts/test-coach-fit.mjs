@@ -122,41 +122,41 @@ pool.push({ ...man("shooter", "Big", "Shooter"), fit: 99, overall: 50 }, { ...ma
 eq(C.playersForRole(role("Big", "Rim"), pool).map(p => p.name).sort(), ["forward", "s0", "s1", "s2", "s3", "shooter"], "nearby positions, never two away");
 eq(C.playersForRole(role("Big", "Rim"), pool, true).length, 7, "unless the coach asked for that archetype");
 
-// Better than the player who held the role.
-eq(C.beatChance({ proj: 2 }, { bpm: 2 }), 50);
-eq(C.beatChance({ proj: 0.3 }, { bpm: 3.9, here: 0.3 }), 50, "a role from a stronger level is read at this one");
+// How good a player is next to whoever held the role.
 eq([C.stepDown("HM", "MM"), C.stepDown("MM", "MM"), C.stepDown("LM", "HM")], [-1.6, 0, 0], "only moving down costs impact");
-ok(C.beatChance({ proj: 4.4 }, { bpm: 2 }) >= 83 && C.beatChance({ proj: 4.4 }, { bpm: 2 }) <= 85, "one typical miss better is about 84%");
-eq([C.beatChance({ proj: 30 }, { bpm: 0 }), C.beatChance({ proj: -30 }, { bpm: 0 })], [99, 1], "never certain");
-eq([C.beatChance({}, { bpm: 1 }), C.beatChance({ proj: 1 }, {})], [null, null], "unknown stays unknown");
-const same = proj => ({ ...man(`p${proj}`, "Big", "Rim", 20, [50, 50, 50, 50, 50]), fit: 50, proj });
-eq(C.playersForRole(role("Big", "Rim", 20, [50, 50, 50, 50, 50]), [same(-1), same(5), same(2)]).map(p => p.proj), [5, 2, -1], "equal in the role: the better player first");
+eq([C.prodStepDown("HM", "MM"), C.prodStepDown("LM", "HM")], [-0.2, 0]);
+eq([C.roleProd({ prod: 1.5, here: 0.4 }), C.roleProd({ prod: 1.5, here: null }), C.roleProd({ prod: 0 }), C.roleProd({})], [0.4, 1.5, 0, null], "read at the coach's level");
+const same = prod => ({ ...man(`p${prod}`, "Big", "Rim", 20, [50, 50, 50, 50, 50]), fit: 50, prod });
+eq(C.playersForRole(role("Big", "Rim", 20, [50, 50, 50, 50, 50]), [same(-1), same(5), same(2)]).map(p => p.prod), [5, 2, -1], "equal in the role: the better player first");
 
-// One production score: 40 points for the role (all of them at 70% of it), 60 for the chance to outperform.
+// One production score, as a % of the player who held the role: 40 for the role (all of them at 70% of it), 60 for being as good.
 {
-  const job = { ...role("Big", "Rim", 20, [80, 80, 80, 80, 80]), was: "X", bpm: 2 };
-  const at = (minutes, proj, more) => ({ ...man("m", "Big", "Rim", minutes, [80, 80, 80, 80, 80]), id: "m", proj, ...more });
+  const job = { ...role("Big", "Rim", 20, [80, 80, 80, 80, 80]), was: "X", prod: 1 };
+  const at = (minutes, prod, more) => ({ ...man("m", "Big", "Rim", minutes, [80, 80, 80, 80, 80]), id: "m", prod, ...more });
   const s = p => C.productionScore(p, job);
-  eq([s(at(20, 2)).score, s(at(20, 2)).fits, s(at(20, 2)).beats], [70, 40, 30], "a like-for-like player");
-  eq(s(at(14, 2)).score, 70, "70% of the role is enough");
-  eq(s(at(7, 2)).fits, 20);
-  ok(s(at(13, 3.5)).score > s(at(20, 0.5)).score, "65% of the role and better beats all of it and worse");
-  eq([s(at(20, null)).score, s(at(20, null)).beats], [40, 0], "too few minutes to project");
-  eq([C.productionScore(at(20, 2), { ...job, bpm: null }).score, C.productionScore(at(20, 2), { ...job, bpm: null }).beats], [100, null], "no known impact: fit alone");
-  eq(C.productionScore(at(20, 2), { ...job, id: "m" }).score, 100, "in their own spot");
-  for (const p of [at(5, -3), at(9, 1), at(18, 7)]) eq(s(p).fits + s(p).beats, s(p).score, "the parts add up");
-  const guard = { ...man("g", "Guard", "Rim", 30, [99, 99, 99, 99, 99]), proj: 9 };
+  eq([s(at(20, 1)).score, s(at(20, 1)).fits, s(at(20, 1)).level], [100, 40, 60], "as good and the same job is all of it");
+  eq(s(at(14, 1)).score, 100, "70% of the role is enough");
+  eq([s(at(7, 1)).fits, s(at(20, 0)).level, s(at(20, -1)).level, s(at(20, -4)).level], [20, 30, 0, 0]);
+  eq([s(at(20, 1.5)).score, s(at(20, 9)).score], [115, 120], "better scores more, up to 120");
+  ok(s(at(13, 1.6)).score > s(at(20, 0.6)).score, "65% of the role and better beats all of it and worse");
+  eq([s(at(20, null)).score, s(at(20, null)).level, s(at(20, null)).gap], [40, 0, null], "too few minutes to judge");
+  eq([C.productionScore(at(20, 1), { ...job, prod: null }).score, C.productionScore(at(20, 1), { ...job, prod: null }).level], [100, null], "production unknown: fit alone");
+  eq(C.productionScore(at(20, -2), { ...job, id: "m" }).score, 100, "in their own spot");
+  eq([C.asGood(at(5, 1), job), C.asGood(at(20, 0.9), job), C.asGood(at(20, null), job)], [true, false, false]);
+  for (const p of [at(5, -3), at(9, 1), at(18, 7)]) eq(s(p).fits + s(p).level, s(p).score, "the parts add up");
+  const guard = { ...man("g", "Guard", "Rim", 30, [99, 99, 99, 99, 99]), prod: 3 };
   eq(C.fillProduction([guard], [job]).filled, [null], "never fills a role two positions away by itself");
-  // Wanting another archetype in the spot changes who fits, not the minutes or the impact to beat.
+  // Wanting another archetype in the spot changes who fits, not the minutes or the production to match.
   const open = { ...job, wants: [{ key: "Guard: Lead Creator", bucket: "Guard", family: "Rim" }, { key: "Wing: Slashing Wing", bucket: "Wing", family: "Rim" }] };
   eq([C.productionScore(guard, job).covers, C.productionScore(guard, open).fits], [0, 40]);
   eq(C.productionScore({ ...guard, minutes: 7 }, open).fits, 20);
-  eq(C.productionScore(guard, open).chance, C.beatChance(guard, job));
+  eq(C.productionScore(guard, open).level, C.productionScore(guard, job).level);
   eq([C.roleName(open), C.roleName(job)], ["Lead Creator or Slashing Wing", "Interior scoring big"]);
   eq(C.fillProduction([guard], [open]).filled, [guard]);
-  const lineup = C.fillProduction([at(20, 2)], [job]);
+  const lineup = C.fillProduction([at(20, 0)], [job]);
   eq([lineup.percent, C.scoreProduction(lineup.filled, [job])], [70, lineup]);
-  eq(C.beatChance({ proj: 5 }, { bpm: 3, projected: true }), 73, "an edited spot keeps its projection");
+  const small = { ...role("Guard", "Rim", 20, [80, 80, 80, 80, 80]), was: "Y", prod: 0 };
+  eq([C.shareOf([at(20, 1), null], [job, small]), C.shareOf([guard, at(20, 1)], [job, small])], [50, 110], "half a team is half of it; players find the job they do best");
 }
 
 // Whole teams.
@@ -213,11 +213,6 @@ eq([C.skillValue(0, 58.1), C.skillValue(3, 4.64), C.skillValue(0, undefined)], [
   ok(left.percent < 100);
   eq(C.todaysRoles(team, ["b", "a", "c"]).map(r => r.id).join(""), "bac", "a saved order holds");
   eq(C.todaysRoles(team, ["b", "gone"]).length, 8, "until someone in it has left");
-  // Two projections miss by more than one, so the same gap is less certain.
-  const p = man("z", "Guard", 30, 5);
-  eq([C.beatChance(p, { bpm: 3 }), C.beatChance(p, { id: "a", bpm: 3 })], [81, 73]);
-  eq(C.impactNote(roles[0], "A"), "A's is +3.0");
-  eq(C.impactNote({ bpm: 3.9, here: 0.2 }, "Nembhard"), "level-adjusted role +0.2 (Nembhard had +3.9)");
   const s = (t, y, m = 1) => ({ t, s: y, m });
   eq(C.teamSeasons({ team: "X", t8: [s("X", 2024), s("Y", 2026), s("X", 2020)], ty: [s("X", 2026), s("X", 2025), s("X", 2023), s("X", 2022, null)] })
     .map(q => q.s), [2026, 2025, 2024, 2023, 2020]);

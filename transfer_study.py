@@ -85,8 +85,11 @@ def season_table(y):
         n["conf"] = n["conf"].replace({"P10": "B12", "P12": "B12"})
     r = T.compute_nil_valuation(n, reference_mask=df["Min_per"] >= 20)
     df["W"], df["rating"] = r[4], r[6]
+    # Overall as the site shows it (overallFor in src/lib/display.js): from the top of the market range.
+    top = r[7] * r[2] / r[0].where(r[0] > 0)
+    df["ovr"] = 60 + 39 * np.sqrt((top / (T.rating_team_budget("HM") * T.NIL_BUDGET_TIERS["max_player_share"])).clip(0, 1))
     o = df[["pid", "player_name", "team", "conf", "GP", "Min_per", "mp", "usg", "porpag", "dporpag", "bpm", "pts",
-            "yr", "pos_bucket", "W", "rating"]].merge(lab, on="pid", how="left")
+            "yr", "pos_bucket", "W", "rating", "ovr"]].merge(lab, on="pid", how="left")
     o.insert(0, "season", y)
     return o
 
