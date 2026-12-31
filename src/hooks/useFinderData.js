@@ -8,7 +8,7 @@ import { METRICS, pastRole, roleOnFile } from "@/lib/coachFit";
 import { overallFor } from "@/lib/display";
 import { nilFieldsFromRow, nilTierForConference } from "@/lib/nilBudget";
 import { conferenceCode } from "@/lib/teamLookup";
-import { MIN_MINUTES_PCT, findPastPid, pastProfile } from "@/lib/playerMatch";
+import { MIN_MINUTES_PCT, STYLE_TRAITS, findPastPid, pastProfile } from "@/lib/playerMatch";
 
 const PAGE = 1000;
 const _cache = new Map();
@@ -130,7 +130,7 @@ export function usePastRole(season, profile, to) {
   const extra = state.key === key ? state.extra : null;
   const role = useMemo(() => known || (key && extra ? pastRole({
     season: season.year, name: season.name, group: season.archetype_group, base: season.archetype_base, archetype: season.archetype,
-    pct: METRICS.map(m => season.archetype_inputs[m] ?? null), from: tierThen(season.conf, season.year),
+    pct: METRICS.map(m => season.archetype_inputs[m] ?? null), style: STYLE_TRAITS.map(t => season.profile.pct[t.key] ?? null), from: tierThen(season.conf, season.year),
     ovr: overallFor({ source: "archive", ...nilFieldsFromRow(season) }), ...extra,
   }, to, averages) : null), [known, key, extra, season, to]);
   return { role: role || null, loading: !!key && state.key !== key };

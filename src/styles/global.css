@@ -759,12 +759,13 @@ button.coach-worth { display: block; padding: 4px 0; border: 0; background: none
 .coach-dialog .coach-split { margin-top: 0; }
 .coach-dialog p + .coach-split, .coach-dialog ul + .coach-split { margin-top: 18px; }
 .coach-dialog p { margin-top: 8px; }
+.coach-dialog p + h4 { margin-top: 18px; }
 .coach-dialog ul { margin: 6px 0 0; padding-left: 18px; }
 .coach-dialog .coach-wide { margin-top: 16px; }
 .coach-versus-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.coach-versus-table th, .coach-versus-table td { padding: 5px 0; text-align: right; border-bottom: 1px solid var(--border); }
+.coach-versus-table th, .coach-versus-table td { padding: 5px 0 5px 12px; text-align: right; border-bottom: 1px solid var(--border); }
 .coach-versus-table th { font-weight: 400; color: rgba(255,255,255,.66); }
-.coach-versus-table tbody th { text-align: left; }
+.coach-versus-table tbody th { padding-left: 0; text-align: left; }
 .coach-meter { height: 8px; margin-top: 6px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
 .coach-meter i { display: block; height: 100%; border-radius: 4px; background: #5b9cf6; }
 @media (max-width: 640px) {

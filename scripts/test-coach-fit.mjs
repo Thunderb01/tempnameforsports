@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as C from "../src/lib/coachFit.js";
+import { STYLE_TRAITS } from "../src/lib/playerMatch.js";
 import { isCommitted } from "../src/lib/playerStatus.js";
 
 let n = 0;
@@ -14,6 +15,7 @@ const strings = s => [...s.matchAll(/"([^"]+)"/g)].map(m => m[1]);
 const block = re => strings(py.match(re)[1]);
 eq(block(/^BUCKETS = \[(.*?)\]/ms), C.BUCKETS, "BUCKETS");
 eq(block(/^FAMILIES = \[(.*?)\]/ms), C.FAMILIES, "FAMILIES");
+eq(JSON.parse(py.match(/^STYLE = (\[.*?\])$/m)[1]), STYLE_TRAITS.map(t => t.key), "STYLE");
 eq(block(/^TRAITS = dict\((.*?)\)\nTK/ms), C.TRAITS, "TRAITS");
 eq(block(/^SKILLS = \[(.*?)\]\n/ms), C.SKILLS.map(s => s.key), "SKILLS");
 eq(block(/^METRICS = \[(.*?)\]/ms), C.METRICS, "METRICS");
@@ -73,10 +75,22 @@ const near = (a, b, m) => ok(Math.abs(a - b) < 1e-9, m ?? `${a} is ${b}`);
 const role = (bucket, family, minutes = 20, pct) => ({ bucket, family, minutes, pct });
 const man = (name, bucket, family, minutes = 20, pct) => ({ name, bucket, family, minutes, pct });
 near(C.roleMatch(man("", "Guard", "Scorer"), role("Guard", "Scorer")), 1);
-near(C.roleMatch(man("", "Wing", "Scorer"), role("Guard", "Scorer")), 0.7);
+near(C.roleMatch(man("", "Wing", "Scorer"), role("Guard", "Scorer")), 0.5, "one position away");
 eq(C.roleMatch(man("", "Forward", "Scorer"), role("Guard", "Scorer")), 0, "two positions away");
-near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Role")), 1, "a Role spot takes any type");
-near(C.roleMatch(man("", "Guard", "Rim"), role("Guard", "Scorer")), 0.6, "wrong type");
+// How they play: style stats and type. Different counts against a player in either direction.
+{
+  const styled = (family, v, bucket = "Guard") => ({ bucket, family, style: Array(11).fill(v) });
+  const m = (a, b) => C.styleMatch(a, b);
+  near(m(styled("Rim", 50), styled("Rim", 50)), 1);
+  near(m(styled("Scorer", 50), styled("Rim", 50)), 0.6, "wrong type");
+  near(m(styled("Rim", 50), styled("Role", 50)), 1, "a Role spot takes any type");
+  near(m(styled("Rim", 95), styled("Rim", 50)), m(styled("Rim", 5), styled("Rim", 50)), "more is as different as less");
+  near(m(styled("Rim", 95), styled("Rim", 50)), 0.4, "type alone when nothing else is alike");
+  eq([m(styled("Rim", 50, "Big"), styled("Rim", 50)), m({ bucket: "Guard", family: "Rim" }, styled("Rim", 50)), m({ bucket: "Guard", family: "Shooter" }, styled("Rim", 50))], [0, 1, 0],
+    "two positions away; no style stats leaves the type");
+  const mackay = { ...styled("Connector", 50), style: [50, 50, 90, 50, 20, 50, 50, 50, 50, 50, 10] };
+  eq(C.styleDifferences(mackay, styled("Rim", 50)), ["higher three-point volume", "shorter", "lower share of shots at the rim"]);
+}
 eq(C.skillMatch({ pct: [90, 90, 90, 90, 90] }, { pct: [50, 50, 50, 50, 50] }), 1, "being better is never held against a player");
 ok(C.skillMatch({ pct: [40, 90, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }) < C.skillMatch({ pct: [90, 0, 0, 0, 0] }, { pct: [90, 40, 0, 0, 0] }),
   "falling short counts most where the past player was strong");
@@ -130,32 +144,35 @@ eq([C.roleProd({ prod: 1.5, here: 0.4 }), C.roleProd({ prod: 1.5, here: null }),
 const same = prod => ({ ...man(`p${prod}`, "Big", "Rim", 20, [50, 50, 50, 50, 50]), fit: 50, prod });
 eq(C.playersForRole(role("Big", "Rim", 20, [50, 50, 50, 50, 50]), [same(-1), same(5), same(2)]).map(p => p.prod), [5, 2, -1], "equal in the role: the better player first");
 
-// One production score, as a % of the player who held the role: 40 for the role (all of them at 70% of it), 60 for being as good.
+// One production score, as a % of the player who held the role: 45 for being as good, 40 for playing the same way, 15 for the job.
 {
-  const job = { ...role("Big", "Rim", 20, [80, 80, 80, 80, 80]), was: "X", prod: 1 };
-  const at = (minutes, prod, more) => ({ ...man("m", "Big", "Rim", minutes, [80, 80, 80, 80, 80]), id: "m", prod, ...more });
-  const s = p => C.productionScore(p, job);
-  eq([s(at(20, 1)).score, s(at(20, 1)).fits, s(at(20, 1)).level], [100, 40, 60], "as good and the same job is all of it");
-  eq(s(at(14, 1)).score, 100, "70% of the role is enough");
-  eq([s(at(7, 1)).fits, s(at(20, 0)).level, s(at(20, -1)).level, s(at(20, -4)).level], [20, 30, 0, 0]);
-  eq([s(at(20, 1.5)).score, s(at(20, 9)).score], [115, 120], "better scores more, up to 120");
-  ok(s(at(13, 1.6)).score > s(at(20, 0.6)).score, "65% of the role and better beats all of it and worse");
-  eq([s(at(20, null)).score, s(at(20, null)).level, s(at(20, null)).gap], [40, 0, null], "too few minutes to judge");
-  eq([C.productionScore(at(20, 1), { ...job, prod: null }).score, C.productionScore(at(20, 1), { ...job, prod: null }).level], [100, null], "production unknown: fit alone");
+  const style = Array(11).fill(50);
+  const job = { ...role("Big", "Rim", 20, [80, 80, 80, 80, 80]), was: "X", prod: 1, style };
+  const at = (minutes, prod, more) => ({ ...man("m", "Big", "Rim", minutes, [80, 80, 80, 80, 80]), id: "m", prod, style, ...more });
+  const s = p => C.productionScore(p, job), parts = p => [s(p).score, s(p).level, s(p).style, s(p).fits];
+  eq(parts(at(20, 1)), [100, 45, 40, 15], "as good, the same style and the same job is all of it");
+  eq(s(at(14, 1)).score, 100, "70% of the job is enough");
+  eq([s(at(7, 1)).fits, s(at(20, 0)).level, s(at(20, -1)).level, s(at(20, -4)).level], [8, 23, 0, 0]);
+  eq([s(at(20, 1.5)).score, s(at(20, 9)).score], [111, 120], "better scores more, up to 120");
+  const unlike = { family: "Shooter", style: style.map((_, i) => (i % 2 ? 95 : 5)) };
+  eq(parts(at(20, 1, unlike)), [60, 45, 0, 15], "as good but nothing alike");
+  ok(s(at(20, 2, unlike)).score < s(at(20, 0.3)).score, "a much better player who plays nothing like him doesn't pass one who does");
+  eq([s(at(20, null)).score, s(at(20, null)).level, s(at(20, null)).gap], [55, 0, null], "too few minutes to judge");
+  eq([C.productionScore(at(20, 1), { ...job, prod: null }).score, C.productionScore(at(20, 1), { ...job, prod: null }).level], [100, null], "production unknown: the other two alone");
   eq(C.productionScore(at(20, -2), { ...job, id: "m" }).score, 100, "in their own spot");
   eq([C.asGood(at(5, 1), job), C.asGood(at(20, 0.9), job), C.asGood(at(20, null), job)], [true, false, false]);
-  for (const p of [at(5, -3), at(9, 1), at(18, 7)]) eq(s(p).fits + s(p).level, s(p).score, "the parts add up");
+  for (const p of [at(5, -3), at(9, 1), at(18, 7)]) eq(s(p).fits + s(p).style + s(p).level, s(p).score, "the parts add up");
   const guard = { ...man("g", "Guard", "Rim", 30, [99, 99, 99, 99, 99]), prod: 3 };
   eq(C.fillProduction([guard], [job]).filled, [null], "never fills a role two positions away by itself");
   // Wanting another archetype in the spot changes who fits, not the minutes or the production to match.
   const open = { ...job, wants: [{ key: "Guard: Lead Creator", bucket: "Guard", family: "Rim" }, { key: "Wing: Slashing Wing", bucket: "Wing", family: "Rim" }] };
-  eq([C.productionScore(guard, job).covers, C.productionScore(guard, open).fits], [0, 40]);
-  eq(C.productionScore({ ...guard, minutes: 7 }, open).fits, 20);
+  eq([C.productionScore(guard, job).covers, C.productionScore(guard, open).style, C.productionScore(guard, open).fits], [0, 40, 15]);
+  eq(C.productionScore({ ...guard, minutes: 7 }, open).fits, 8);
   eq(C.productionScore(guard, open).level, C.productionScore(guard, job).level);
   eq([C.roleName(open), C.roleName(job)], ["Lead Creator or Slashing Wing", "Interior scoring big"]);
   eq(C.fillProduction([guard], [open]).filled, [guard]);
   const lineup = C.fillProduction([at(20, 0)], [job]);
-  eq([lineup.percent, C.scoreProduction(lineup.filled, [job])], [70, lineup]);
+  eq([lineup.percent, C.scoreProduction(lineup.filled, [job])], [78, lineup]);
   const small = { ...role("Guard", "Rim", 20, [80, 80, 80, 80, 80]), was: "Y", prod: 0 };
   eq([C.shareOf([at(20, 1), null], [job, small]), C.shareOf([guard, at(20, 1)], [job, small])], [50, 110], "half a team is half of it; players find the job they do best");
 }
@@ -239,8 +256,21 @@ eq([["transferring", "committed"], [null, "committed"], ["transferring", "uncomm
   eq(C.productionScore(twin, at).score, 100);
   const file = ["Geo Baker", "Guard", "Playmaker", "Floor General", 34, row.pct, [], 4, 87, 1.2];
   const p = { t8: [{ t: "Rutgers", s: 2020, e: [file] }], ty: [{ t: "Rutgers", s: 2021, e: [file] }] };
+  const styled = C.pastRole({ ...row, style: [1, 2] }, "HM", avg);
+  eq([styled.style, C.rolesOf({ e: [[...file, null, [3, 4]]] })[0].style, C.rolesOf({ e: [file] })[0].style], [[1, 2], [3, 4], null], "style carried through; older profiles have none");
   eq(C.roleOnFile(p, { name: "Geo Baker", team: "Rutgers", season: 2021 }).prod, 1.2, "the Sandbox's own row wins");
   eq([C.roleOnFile(p, { name: "Geo Baker", team: "Rutgers", season: 2019 }), C.roleOnFile(p, { name: "X", team: "Rutgers", season: 2020 })], [null, null]);
+}
+
+// Why a player is worth what they are: the coach's record with that type.
+{
+  const type = (perf, ...names) => ({ b: "Wing", f: "Rim", n: 9, perf, ex: names.map(x => [x, 2024]) });
+  const p = types => ({ coach: "Pat Coach", yrs: 7, jobs: [{ r: "Assistant" }, { r: "Head coach" }], thin: false, types });
+  const w = { name: "New", bucket: "Wing", family: "Rim", fit: 90 };
+  eq(C.styleHistory(p([type(6, "New", "A", "B", "C", "D")]), w), { coach: "Pat Coach", seasons: 7, jobs: ["Head coach", "Assistant"], thin: false, fit: 90, done: 1, names: ["A", "B", "C"] });
+  eq([C.styleHistory(p([type(-6, "A")]), w).done, C.styleHistory(p([type(2, "A")]), w).done, C.styleHistory(p([]), w).names], [-1, 0, []]);
+  eq(C.styleHistory({ ...p([]), yrs: undefined, jobs: [{ a: 2020, b: 2022 }, { a: 2022, b: 2024 }] }, w).seasons, 5, "profiles saved before the count was");
+  near(C.pointsAdded({ above: 4, minutes: 20 }), 1.4);
 }
 
 console.log(`coach fit: ${n} checks passed`);

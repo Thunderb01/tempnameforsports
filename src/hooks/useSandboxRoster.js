@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fitFor, fitPct, impactPrices, prodStepDown, stepDown, typicalPrices, valueToProgram } from "@/lib/coachFit";
+import { fitFor, fitPct, impactPrices, prodStepDown, stepDown, styleHistory, typicalPrices, valueToProgram } from "@/lib/coachFit";
 import { nilTierForConference, teamBudgetForConference } from "@/lib/nilBudget";
 import { LEAVING_RETENTION_STATUSES } from "@/lib/playerStatus";
 import { metricBucketFor } from "@/lib/positions";
@@ -32,10 +32,11 @@ export function useSandboxRoster(board, team, profile) {
   // What this conference pays a starter and a bench player: where a price search starts.
   const typical = useMemo(() => typicalPrices(state.board.filter(p => p.conf === conf)
     .map(p => ({ team: p.team, minutes: fitFor(profile, p.id)?.minutes, price: p.nilValuation }))), [state.board, profile, conf]);
-  /** Program Value of a described player over a role's minutes, with its steps (valueToProgram). Null when unknown. */
-  const programValue = (p, minutes) => valueToProgram({
+  const withHistory = (p, worth) => worth && { ...worth, history: styleHistory(profile, p) };
+  /** Program Value of a described player over a role's minutes, with its steps (valueToProgram) and `history` (styleHistory). Null when unknown. */
+  const programValue = (p, minutes) => withHistory(p, valueToProgram({
     proj: p.proj, minutes: minutes ?? p.minutes, fit: fitPct(profile, p), level: prices[nilTierForConference(conf)],
     scale: settings.nilTotal / teamBudgetForConference(conf), cap: settings.nilTotal * settings.maxPct,
-  });
+  }));
   return { describe, mine, added, statusOf, isLeaving, programValue, typical };
 }

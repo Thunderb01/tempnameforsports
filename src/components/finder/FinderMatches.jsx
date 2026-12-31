@@ -179,7 +179,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                   <div className="finder-value">
                     <ProjectedLevel value={projectedLevelFor(p, { sport })} player={p} valueCeiling={valueCeiling} emptyText="No projection yet" />
                     <div className="finder-muted">{[overall != null && `${overall} OVR`, nilVisible && !role && p.nilValuation > 0 && money(p.nilValuation)].filter(Boolean).join(", ")}</div>
-                    {role && nilVisible && p.nilValuation > 0 && <ProgramValue player={read} worth={role.valueOf(read)} />}
+                    {role && nilVisible && p.nilValuation > 0 && <ProgramValue player={read} role={role.held} worth={role.valueOf(read)} />}
                   </div>
                 </div>
                 <div className="finder-why">{fitReason(target.profile, profile)}</div>
@@ -193,7 +193,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
           })}
         </div>
         <p className="finder-muted small">{scored
-          ? `The ${PRODUCTION.toLowerCase()} is a percentage of ${target.name}, the same one the Sandbox uses. Press it to see how it's made up${nilVisible ? `, or a ${PROGRAM_VALUE} to see what it takes into account` : ""}.`
+          ? `The ${PRODUCTION.toLowerCase()} is a percentage of ${target.name}, the same one the Sandbox uses. Press it to see how it's made up${nilVisible ? `, or a ${PROGRAM_VALUE} to see why` : ""}.`
           : "Alike: 100 is identical, 50 is an average pair at the same position."} Everyone not on your team is included, in the portal or not, unless they've committed elsewhere.</p>
       </section>
       {wide && shown && (

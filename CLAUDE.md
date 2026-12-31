@@ -1350,17 +1350,22 @@ exactly as it was.**
   school's last five teams whoever coached them, less the ones in `t8`; without it, a coach new to the school has none to
   compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone.
 - **One production score per player and role, as a % of the player who held it** (2026-12-31, by request; `productionScore()` in
-  `coachFit.js`). 60 points for being as good as he was, 40 for filling the role (all 40 at 70% covered), so an equal replacement is
-  100%; better players go up to 120%. The first version gave points for the chance to beat his BPM, so a like-for-like player scored 70
-  (Lino Mark was 58 for Geo Baker's role; now 101).
+  `coachFit.js`): 45 points for being as good, 40 for playing the same way, 15 for handling the job (all 15 at 70% covered), up to 120%.
+  "Playing style is paramount" (owner): it used to be 60 and 40 for coverage, which 58% of same-position pairs maxed out, so a three-point
+  shooter scored 82% for a slasher's spot (Mackay for Buchanan, now 52; Lino Mark for Geo Baker 87). `styleMatch()` = 60% the 11 style
+  stats in `STYLE_TRAITS`, 40% type; different counts in either direction. It picks who'll produce more 61% of the time, against 65% before.
+  The percentiles are the last item of fit rows and top-eight rows (`STYLE` in `coach_profiles.py`, same order); profiles saved before
+  that use type alone, so re-run `coach_profiles.py --write` after deploying.
+- **Pop-ups explain why, never the formula** (2026-12-31, by request: "not sharing the secret sauce"). Program Value's says how much more
+  or less than market, what the coach's record says about that style (`styleHistory()`), and projected impact beside the player being
+  replaced. No rates, weights, caps or floors in either pop-up.
 - **"As good" is half Overall, half BPM** (`prod`, `add_production()` in `coach_profiles.py`), by request, because BPM rewards good
   teammates: among high majors it follows the team's margin at 0.59, Overall at 0.26, and only the mix barely moves when a player changes
-  team. A current player's is projected to next season and re-spread to compare with real seasons. Checked on 14,800 pairings from
-  2016-2026: at 85-95% a newcomer matched the man he replaced half the time, at 105%+ 85%.
-- **Whole lineups are a % too** (`shareOf()`); 80-90% was about as good as the team compared with. Team strength in step 4 stays on BPM,
+  team. A current player's is projected to next season and re-spread to compare with real seasons.
+- **Whole lineups are a % too** (`shareOf()`); around 70% was about as good as the team compared with. Team strength in step 4 stays on BPM,
   since there it's the team being measured (r = 0.65 with the change in margin, against 0.56 for the %). **Program Value still uses
-  projected BPM.** Style fit isn't in the score:
-  it belongs to Program Value, whose pop-up (`ProgramValue.jsx`) says what it is and takes into account (both by request). `pairUp()` takes the way to pair as its third argument.
+  projected BPM.** Fit with the coach isn't in the score:
+  it belongs to Program Value (by request). `pairUp()` takes the way to pair as its third argument.
 - **Any archetype for any spot** (2026-12-31, by request): suggestions cover every type; choosing archetypes changes what the spot is
   for (`wants`), keeping its minutes and production to match but dropping the likeness to its holder. Replaced "Include other types".
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the

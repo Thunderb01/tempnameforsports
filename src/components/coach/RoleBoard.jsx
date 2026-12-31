@@ -113,7 +113,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
             {isListed && <span className="coach-listed">On your shortlist</span>}
             <div className="coach-muted">{sub(p)}</div>
-            {nilVisible && p.nilValuation > 0 && <ProgramValue player={p} worth={programValue(p, role.minutes)} />}
+            {nilVisible && p.nilValuation > 0 && <ProgramValue player={p} role={role} worth={programValue(p, role.minutes)} />}
             <ArchetypeLabel label={p.archetype} />
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>
@@ -246,7 +246,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
                 </>
               )}
               <h4>{search ? "Matching names" : "Suggested for this role"}</h4>
-              <p className="coach-muted">100% does the job as well as {role.was ?? "the player who had it"}. Press a score to see how it's made up.</p>
+              <p className="coach-muted">100% is as good as {role.was ?? "the player who had it"} and plays the same way. Press a score to see how it's made up.</p>
               {results.slice(0, limit).map(p => row(p, isShort.has(p.id)))}
               {!results.length && <p className="coach-muted">{search ? "No one by that name outside your roster." : `No realistic match with these filters. Try ${nilVisible ? "a higher price, " : ""}${upgrades ? "players who aren't an upgrade, " : ""}other conferences or archetypes.`}</p>}
               {results.length > limit && <button className="btn btn-ghost coach-wide" onClick={() => setLimit(limit + 10)}>Show more</button>}

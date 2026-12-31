@@ -21,7 +21,7 @@ const planKey = q => (q.now ? REBUILD : `${q.t}|${q.s}`);
  * The Roster Builder's Sandbox: who's staying, what to build, and who fills each role (RoleBoard).
  * By default the roles are today's own top eight (todaysRoles), compared with the school's past teams.
  * The other choice is a past top eight to aim for. Each player in a role gets one production score:
- * how much of it they'd fill and how good they are next to whoever held it (productionScore in coachFit.js). Everything here lives in the shared roster state (`board`), so
+ * how good they are, how alike they play and how much of the job they'd do, next to whoever held it (productionScore in coachFit.js). Everything here lives in the shared roster state (`board`), so
  * Build and View Roster show the same roster and nothing is lost on a refresh. `sandbox.lineups`
  * holds a lineup only once the coach has moved someone; until then roles fill in by themselves.
  */
@@ -182,7 +182,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
       {building ? (
         <>
           <p className="coach-muted">Your top eight today, with a spot open for anyone who's leaving. {ours.length > 0
-            && "Pick one of your past teams to compare with. The percentage is how much of that team's production your Sandbox gives, role by role. In past seasons, lineups at 80 to 90% were about as good as the team they were compared with."}</p>
+            && "Pick one of your past teams to compare with. The percentage is how much of that team's production your Sandbox gives, role by role. In past seasons, lineups at around 70% were about as good as the team they were compared with, since few copy how a team played."}</p>
           {ours.length > 0 && <div className="coach-grid four">
             {ours.map(q => {
               const key = `past:${planKey(q)}`, share = shareOf(lineup.filled, rolesOf(q));
@@ -203,7 +203,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
           : profile.t8.length ? "This coach has few seasons on file, so successful teams at the same level are included."
           : "No past seasons on file, so these are successful teams at the same level."}
         {" "}The percentage is how much of that team's production your roster gives, role by role: 100% means your eight do
-        the job as well as they did. In past seasons, lineups at 80 to 90% were about as good as the team they were compared with.</p>
+        the job as well as they did. In past seasons, lineups at around 70% were about as good as the team they were compared with, since few copy how a team played.</p>
       <div className="coach-grid four">
         {plans.map((q, i) => (
           <button className="coach-panel coach-plan" key={q.t + q.s} aria-pressed={!custom && i === index}
@@ -223,11 +223,10 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
         sub={sub} programValue={programValue} cautions={cautions} typical={typical} maxPrice={calc.maxPerPlayer} conf={conf} chosen={sandbox.role} headline={headline} onWant={want}
         onChoose={role => board.setSandbox({ plan: planKey(plan), role })} onPlace={place} onAutomatic={() => setLineup(undefined)} onEditRole={editRole} onEditRoles={editRoles}
         onShortlist={shortlist} onOpenPlayer={onOpenPlayer} />
-      <p className="coach-muted">The {PRODUCTION.toLowerCase()} is a percentage of the player {building ? "whose spot it is" : "who held the role"}: 60 points for being as good, 40 for filling the role.
-        A better player earns more than 60, so the score can reach 120%. Covering 70% of a role earns all 40.
-        {" "}How good a player is counts Overall and BPM equally, since BPM on its own flatters players on strong teams.
+      <p className="coach-muted">The {PRODUCTION.toLowerCase()} is a percentage of the player {building ? "whose spot it is" : "who held the role"}. It counts how good a player is, how alike they play and whether they can handle the job.
+        A better player can take it up to 120%, but not if they play nothing like the role.
         {" "}Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
-        {nilVisible && ` Press a ${PROGRAM_VALUE} to see what it takes into account.`}
+        {nilVisible && ` Press a ${PROGRAM_VALUE} to see why.`}
         {" "}Treat this as a guide.</p>
 
       <TeamCompare board={board} conf={conf} profile={profile} plan={plan} custom={custom} roles={roles} filled={lineup.filled}

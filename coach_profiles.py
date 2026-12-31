@@ -78,6 +78,8 @@ TRAITS = dict(
     orb_pct="Offensive rebounding", drb_pct="Defensive rebounding", height="Height")
 TK = list(TRAITS)
 Q = ["q_" + k for k in TK]
+# How a player plays, for the production score. STYLE_TRAITS in playerMatch.js, in the same order.
+STYLE = ["usg", "ast_to", "tpa_pg", "three_pct", "rim_share", "shot_difficulty", "blk_40", "stl_40", "orb_pct", "drb_pct", "height"]
 
 # Development, skill by skill: key, direction (-1 = lower is better). Same order as SKILLS in coachFit.js.
 SKILLS = [("ts", 1), ("rim", 1), ("tp", 1), ("tpr", 1), ("ft", 1), ("ast", 1), ("to", -1),
@@ -99,6 +101,11 @@ def fam(base):
     return "Star" if f == "Connector" and "Star" in base else f
 
 
+def style_of(q):
+    """A player's style percentiles as whole numbers, in STYLE order."""
+    return [None if pd.isna(q["s_" + k]) else int(round(q["s_" + k])) for k in STYLE]
+
+
 def price_range(v):
     """Fans only ever see a range: $500K steps from $1M up, $200K steps below."""
     if v is None:
@@ -114,7 +121,7 @@ def price_range(v):
 def label_season(year):
     """Archetype label and rule inputs for a season, with today's rules."""
     return [{"season": year, "pid": p["pid"], "label": p["result"]["label"],
-             **{k: p["inputs"].get(k) for k in TK if k != "height"}}
+             **{k: p["inputs"].get(k) for k in TK + ["ast_to"] if k != "height"}}
             for p in quiet(past.label_season, year, archetypes.resolve_params({}))]
 
 
@@ -162,19 +169,23 @@ def load_history(prices):
 
 
 def add_traits(P):
-    """q_<trait>: percentile within position and season, minus what overall quality explains."""
+    """q_<trait>: percentile within position and season, minus what overall quality explains. s_<trait>: the plain
+    percentile, 0-100, for the style traits."""
     pool = P.Min_per >= 20
-    for k in TK:
+    every = TK + [k for k in STYLE if k not in TK]
+    for k in every:
         P[k] = pd.to_numeric(P[k], errors="coerce")
         P["q_" + k] = np.nan
     for _, i in P.groupby(["season", "pos_bucket"]).groups.items():
         ok = pool.loc[i].values
-        for k in TK:
+        for k in every:
             v = P.loc[i, k].values
             ref = np.sort(v[ok][~np.isnan(v[ok])])
             if len(ref):
                 mid = (np.searchsorted(ref, v) + np.searchsorted(ref, v, "right")) / 2 / len(ref)
                 P.loc[i, "q_" + k] = np.where(np.isnan(v), np.nan, mid)
+    for k in STYLE:
+        P["s_" + k] = 100 * P["q_" + k]
     P["quality"] = P.groupby(["season", "pos_bucket"]).val.rank(pct=True) - .5
     for _, i in P.groupby("pos_bucket").groups.items():
         ok, a = pool.loc[i].values, P.loc[i, "quality"].values
@@ -430,7 +441,7 @@ class Study:
         self.eights = {key: [[q["player_name"], q["pos_bucket"], q["fam"] if isinstance(q["fam"], str) else "Role",
                               q["label"] if isinstance(q["label"], str) else "Role player", num(q["mp"], 0),
                               [num(q[m], 0) for m in METRICS],
-                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS], num(q["bpm"]), num(q["ovr"], 0), num(q["prod"], 2)]
+                              [num(q["usg_raw" if s == "usg" else s], 2 if s == "ast_tov" else 1) for s in STATS], num(q["bpm"]), num(q["ovr"], 0), num(q["prod"], 2), style_of(q)]
                              for q in d.to_dict("records")]
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
@@ -447,8 +458,8 @@ class Study:
         would stand out as much there: the same distance above that level's average player."""
         r, at = self.T.loc[(team, season)], self.level.get((team, season))
         rows, usual = self.eights[(team, season)], self.usual_prod
-        if lv and at and at != lv:
-            rows = [e + [num(e[9] + usual[e[1], lv] - usual[e[1], at], 2)] if e[9] is not None else e for e in rows]
+        moved = lv and at and at != lv
+        rows = [[*e[:10], num(e[9] + usual[e[1], lv] - usual[e[1], at], 2) if moved and e[9] is not None else None, e[10]] for e in rows]
         return {"s": int(season), "t": team, "j": job, "rec": r.record, "rk": int(r["rank"]),
                 "vs": num(r.vs), "m": num(r.margin), "e": rows}
 
@@ -476,6 +487,7 @@ class Study:
                   * x.lvl.map(lambda l: [1, .85, .7, .7][abs(TIERS.index(l) - TIERS.index(lv))]))
         out = {
             "coach": name, "team": team, "lvl": SHOWN[lv], "eff": num(eff, 2), "thin": thin,
+            "yrs": int(cs[cs.season >= FIRST].season.nunique()),
             "conf": "High" if eff >= 8 else "Medium" if eff >= THIN_HISTORY else "Low" if eff > 0 else "None",
             "jobs": sorted(({"t": t, "r": j, "a": int(d.season.min()), "b": int(d.season.max())}
                             for (t, j), d in cs.groupby(["team", "role"], sort=False)), key=lambda s: s["a"]),
@@ -594,11 +606,11 @@ class Study:
         return out
 
     def fits(self, style, team, thin):
-        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric, projected BPM, BPM, projected production]}"""
+        """{player key: [fit, bucket, family, final season?, overall, minutes, one percentile per metric, projected BPM, BPM, projected production, style percentiles]}"""
         def row(q, fit, overall):
             f = q["fam"] if isinstance(q["fam"], str) else "Role"
             return [fit, BUCKETS.index(q["pos_bucket"]), FAMILIES.index(f), int(q["final"]), overall, int(round(q["mp"])),
-                    *(num(q[m], 0) for m in METRICS), num(q["proj"]), num(q["bpm"]), num(q["prod_next"], 2)]
+                    *(num(q[m], 0) for m in METRICS), num(q["proj"]), num(q["bpm"]), num(q["prod_next"], 2), style_of(q)]
 
         rows = {}
         for i in BUCKETS:
