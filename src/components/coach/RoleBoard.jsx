@@ -8,7 +8,7 @@ import { MaxPrice, lastName } from "@/components/finder/FinderMatches";
 import { useRoleSeason } from "@/hooks/useFinderData";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import {
-  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, beatChance, playersForRole, roleScore, scoreLineup, roleImpact, seasonLabel, signed, typeName,
+  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, beatChance, impactNote, playersForRole, roleScore, scoreLineup, roleImpact, seasonLabel, signed, typeName,
 } from "@/lib/coachFit";
 
 const STEP = 5;
@@ -53,7 +53,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
   const suggested = playersForRole(role, candidates.filter(p =>
     (ceiling == null || (p.nilValuation ?? 0) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || custom || beatChance(p, role) >= 50)), anyType);
-  const past = useRoleSeason(custom ? null : role.was, plan.t, plan.s);
+  const past = useRoleSeason(custom || plan.now ? null : role.was, plan.t, plan.s);
   const found = useMemo(() => (search
     ? find(name => { const parts = fold(name).split(/\s+/); return words.every(w => parts.some(x => x.startsWith(w))); })
       .sort((a, b) => roleScore(b, role) - roleScore(a, role)) : []), [query, role, find]);
@@ -84,6 +84,9 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
     window.addEventListener("dragover", onDragOver);
     return () => window.removeEventListener("dragover", onDragOver);
   }, [dragged]);
+  const heldBy = r => (plan.now ? `${r.was}'s spot` : `Was ${r.was}`);
+  const lower = s => s.replace(/^Was/, "was");
+  const finderSearch = { role: at, ...(nilVisible && ceiling != null && { max: ceiling }), for: typeName(role.bucket, role.family).toLowerCase() };
   const pctOf = (p, r) => Math.round(100 * roleScore(p, r));
   const canCompare = p => !custom && role.pct && p.pct?.length > 0;
   const compareButton = p => canCompare(p) && (
@@ -104,9 +107,8 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <div className="coach-muted">{sub(p)}</div>
             {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} moved={p.moved} />}
             <ArchetypeLabel label={p.archetype} />
-            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {role.here != null
-              ? `level-adjusted role ${signed(role.here, 1)} (${lastName(role.was)} had ${signed(role.bpm, 1)})` : `${lastName(role.was)} had ${signed(role.bpm, 1)}`}</div>}
-            {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% covered</div>}
+            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {impactNote(role, lastName(role.was))}</div>}
+            {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% {plan.now && !custom ? "of today's roster" : "covered"}</div>}
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>
           <span className="coach-scores">
@@ -137,7 +139,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
       </div>
       <div className="coach-grid two">
         <section className="coach-panel">
-          <div className="coach-split"><h3>{custom ? "Your own top eight" : `${plan.t} ${seasonLabel(plan.s)}`}</h3><b>{percent}% covered</b></div>
+          <div className="coach-split"><h3>{custom ? "Your own top eight" : plan.now ? "Your top eight" : `${plan.t} ${seasonLabel(plan.s)}`}</h3><b>{percent}% {plan.now && !custom ? "of today's roster" : "covered"}</b></div>
           {roles.map((r, i) => (
             <div key={i}>
               {(i === 0 || i === 5) && <h4>{i ? "Bench" : "Most minutes"}</h4>}
@@ -153,7 +155,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
                 ) : (
                   <button type="button" className="coach-slot-role" aria-pressed={i === at} onClick={() => choose(i)}>
                     <b>{typeName(r.bucket, r.family)}</b>
-                    <span className="coach-muted">{dragged ? `${dragged.name} would cover ${pctOf(dragged, r)}%` : `Was ${r.was}, ${Math.round(r.minutes)} min`}</span>
+                    <span className="coach-muted">{dragged ? `${dragged.name} would cover ${pctOf(dragged, r)}%` : `${heldBy(r)}, ${Math.round(r.minutes)} min`}</span>
                   </button>
                 )}
                 {filled[i] ? (
@@ -170,7 +172,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
           <div className={`coach-bench${over === "bench" ? " over" : ""}`}
             {...drop("bench", p => { const i = filled.findIndex(x => x?.id === p.id); if (i >= 0) place(null, i); })}>
             <h3>Your players</h3>
-            <p className="coach-muted">Percentages are for the chosen role: {typeName(role.bucket, role.family).toLowerCase()}{custom ? "" : ` (was ${role.was})`}.</p>
+            <p className="coach-muted">Percentages are for the chosen role: {typeName(role.bucket, role.family).toLowerCase()}{custom ? "" : ` (${lower(heldBy(role))})`}.</p>
             <div className="coach-cards">
               {bench.map(p => {
                 const i = filled.findIndex(x => x?.id === p.id), score = pctOf(p, role);
@@ -198,11 +200,16 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
           <h3>Find a player for a role</h3>
           <label className="coach-field"><span className="coach-muted">Role</span>
             <select className="input" value={at} onChange={e => choose(Number(e.target.value))}>
-              {roles.map((r, i) => <option key={i} value={i}>{typeName(r.bucket, r.family)}{r.was ? `, was ${r.was}` : ""} ({filled[i] ? `${scores[i]}% covered` : "open"})</option>)}
+              {roles.map((r, i) => <option key={i} value={i}>{typeName(r.bucket, r.family)}{r.was ? `, ${lower(heldBy(r))}` : ""} ({filled[i] ? `${scores[i]}% covered` : "open"})</option>)}
             </select></label>
+          {plan.now && !custom && (
+            <Link className="btn btn-ghost coach-wide" onClick={() => onChoose(at)}
+              to={`/finder?${new URLSearchParams({ mode: "current", replace: role.id, ...finderSearch })}`}>
+              Find someone like {role.was}</Link>
+          )}
           {past?.season && (
             <Link className="btn btn-ghost coach-wide" onClick={() => onChoose(at)}
-              to={`/finder?${new URLSearchParams({ mode: "past", past: past.pid, season: plan.s, role: at, ...(nilVisible && ceiling != null && { max: ceiling }), for: typeName(role.bucket, role.family).toLowerCase() })}`}>
+              to={`/finder?${new URLSearchParams({ mode: "past", past: past.pid, season: plan.s, ...finderSearch })}`}>
               Find the next {role.was}</Link>
           )}
           {past && !past.season && <p className="coach-muted">{role.was}'s {seasonLabel(plan.s)} season isn't in Player Finder.</p>}

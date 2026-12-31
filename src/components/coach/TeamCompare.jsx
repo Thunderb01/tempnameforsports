@@ -1,34 +1,33 @@
 import { useMemo, useState } from "react";
 import {
-  SKILL_LABELS, benchLevel, currentTeams, lineupTeam, pairUp, pastTeam, rankAmong, roleImpact, seasonLabel, signed,
+  SKILL_LABELS, pairUp, pastTeam, rankAmong, roleImpact, seasonLabel, signed,
 } from "@/lib/coachFit";
 
 const AROUND = 4;   // teams shown either side of yours in the national list
 
 /**
- * Step 4 of the Sandbox: the lineup being built beside the roster today, one of the coach's best
- * seasons, or any current team. Overall strength is points per 100 possessions against an average team.
+ * Step 4 of the Sandbox: the lineup being built (`yours`) beside one of the school's past teams (`ours`), the
+ * roster today, one of the coach's best seasons, or any current team. `picked` is shared with the cards in
+ * step 2. Starts on last season's team when rebuilding, else on today's roster. Overall strength is points per 100 possessions against an average team.
  */
-export function TeamCompare({ board, conf, profile, plan, custom, roles, filled }) {
-  const players = board.state.board;
-  const teams = useMemo(() => currentTeams(players, profile), [players, profile]);
+export function TeamCompare({ board, conf, profile, plan, custom, roles, filled, teams, yours, ours, picked, onPick }) {
   const own = teams.find(t => t.players.some(p => board.returningPlayers.some(r => r.id === p.id))) ?? null;
   const others = teams.filter(t => t !== own);
   const past = useMemo(() => profile.t8.filter(q => q.m != null).sort((a, b) => a.rk - b.rk).slice(0, 5), [profile]);
+  const id = q => `past:${q.t}|${q.s}`;
   const planId = !custom && plan.m != null ? `past:${plan.t}|${plan.s}` : null;
-  const seasons = past.some(q => `past:${q.t}|${q.s}` === planId) || !planId ? past : [plan, ...past];
-  const [picked, setPicked] = useState(null);
+  const best = (planId ? [plan, ...past.filter(q => id(q) !== planId)] : past).filter(q => !ours.some(o => id(o) === id(q)));
+  const seasons = [...ours, ...best];
   const [country, setCountry] = useState(false);
 
   if (!teams.length) return null;   // a profile saved before projections existed
-  const first = own ? "today" : seasons.length ? `past:${seasons[0].t}|${seasons[0].s}` : others[0] && `team:${others[0].team}`;
+  const first = plan.now && ours.length ? id(ours[0]) : own ? "today" : seasons.length ? `past:${seasons[0].t}|${seasons[0].s}` : others[0] && `team:${others[0].team}`;
   const known = picked === "today" ? own : picked?.startsWith("past:") ? seasons.some(q => `past:${q.t}|${q.s}` === picked)
     : others.some(t => `team:${t.team}` === picked);
   const choice = known ? picked : first;
   if (!choice || !filled.some(Boolean)) return <><h2>4. How your team compares</h2><p className="coach-muted">Fill a role to compare your team.</p></>;
 
   const inConf = teams.filter(t => t.conf === conf);
-  const yours = lineupTeam(filled, roles, benchLevel(inConf.length ? inConf : teams));
   const season = choice.startsWith("past:") ? seasons.find(q => `past:${q.t}|${q.s}` === choice) : null;
   const them = season ? pastTeam(season) : choice === "today" ? own : others.find(t => `team:${t.team}` === choice);
   const label = season ? `${season.t} ${seasonLabel(season.s)}` : choice === "today" ? "Your roster today" : them.team;
@@ -50,10 +49,10 @@ export function TeamCompare({ board, conf, profile, plan, custom, roles, filled 
     <>
       <h2>4. How your team compares</h2>
       <label className="coach-pick"><span className="coach-muted">Compare with</span>
-        <select className="input" value={choice} onChange={e => setPicked(e.target.value)}>
+        <select className="input" value={choice} onChange={e => onPick(e.target.value)}>
           {own && <option value="today">Your roster today</option>}
-          {seasons.length > 0 && <optgroup label="Past seasons">
-            {seasons.map(q => <option key={q.t + q.s} value={`past:${q.t}|${q.s}`}>{q.t} {seasonLabel(q.s)} ({q.rec}, ranked {q.rk})</option>)}</optgroup>}
+          {[["Your past teams", ours], ["Past lineups to aim for", best]].map(([label, list]) => list.length > 0 && <optgroup key={label} label={label}>
+            {list.map(q => <option key={id(q)} value={id(q)}>{q.t} {seasonLabel(q.s)} ({q.rec}, ranked {q.rk})</option>)}</optgroup>)}
           <optgroup label={`${conf ?? "Conference"} this season`}>
             {others.filter(t => t.conf === conf).map(t => <option key={t.team} value={`team:${t.team}`}>{t.team}</option>)}</optgroup>
           <optgroup label="Rest of the country">

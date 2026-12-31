@@ -6,7 +6,7 @@ import { MultiSelectFilter } from "@/components/Filters";
 import { FinderActions } from "@/components/finder/FinderActions";
 import { projectedLevelFor } from "@/lib/projectedLevel";
 import { valueCeilingFor } from "@/lib/nilBudget";
-import { PROGRAM_VALUE, signed } from "@/lib/coachFit";
+import { PROGRAM_VALUE, impactNote, signed } from "@/lib/coachFit";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { SKILL_TRAITS, STYLE_TRAITS, closestPlayers, fitReason, levelAtLeast, parsePrice, seasonsLeft } from "@/lib/playerMatch";
 
@@ -106,7 +106,7 @@ const CLOSE = 40;   // "best players first" still only looks at this many of the
 
 /**
  * The closest players to `target`, with filters and a side-by-side comparison. `role` is set for a
- * search from the Sandbox: { max, valueOf(player), chanceOf(player), projOf(player), had: the target's impact, here: the same at this level } add this program's price and the
+ * search from the Sandbox: { max, valueOf(player), chanceOf(player), projOf(player), held: the role } add this program's price and the
  * chance of outperforming the target.
  */
 export function FinderMatches({ board, pool, profiles, rowsById, target, replacing, addLabel, onAdd, role, sport, onOpenPlayer }) {
@@ -176,8 +176,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
                     {role && nilVisible && p.nilValuation > 0 && <div className="finder-muted"><b>{money(p.nilValuation)}</b> on the market{role.valueOf(p) != null && <><br /><b className={role.valueOf(p) > p.nilValuation * 1.1 ? "coach-up" : ""}>{money(role.valueOf(p))}</b> {PROGRAM_VALUE}</>}</div>}
                   </div>
                 </div>
-                {chance != null && <div className="finder-chance"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b> to outperform {target.name}. Projected impact {signed(role.projOf(p), 1)}, {role.here != null
-                  ? `level-adjusted role ${signed(role.here, 1)} (${lastName(target.name)} had ${signed(role.had, 1)})` : `${lastName(target.name)} had ${signed(role.had, 1)}`}.</div>}
+                {chance != null && <div className="finder-chance"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b> to outperform {target.name}. Projected impact {signed(role.projOf(p), 1)}, {impactNote(role.held, lastName(target.name))}.</div>}
                 <div className="finder-why">{fitReason(target.profile, profile)}</div>
                 <FinderActions board={board} player={p} replacing={replacing} addLabel={addLabel} onAdd={onAdd}>
                   <button type="button" className="btn btn-ghost finder-btn" aria-pressed={wide ? open : undefined} aria-expanded={wide ? undefined : open}

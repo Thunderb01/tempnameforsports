@@ -6,7 +6,7 @@ import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
 import { loadPastSeasons, useFinderGroup } from "@/hooks/useFinderData";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
 import { useSandboxRoster } from "@/hooks/useSandboxRoster";
-import { beatChance, blueprints, rolesOf } from "@/lib/coachFit";
+import { REBUILD, beatChance, blueprints, rolesOf, todaysRoles } from "@/lib/coachFit";
 import { liveProfiles, seasonLabel } from "@/lib/playerMatch";
 import { getCanonicalTeamName } from "@/lib/teamLookup";
 import { positionLabel } from "@/lib/positions";
@@ -32,7 +32,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   const modes = MODES.filter(m => !m.mensOnly || sport !== "womens");
   const mode = modes.some(m => m.key === params.get("mode")) ? params.get("mode") : "current";
   const replaceId = params.get("replace") ?? "", pid = Number(params.get("past")) || null;
-  const roleIndex = mode === "past" && params.get("role") != null ? Number(params.get("role")) : null;
+  const roleIndex = params.get("role") != null ? Number(params.get("role")) : null;
   const navigate = useNavigate();
   function addToRole(p) {
     board.setSandbox({ pending: { role: roleIndex, id: p.id } });
@@ -80,15 +80,19 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   // What the Sandbox knows about this search. The chance only makes sense for the player who held that role.
   const role = useMemo(() => {
     if (roleIndex == null || !coach) return undefined;
-    const plan = blueprints(coach).find(q => `${q.t}|${q.s}` === board.state.sandbox?.plan);
+    const saved = board.state.sandbox, rebuilding = !saved?.plan || saved.plan === REBUILD;
+    const plan = rebuilding ? null : blueprints(coach).find(q => `${q.t}|${q.s}` === saved.plan);
+    const roles = rebuilding ? todaysRoles(sandbox.mine, saved?.spots) : plan ? rolesOf(plan) : [];
     // Custom roles keep their minutes, so read those first.
-    const minutes = (board.state.sandbox?.custom ?? (plan ? rolesOf(plan) : []))[roleIndex]?.minutes;
-    const held = plan && String(plan.s) === params.get("season") ? rolesOf(plan)[roleIndex] : null;
+    const minutes = (saved?.custom ?? roles)[roleIndex]?.minutes;
+    const one = roles[roleIndex];
+    const held = one && (rebuilding ? mode === "current" && one.id === current?.id
+      : mode === "past" && String(plan.s) === params.get("season") && one.was === season?.name) ? one : null;
     return {
-      max: Number(params.get("max")) || null, had: held?.bpm, here: held?.here,
-      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, chanceOf: p => (held?.was === season?.name ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
+      max: Number(params.get("max")) || null, held,
+      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, chanceOf: p => (held ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
     };
-  }, [roleIndex, coach, board.state, board.returningPlayers, params, season]);
+  }, [roleIndex, coach, board.state, board.returningPlayers, params, season, mode, current]);
 
   const { rows, failed, retry } = useFinderGroup({
     sport, year: liveYear,

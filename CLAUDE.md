@@ -1332,6 +1332,12 @@ exactly as it was.**
   `roleImpact()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
   was 1.6 from HM to MM). Moving up isn't adjusted. Overall rating was tried instead: within a level it ranks players
   exactly like market price, and predicts transfers worse (0.29 against 0.51).
+- **Rebuilding today's roster is the default; aiming for a past lineup is the second choice** (2026-12-31, by request).
+  The roles are today's top eight, each held by the player himself, so a spot opens only when a coach marks someone as
+  leaving (`todaysRoles()`, `keepSpots()`); step 4 starts on the school's last finished season. `ty` in a profile holds the
+  school's last five teams whoever coached them, less the ones in `t8`; without it, a coach new to the school has none to
+  compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone. "To outperform" a
+  current player compares two projections, so its spread is wider by the square root of 2.
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
   coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),

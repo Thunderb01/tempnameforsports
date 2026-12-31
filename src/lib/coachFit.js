@@ -135,6 +135,28 @@ export function blueprints(profile) {
  */
 export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null, here = null]) =>
   ({ was, bucket, family, archetype, minutes, pct, stats, bpm, here }));
+/** `sandbox.plan` when the coach is rebuilding today's roster, the default, not aiming for a past lineup. */
+export const REBUILD = "now";
+/**
+ * Today's eight most-used players as roles, each held by the player himself (`id`), so a spot only opens when
+ * he leaves. His impact is next season's projection. `spots` = the ids in the order saved with a lineup placed
+ * by hand, used while they're all still on the team, so new minutes don't move anyone.
+ */
+export function todaysRoles(players, spots) {
+  const kept = spots?.map(id => players.find(p => p.id === id));
+  const eight = kept?.length && kept.every(Boolean) ? kept
+    : players.filter(p => p.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+  return eight.map(p => ({ id: p.id, was: p.name, bucket: p.bucket, family: p.family, archetype: p.archetype, minutes: p.minutes,
+    pct: p.pct, bpm: p.proj ?? null, here: null }));
+}
+/** Everyone in his own spot, then the best way to fill the ones left open. Same shape as fillRoles. */
+export const keepSpots = (players, roles) => scoreLineup(pairUp(players, roles).map(x => x.you), roles);
+/** The school's own past teams, newest first, whoever coached them. */
+export const teamSeasons = profile => [...profile.t8.filter(q => q.t === profile.team), ...(profile.ty ?? [])]
+  .filter(q => q.m != null).sort((a, b) => b.s - a.s).slice(0, 5);
+/** The other half of "Projected impact +0.6, ...": what the one who holds or held the role did. `last` = his last name. */
+export const impactNote = ({ id, bpm, here }, last) => (id ? `${last}'s is ${signed(bpm, 1)}`
+  : here != null ? `level-adjusted role ${signed(here, 1)} (${last} had ${signed(bpm, 1)})` : `${last} had ${signed(bpm, 1)}`);
 /** The impact to beat in a role: what its holder did, read at the coach's level. */
 export const roleImpact = role => role?.here ?? role?.bpm ?? null;
 
@@ -223,11 +245,12 @@ export function placeIn(lineup, i, id) {
 
 // How far next season's impact usually lands from the projection (add_projection in coach_profiles.py).
 const PROJ_MISS = 2.4;
-/** % chance a player's next season beats what the one who held the role did, at this level (roleImpact). null when either is unknown. */
+/** % chance a player's next season beats the one who held the role, at this level (roleImpact). null when either is unknown. */
 export function beatChance(player, role) {
   const target = roleImpact(role);
   if (player?.proj == null || target == null) return null;
-  const z = (player.proj - target) / PROJ_MISS;
+  // Against a current player both sides are projections, so both can miss.
+  const z = (player.proj - target) / (PROJ_MISS * (role.id ? Math.SQRT2 : 1));
   return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-1.702 * z)))));   // normal curve, to within 1%
 }
 /** Order for a role: half how much of it they'd cover, a third how good they project to be, the rest style fit. */

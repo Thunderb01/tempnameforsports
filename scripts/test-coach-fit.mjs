@@ -173,4 +173,28 @@ eq(C.heldUp({ s: [[0, 2, 18, 12, 58.7, 58.1, []], [6, 3, 10, 8, 16, 20, []], [1,
 eq([C.againstExpected(0, 58.1, 57), C.againstExpected(6, 16.3, 15.3), C.againstExpected(0, 57.01, 57.04), C.againstExpected(0, 58, undefined)], [1, -1, 0, 0]);
 eq([C.skillValue(0, 58.1), C.skillValue(3, 4.64), C.skillValue(0, undefined)], ["58.1%", "4.6", "–"]);
 
+// Rebuilding today's roster: everyone keeps his own spot, and only a leaver's opens.
+{
+  const man = (id, bucket, minutes, proj, v = 60) => ({ id, name: `P ${id}`, bucket, family: "Scorer", minutes, proj, pct: [v, v, v, v, v] });
+  const team = [man("a", "Guard", 34, 3, 90), man("b", "Guard", 30, 1), man("c", "Wing", 28, 0), man("d", "Big", 25, 2), man("e", "Forward", 20, -1),
+    man("f", "Guard", 15, -2, 40), man("g", "Wing", 12, -2), man("h", "Big", 10, -3), man("i", "Guard", 5, -4, 20), man("j", "Guard", 0, null)];
+  const roles = C.todaysRoles([...team].reverse());
+  eq(roles.map(r => r.id).join(""), "abcdefgh", "top eight by minutes");
+  eq([C.keepSpots(team, roles).filled.map(p => p.id).join(""), C.keepSpots(team, roles).percent], ["abcdefgh", 100]);
+  const left = C.keepSpots(team.filter(p => p.id !== "a"), roles);
+  eq(left.filled.map(p => p.id).join(""), "ibcdefgh", "nobody else moves when one leaves");
+  ok(left.percent < 100);
+  eq(C.todaysRoles(team, ["b", "a", "c"]).map(r => r.id).join(""), "bac", "a saved order holds");
+  eq(C.todaysRoles(team, ["b", "gone"]).length, 8, "until someone in it has left");
+  // Two projections miss by more than one, so the same gap is less certain.
+  const p = man("z", "Guard", 30, 5);
+  eq([C.beatChance(p, { bpm: 3 }), C.beatChance(p, { id: "a", bpm: 3 })], [81, 73]);
+  eq(C.impactNote(roles[0], "A"), "A's is +3.0");
+  eq(C.impactNote({ bpm: 3.9, here: 0.2 }, "Nembhard"), "level-adjusted role +0.2 (Nembhard had +3.9)");
+  const s = (t, y, m = 1) => ({ t, s: y, m });
+  eq(C.teamSeasons({ team: "X", t8: [s("X", 2024), s("Y", 2026), s("X", 2020)], ty: [s("X", 2026), s("X", 2025), s("X", 2023), s("X", 2022, null)] })
+    .map(q => q.s), [2026, 2025, 2024, 2023, 2020]);
+  eq(C.teamSeasons({ team: "X", t8: [] }), [], "a profile saved before the school's seasons were");
+}
+
 console.log(`coach fit: ${n} checks passed`);

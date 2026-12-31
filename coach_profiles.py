@@ -54,6 +54,7 @@ except ImportError:
     pass
 
 LAST = LIVE_YEAR - 1                 # newest finished season
+TEAM_SEASONS = 5                     # past teams of the school itself to compare a roster with
 FIRST = 2010                         # first season with play-by-play data
 ASSISTANT_WEIGHT = 0.75
 HALF_LIFE = 4                        # seasons
@@ -462,6 +463,10 @@ class Study:
         t = t[t.GP >= 8]
         out["dev"] = self.development(t)
         out.update(self.top_eights(cs, lv))
+        # The school's own last few teams, whoever coached them, less the ones already in t8.
+        have = {(q["t"], q["s"]) for q in out["t8"]}
+        out["ty"] = [self.eight(team, s, None, lv) for s in range(LAST, LAST - TEAM_SEASONS, -1)
+                     if (team, s) not in have and (team, s) in self.eights and (team, s) in self.T.index]
         if len(out["bp"]) < 2:
             out["lb"] = self.examples[lv]
         out["skd"] = self.skill_by_skill(self.D[self.D.coach == name])
