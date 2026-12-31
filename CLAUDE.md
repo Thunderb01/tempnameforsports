@@ -341,11 +341,11 @@ rather than guessing.
   Archetypes come from `vw_players.archetype_base/_elite/_group`
   (`supabase/add_archetypes_to_view.sql`). The view has no plain `archetype`
   column; build the label with `archetypeFromRow()` (`archetypeDisplay.js`).
+- **Coaches see these as "Traits"** (2026-12-28, by request); code and columns say tags.
 - **HM / MM+ / MM / LM boxes** (2026-12-31, by request) sit on top of the conference
   checklists (Full Board, Player Finder, Sandbox) and the Full Board's team one, and tick
   every option at that level. Levels come from `nil_budget_tiers.json` through
   `src/lib/conferenceLevels.js`; pass `quickGroups` to `MultiSelectFilter`.
-- **Coaches see these as "Traits"** (2026-12-28, by request); code and columns say tags.
 - **Player card (2026-12-28, by request)**: a "Traits" button beside
   "Advanced", closed by default, opens `PlayerTags.jsx`: the newest season's
   tags as Strengths and Limitations, each with its threshold, because the all-around archetypes don't say what a player does well. Text and the
