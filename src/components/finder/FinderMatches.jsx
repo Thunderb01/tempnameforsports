@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { money, overallFor } from "@/lib/display";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProjectedLevel } from "@/components/ProjectedLevel";
+import { conferenceLevelGroups } from "@/lib/conferenceLevels";
 import { MultiSelectFilter } from "@/components/Filters";
 import { FinderActions } from "@/components/finder/FinderActions";
 import { projectedLevelFor } from "@/lib/projectedLevel";
@@ -124,6 +125,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
 
   const ranked = useMemo(() => closestPlayers(target.profile, pool, profiles), [target.profile, pool, profiles]);
   const confList = useMemo(() => [...new Set(pool.map(p => p.conf).filter(Boolean))].sort(), [pool]);
+  const confLevels = useMemo(() => conferenceLevelGroups(confList), [confList]);
   const matches = ranked.filter(({ player: p }) =>
     (!confs.length || confs.includes(p.conf)) &&
     (!canReturn || seasonsLeft(p, rowsById.get(p.id)?.eligibility_years) !== 1)
@@ -145,7 +147,7 @@ export function FinderMatches({ board, pool, profiles, rowsById, target, replaci
             </label>
           )}
           <div className="finder-field"><span className="finder-label">Conference</span>
-            <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={setConfs} width="100%" /></div>
+            <MultiSelectFilter label="conferences" options={confList} quickGroups={confLevels} value={confs} onChange={setConfs} width="100%" /></div>
           {nilVisible && <MaxPrice value={maxPrice} onChange={setMaxPrice} />}
           {role && (
             <label><span className="finder-label">Order</span>
