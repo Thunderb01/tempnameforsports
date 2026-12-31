@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { splitByGroup, toggleGroup } from "@/lib/conferenceLevels";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FilterField — small uppercase label above a control, so a row of filters
@@ -22,8 +23,10 @@ export function FilterField({ label, children }) {
 // long option lists (e.g. every D1 team) where scrolling isn't practical.
 // Options may be strings or { value, label, group }; consecutive options
 // sharing a `group` render under a small header (e.g. teams by conference).
+// `quickGroups` ([{ label, title, values }]) adds a row of boxes on top that
+// each tick a whole set of options at once (e.g. every high-major conference).
 // ─────────────────────────────────────────────────────────────────────────────
-export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel, searchable = false }) {
+export function MultiSelectFilter({ label, options, value, onChange, width = 150, allLabel, searchable = false, quickGroups = [] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const wrapRef = useRef(null);
@@ -42,8 +45,11 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
   }
 
   const fallbackAll = `All ${label?.toLowerCase() ?? ""}`.trim();
+  const { full, rest } = splitByGroup(value, quickGroups);
   const display = value.length === 0
     ? (allLabel ?? fallbackAll)
+    : full.length > 0 && rest.length === 0
+      ? full.map(g => g.label).join(", ")
     : value.length === 1
       ? String(value[0])
       : `${value.length} selected`;
@@ -74,6 +80,23 @@ export function MultiSelectFilter({ label, options, value, onChange, width = 150
               padding: "6px 12px", fontSize: 11, opacity: .55, cursor: "pointer",
               borderBottom: "1px solid rgba(255,255,255,.06)",
             }}>✕ Clear ({value.length})</div>
+          )}
+          {quickGroups.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,.06)" }}>
+              {quickGroups.map(g => {
+                const ticked = full.includes(g);
+                return (
+                  <label key={g.label} title={`${g.title} (${g.values.length})`} style={{
+                    display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 13, fontWeight: 700, userSelect: "none", minWidth: 50,
+                  }}>
+                    <input type="checkbox" checked={ticked}
+                      ref={el => { if (el) el.indeterminate = !ticked && g.values.some(v => value.includes(v)); }}
+                      onChange={() => onChange(toggleGroup(value, g))} />
+                    <span>{g.label}</span>
+                  </label>
+                );
+              })}
+            </div>
           )}
           {searchable && (
             <div style={{ padding: 8, borderBottom: "1px solid rgba(255,255,255,.06)", position: "sticky", top: 0, background: "#1a2233" }}>

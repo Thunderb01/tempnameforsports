@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProgramValue } from "@/components/coach/ProgramValue";
 import { RoleCompare } from "@/components/coach/RoleCompare";
+import { conferenceLevelGroups } from "@/lib/conferenceLevels";
 import { MultiSelectFilter } from "@/components/Filters";
 import { ProductionScore } from "@/components/coach/ProductionScore";
 import { MaxPrice } from "@/components/finder/FinderMatches";
@@ -51,6 +52,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const startsAt = at < 5 ? typical.starter : typical.bench;
   const ceiling = !nilVisible ? maxPrice : at in ceilings ? ceilings[at] : startsAt;
   const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
+  const confLevels = useMemo(() => conferenceLevelGroups(confList), [confList]);
   // Archetypes the coach wants in this role; none = whoever does the job best.
   const types = (role.wants ?? []).map(w => w.key);
   function want(keys) {
@@ -221,7 +223,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <div className="finder coach-filters">
               {nilVisible && <MaxPrice key={`${at} ${startsAt}`} value={ceiling} onChange={v => { if (v !== ceiling) setCeilings(c => ({ ...c, [at]: v })); }} />}
               <div className="finder-field"><span className="finder-label">Conference</span>
-                <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
+                <MultiSelectFilter label="conferences" options={confList} quickGroups={confLevels} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
               <div className="finder-field"><span className="finder-label">Archetype</span>
                 <MultiSelectFilter label="archetypes" allLabel="Any archetype" options={typeList} value={types} onChange={want} width="100%" searchable /></div>
             </div>

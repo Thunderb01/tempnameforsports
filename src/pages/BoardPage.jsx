@@ -14,6 +14,7 @@ import { money, nilValue, nilRange, overallFor, overallColor } from "@/lib/displ
 import { hasNil, valueCeilingFor, scaleLegacyDollars, nilFieldsFromRow } from "@/lib/nilBudget";
 import { skillValue, skillAverage, scoringLabelFor, hasShotProfile, SHOT_PROFILE_METRICS } from "@/lib/skillMetrics";
 import { useNilVisible } from "@/hooks/useNilVisible";
+import { conferenceLevelGroups, levelGroups, splitByGroup, toggleGroup } from "@/lib/conferenceLevels";
 import { MultiSelectFilter, FilterChips, FilterField, formatHeight, playerHeightInches } from "@/components/Filters";
 import { NLSearch } from "@/components/NLSearch";
 // The Full Board presents the coarse Guard/Wing/Big grouping; the five-position
@@ -324,6 +325,7 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
     const present = new Set(players.map(conferenceOf));
     return players.length ? allConferences.filter(c => present.has(c)) : allConferences;
   }, [players, conferenceOf]);
+  const confLevels = useMemo(() => conferenceLevelGroups(conferences), [conferences]);
 
   // Portal availability/destination now live inline on each board row
   // (transfer_status/transfer_from_team/transfer_to_team, added onto
@@ -447,20 +449,30 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   // "Murray State" / "Murray St." collapse to one entry, grouped under their
   // conference. Narrowed to the selected conference(s) when a conference
   // filter is active.
-  const teamOptions = useMemo(() => {
+  const teamConfs = useMemo(() => {
     const byTeam = new Map();
     players.forEach(p => {
       if (!p.team) return;
       const team = getCanonicalTeamName(p.team);
-      if (!byTeam.has(team)) byTeam.set(team, conferenceOf(p) || "Other");
+      if (!byTeam.has(team)) byTeam.set(team, conferenceOf(p) ?? null);
     });
+    return [...byTeam];
+  }, [players, conferenceOf]);
+  const teamLevels = useMemo(() => levelGroups(teamConfs), [teamConfs]);
+  const teamOptions = useMemo(() => {
     const cmp = (a, b) => a.localeCompare(b, "en", { sensitivity: "base" });
-    return [...byTeam]
+    return teamConfs
+      .map(([team, conf]) => [team, conf || "Other"])
       // keep already-selected teams visible so they can still be unticked
       .filter(([team, conf]) => !confFilter.length || confFilter.includes(conf) || teamFilter.includes(team))
       .sort(([ta, ca], [tb, cb]) => cmp(ca, cb) || cmp(ta, tb))
       .map(([team, conf]) => ({ value: team, label: shortTeamLabel(team), group: conf }));
-  }, [players, confFilter, teamFilter, conferenceOf]);
+  }, [teamConfs, confFilter, teamFilter]);
+  // With a conference picked, only offer the levels its teams are at.
+  const teamLevelBoxes = useMemo(() => {
+    const listed = new Set(teamOptions.map(o => o.value));
+    return teamLevels.filter(g => g.values.some(t => listed.has(t)));
+  }, [teamLevels, teamOptions]);
 
   // Built from the players on the board, so each filter hides itself where
   // there's no data (women's, older Time Machine seasons).
@@ -602,11 +614,15 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
   }
 
   // Reused by both the FilterChips row and the collapsed-panel summary count.
+  // A fully ticked level is one chip, not one per conference or team.
+  const confPicked = splitByGroup(confFilter, confLevels), teamPicked = splitByGroup(teamFilter, teamLevels);
   const filterChips = [
     ...posFilter.map(p => ({ label: `Pos: ${p}`,  onClear: () => setPosFilter(posFilter.filter(x => x !== p)) })),
     ...yearFilter.map(y => ({ label: `Yr: ${y}`,  onClear: () => setYearFilter(yearFilter.filter(x => x !== y)) })),
-    ...confFilter.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
-    ...teamFilter.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
+    ...confPicked.full.map(g => ({ label: `Conf: ${g.label}`, onClear: () => setConfFilter(toggleGroup(confFilter, g)) })),
+    ...confPicked.rest.map(c => ({ label: `Conf: ${c}`, onClear: () => setConfFilter(confFilter.filter(x => x !== c)) })),
+    ...teamPicked.full.map(g => ({ label: `Teams: ${g.label}`, onClear: () => setTeamFilter(toggleGroup(teamFilter, g)) })),
+    ...teamPicked.rest.map(t => ({ label: `Team: ${shortTeamLabel(t)}`, onClear: () => setTeamFilter(teamFilter.filter(x => x !== t)) })),
     ...levelFilter.map(l => ({ label: `Level: ${l}`, onClear: () => setLevelFilter(levelFilter.filter(x => x !== l)) })),
     ...archetypeFilter.map(a => ({ label: a, onClear: () => setArchetypeFilter(archetypeFilter.filter(x => x !== a)) })),
     ...(eliteOnly ? [{ label: "Elite archetypes", onClear: () => setEliteOnly(false) }] : []),
@@ -760,10 +776,10 @@ export function BoardPage({ sport = "men", season = null, title = "Full Board", 
                   value={searchInput} onChange={e => setSearchInput(e.target.value)} />
               </FilterField>
               <FilterField label="Conference">
-                <MultiSelectFilter label="confs" options={conferences} value={confFilter} onChange={setConfFilter} width="100%" />
+                <MultiSelectFilter label="confs" options={conferences} value={confFilter} onChange={setConfFilter} width="100%" quickGroups={confLevels} />
               </FilterField>
               <FilterField label="Team">
-                <MultiSelectFilter label="teams" options={teamOptions} value={teamFilter} onChange={setTeamFilter} width="100%" searchable />
+                <MultiSelectFilter label="teams" options={teamOptions} value={teamFilter} onChange={setTeamFilter} width="100%" quickGroups={teamLevelBoxes} searchable />
               </FilterField>
               <FilterField label="Position">
                 <MultiSelectFilter label="positions" options={LEGACY_BUCKETS} value={posFilter} onChange={setPosFilter} width="100%" />
