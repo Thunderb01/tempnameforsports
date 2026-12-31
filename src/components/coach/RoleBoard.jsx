@@ -111,7 +111,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>
             {isListed && <span className="coach-listed">On your shortlist</span>}
             <div className="coach-muted">{sub(p)}</div>
-            {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} moved={p.moved} />}
+            {nilVisible && p.nilValuation > 0 && <ProgramValue player={p} worth={programValue(p, role.minutes)} />}
             <ArchetypeLabel label={p.archetype} />
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>

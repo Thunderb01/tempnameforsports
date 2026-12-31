@@ -1262,6 +1262,15 @@ request, portal tables kept; old links redirect). Mentions of PortalRankings abo
 are history. Two searches: Replace a current player, and Find the next... (match a past
 season, men's only). "By need" was removed 2026-12-28, by request: with a slider per
 skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
+- **Players are scored with the Sandbox's production score** (2026-12-31, by request; the similarity number wasn't accurate
+  enough). `usePastRole()` and `pastRole()` turn any past season into a role from the saved row plus the averages in
+  `src/data/finderProduction.json` (`build_finder_data.py --production`; re-run after a change to the Overall, production or
+  family rules). A season the coach profile already holds uses that row, so both pages agree exactly; for the rest, 13,517
+  seasons scored both ways differed by 1 point typically and 8 at most (99%). Starts on players realistic for the team
+  and the conference's usual price, as the Sandbox does; without a price limit every list was the same $2M stars. Ties go to the most similar.
+  Use `isCommitted()` (`playerStatus.js`) to leave out committed players: last summer's `transfer_status` stays on the row, and
+  checking it alone hid 656 players from the Sandbox's suggestions until 2026-12-31.
+  Women's, and any login without a coach profile, still see how alike players are.
 - **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
   percentiles within position group and season, equal weight ("Balanced", the only
   option, by request). Read `archetype_inputs`, never the stored metrics: those are
@@ -1346,7 +1355,8 @@ exactly as it was.**
   2016-2026: at 85-95% a newcomer matched the man he replaced half the time, at 105%+ 85%.
 - **Whole lineups are a % too** (`shareOf()`); 80-90% was about as good as the team compared with. Team strength in step 4 stays on BPM,
   since there it's the team being measured (r = 0.65 with the change in margin, against 0.56 for the %). **Program Value still uses
-  projected BPM.** Style fit isn't in the score. `pairUp()` takes the way to pair as its third argument.
+  projected BPM.** Style fit isn't in the score:
+  it belongs to Program Value, whose pop-up (`ProgramValue.jsx`) says what it is and takes into account (both by request). `pairUp()` takes the way to pair as its third argument.
 - **Any archetype for any spot** (2026-12-31, by request): suggestions cover every type; choosing archetypes changes what the spot is
   for (`wants`), keeping its minutes and production to match but dropping the likeness to its holder. Replaced "Include other types".
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the

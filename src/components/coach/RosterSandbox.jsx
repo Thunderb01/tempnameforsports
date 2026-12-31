@@ -6,11 +6,12 @@ import { TeamCompare } from "@/components/coach/TeamCompare";
 import { useNilVisible } from "@/hooks/useNilVisible";
 import { useSandboxRoster } from "@/hooks/useSandboxRoster";
 import { money } from "@/lib/display";
+import { isCommitted } from "@/lib/playerStatus";
 import { getTeamConference } from "@/lib/teamLookup";
 import { track } from "@/lib/track";
 import {
   PRODUCTION, PROGRAM_VALUE, REBUILD, benchLevel, blueprints, currentTeams, fillProduction, fitFor, isRealistic, keepSpots, lineupTeam, placeIn,
-  roleProd, rolesOf, scoreProduction, seasonLabel, shareOf, teamSeasons, todaysRoles, typeName, typicalPrices,
+  roleProd, rolesOf, scoreProduction, seasonLabel, shareOf, teamSeasons, todaysRoles, typeName,
 } from "@/lib/coachFit";
 
 const CHOICES = [["returning", "Staying"], ["undecided", "Unsure"], ["entering_portal", "Leaving"]];
@@ -32,19 +33,17 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   const { retentionById, roster, sandbox = {} } = state;
   const custom = sandbox.custom ?? null;        // roles edited by hand
 
-  const { describe, mine, added, statusOf, isLeaving, programValue } = useSandboxRoster(board, team, profile);
+  const { describe, mine, added, statusOf, isLeaving, programValue, typical } = useSandboxRoster(board, team, profile);
   const next = [...mine.filter(p => statusOf(p) === "returning"), ...added];
 
   const candidates = useMemo(() => {
     const here = new Set(returningPlayers.map(p => p.id));
-    return state.board.filter(p => !here.has(p.id) && p.transfer_status !== "committed" && isRealistic(p, profile.lvl))
+    return state.board.filter(p => !here.has(p.id) && !isCommitted(p) && isRealistic(p, profile.lvl))
       .map(describe).filter(p => p.hasType && !p.finalSeason);
   }, [state.board, returningPlayers, profile]);
   const available = useMemo(() => candidates.filter(p =>
     !board.inRoster(p.id) && !board.inShort(p.id)), [candidates, roster, state.shortlistIds]);
   const conf = getTeamConference(team);
-  const typical = useMemo(() => typicalPrices(state.board.filter(p => p.conf === conf)
-    .map(p => ({ team: p.team, minutes: fitFor(profile, p.id)?.minutes, price: p.nilValuation }))), [state.board, profile, conf]);
   // Everyone not on this roster, for searching by name.
   const pool = useMemo(() => {
     const here = new Set(returningPlayers.map(p => p.id));
@@ -110,7 +109,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
   }
   // What a coach should know before counting on a player they shortlisted.
   const cautions = p => [
-    p.transfer_status === "committed" && `Committed to ${p.transfer_to_team || p.team}`,
+    isCommitted(p) && `Committed to ${p.transfer_to_team || p.team}`,
     p.finalSeason && "In their final season",
     p.nilValuation > calc.maxPerPlayer && "Over your max price",
     !p.hasType ? "Too few minutes for a fit or type"
@@ -228,7 +227,7 @@ export function RosterSandbox({ board, team, profile, midseason, onOpenPlayer })
         A better player earns more than 60, so the score can reach 120%. Covering 70% of a role earns all 40.
         {" "}How good a player is counts Overall and BPM equally, since BPM on its own flatters players on strong teams.
         {" "}Role scores use the minutes a player gets today, so someone who barely plays covers little of a role until their minutes grow.
-        {nilVisible && ` ${PROGRAM_VALUE} is what teams at your level pay for the impact a player is projected to add over the minutes of the role, moved up to 8% for style fit.`}
+        {nilVisible && ` Press a ${PROGRAM_VALUE} to see what it takes into account.`}
         {" "}Treat this as a guide.</p>
 
       <TeamCompare board={board} conf={conf} profile={profile} plan={plan} custom={custom} roles={roles} filled={lineup.filled}

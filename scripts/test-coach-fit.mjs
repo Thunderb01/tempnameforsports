@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as C from "../src/lib/coachFit.js";
+import { isCommitted } from "../src/lib/playerStatus.js";
 
 let n = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
@@ -217,6 +218,29 @@ eq([C.skillValue(0, 58.1), C.skillValue(3, 4.64), C.skillValue(0, undefined)], [
   eq(C.teamSeasons({ team: "X", t8: [s("X", 2024), s("Y", 2026), s("X", 2020)], ty: [s("X", 2026), s("X", 2025), s("X", 2023), s("X", 2022, null)] })
     .map(q => q.s), [2026, 2025, 2024, 2023, 2020]);
   eq(C.teamSeasons({ team: "X", t8: [] }), [], "a profile saved before the school's seasons were");
+}
+
+eq([["transferring", "committed"], [null, "committed"], ["transferring", "uncommitted"]].map(([player_status, transfer_status]) => isCommitted({ player_status, transfer_status })),
+  [true, false, false], "last summer's commitment doesn't count");
+
+// Player Finder: a past season scored like a Sandbox role.
+{
+  const { readFileSync } = await import("node:fs");
+  const data = JSON.parse(readFileSync(new URL("../src/data/finderProduction.json", import.meta.url)));
+  ok(Object.values(data.families).every(f => C.FAMILIES.includes(f)), "families are the ones the profiles use");
+  for (const y of Object.keys(data.seasons)) ok(data.seasons[y].length === 4 && data.seasons[y][1] > 0 && data.seasons[y][3] > 0, `season ${y}`);
+  const avg = { seasons: { 2020: [77, 8, 0, 4] }, families: data.families, usual: { Guard: { HM: 0.5, MM: 0 } } };
+  const row = { season: 2020, name: "Geo Baker", group: "guard", base: "Floor General", from: "HM", pct: [80, 50, 50, 50, 90], minutes: 34, ovr: 85, bpm: 4 };
+  const at = C.pastRole(row, "HM", avg);
+  eq([at.was, at.bucket, at.family, at.prod, at.here], ["Geo Baker", "Guard", "Playmaker", 1, null], "one sd above average in both");
+  eq([C.pastRole(row, "MM", avg).here, C.roleProd(C.pastRole(row, "MM", avg))], [0.5, 0.5], "read at the coach's level");
+  eq([C.pastRole({ ...row, bpm: null }, "MM", avg).prod, C.pastRole({ ...row, season: 1999 }, "MM", avg).here], [null, null], "unknown stays unknown");
+  const twin = { id: "t", bucket: "Guard", family: "Playmaker", minutes: 34, pct: row.pct, prod: 1 };
+  eq(C.productionScore(twin, at).score, 100);
+  const file = ["Geo Baker", "Guard", "Playmaker", "Floor General", 34, row.pct, [], 4, 87, 1.2];
+  const p = { t8: [{ t: "Rutgers", s: 2020, e: [file] }], ty: [{ t: "Rutgers", s: 2021, e: [file] }] };
+  eq(C.roleOnFile(p, { name: "Geo Baker", team: "Rutgers", season: 2021 }).prod, 1.2, "the Sandbox's own row wins");
+  eq([C.roleOnFile(p, { name: "Geo Baker", team: "Rutgers", season: 2019 }), C.roleOnFile(p, { name: "X", team: "Rutgers", season: 2020 })], [null, null]);
 }
 
 console.log(`coach fit: ${n} checks passed`);

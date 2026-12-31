@@ -3,19 +3,22 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PlayerModal } from "@/components/PlayerModal";
 import { FinderMatches, TargetCard } from "@/components/finder/FinderMatches";
 import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
-import { loadPastSeasons, useFinderGroup } from "@/hooks/useFinderData";
+import { loadPastSeasons, useFinderGroup, usePastRole } from "@/hooks/useFinderData";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
 import { useSandboxRoster } from "@/hooks/useSandboxRoster";
 import { REBUILD, blueprints, rolesOf, todaysRoles } from "@/lib/coachFit";
 import { liveProfiles, seasonLabel } from "@/lib/playerMatch";
-import { getCanonicalTeamName } from "@/lib/teamLookup";
+import { nilTierForConference } from "@/lib/nilBudget";
+import { getCanonicalTeamName, getTeamConference } from "@/lib/teamLookup";
 import { positionLabel } from "@/lib/positions";
+import { isCommitted } from "@/lib/playerStatus";
 import { track } from "@/lib/track";
 
 const MODES = [
   { key: "current", label: "Replace a current player", sub: "Someone on your roster now" },
   { key: "past",    label: "Find the next...",         sub: "Match a player from a past season", mensOnly: true },
 ];
+const STARTER_MINUTES = 22;   // STARTER_MPG in transfer_study.py
 const LEAVING = new Set(["graduating", "entering_portal", "entering_draft", "transferred"]);
 const CLASSES = { Fr: "Freshman", So: "Sophomore", Jr: "Junior", Sr: "Senior", Gr: "Graduate" };
 const boxScore = s => [[s?.ppg, "ppg"], [s?.rpg, "rpg"], [s?.apg, "apg"]]
@@ -63,7 +66,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   const pool = useMemo(() => {
     const own = team && getCanonicalTeamName(team);
     const mine = new Set(board.returningPlayers.map(p => p.id));
-    return players.filter(p => !mine.has(p.id) && !board.inRoster(p.id) && !(own && getCanonicalTeamName(p.team) === own));
+    return players.filter(p => !mine.has(p.id) && !board.inRoster(p.id) && !isCommitted(p) && !(own && getCanonicalTeamName(p.team) === own));
   }, [players, board.returningPlayers, board.state.roster, team]);
 
   const retention = id => board.state.retentionById?.[id] || "returning";
@@ -75,24 +78,26 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   const seasons = past.pid === pid ? past.seasons : [];
   const season = seasons.find(s => String(s.year) === params.get("season")) ?? seasons[seasons.length - 1] ?? null;
 
-  const { profile: coach, loading: coachLoading } = useCoachProfile(team, roleIndex != null);
+  const { profile: coach, loading: coachLoading } = useCoachProfile(team, sport !== "womens");
   const sandbox = useSandboxRoster(board, team, coach);
-  // What the Sandbox knows about this search. The score only makes sense for the player who holds or held that role.
+  const { role: pastHeld, loading: pastLoading } = usePastRole(mode === "past" ? season : null, coach, nilTierForConference(getTeamConference(team)));
+  // The job the matches are scored for: the target's own, the same way the Sandbox scores a role.
   const role = useMemo(() => {
-    if (roleIndex == null || !coach) return undefined;
+    if (!coach) return undefined;
+    const target = mode === "past" ? pastHeld : current && sandbox.describe(current);
+    const held = mode === "past" ? target : target?.hasType ? todaysRoles([target])[0] ?? null : null;
+    const shared = { held, level: coach.lvl, describe: sandbox.describe };
+    if (roleIndex == null) return { ...shared, max: held && sandbox.typical[held.minutes >= STARTER_MINUTES ? "starter" : "bench"], valueOf: p => sandbox.programValue(p, held?.minutes) };
     const saved = board.state.sandbox, rebuilding = !saved?.plan || saved.plan === REBUILD;
     const plan = rebuilding ? null : blueprints(coach).find(q => `${q.t}|${q.s}` === saved.plan);
     const roles = rebuilding ? todaysRoles(sandbox.mine, saved?.spots) : plan ? rolesOf(plan) : [];
     // Custom roles keep their minutes, so read those first.
     const minutes = (saved?.custom ?? roles)[roleIndex]?.minutes;
     const one = roles[roleIndex];
-    const held = one && (rebuilding ? mode === "current" && one.id === current?.id
-      : mode === "past" && String(plan.s) === params.get("season") && one.was === season?.name) ? one : null;
-    return {
-      max: Number(params.get("max")) || null, held,
-      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, describe: sandbox.describe,
-    };
-  }, [roleIndex, coach, board.state, board.returningPlayers, params, season, mode, current]);
+    const same = one && (rebuilding ? mode === "current" && one.id === current?.id
+      : mode === "past" && String(plan.s) === params.get("season") && one.was === season?.name);
+    return { ...shared, max: Number(params.get("max")) || null, held: same ? one : held, valueOf: p => sandbox.programValue(p, minutes ?? held?.minutes) };
+  }, [roleIndex, coach, board.state, board.returningPlayers, params, season, mode, current, pastHeld]);
 
   const { rows, failed, retry } = useFinderGroup({
     sport, year: liveYear,
@@ -128,6 +133,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
   // A past player who is still in college isn't their own next version.
   const matchPool = useMemo(() => (mode === "past" ? pool.filter(p => rows?.get(p.id)?.torvik_pid !== pid) : pool), [pool, mode, rows, pid]);
 
+  const waiting = coachLoading || pastLoading;
   const picked = mode === "past" ? season : current;
   const notice = !picked ? (mode === "past" ? "Pick a player and a season to see who plays most like them now." : "Pick a player to see who is closest to them.")
     : board.boardStatus === "failed" || failed
@@ -178,8 +184,8 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
           {mode === "past" && pid && past.pid === pid && !past.failed && !season && <p className="finder-muted">None of their seasons can be matched.</p>}
           {target && <TargetCard target={target} />}
         </section>
-        {!(target && ((profiles && !coachLoading) || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
-        {target?.profile && profiles && !coachLoading && (
+        {!(target && ((profiles && !waiting) || !target.profile)) && <section className="finder-main"><p className="finder-muted">{notice}</p></section>}
+        {target?.profile && profiles && !waiting && (
           <FinderMatches board={board} pool={matchPool} profiles={profiles} rowsById={rows} target={target} replacing={replacing} addLabel={roleIndex != null ? "Add to this role" : undefined} onAdd={roleIndex != null ? addToRole : undefined} role={role} sport={sport} onOpenPlayer={setModal} />
         )}
       </div>

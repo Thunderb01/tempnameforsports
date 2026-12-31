@@ -153,6 +153,21 @@ export function todaysRoles(players, spots) {
   return eight.map(p => ({ id: p.id, was: p.name, bucket: p.bucket, family: p.family, archetype: p.archetype, minutes: p.minutes,
     pct: p.pct, bpm: p.bpm ?? null, ovr: overallFor(p), prod: p.prod ?? null, here: null }));
 }
+/**
+ * A past season outside the coach profiles as a role, for Player Finder. `row` = { name, archetype, base, group, pct,
+ * minutes, ovr, bpm, from: its level }; `to` = the coach's level; `averages` = src/data/finderProduction.json.
+ */
+export function pastRole({ season, group, base, from, name, ...row }, to, { seasons, families, usual }) {
+  const bucket = BUCKETS.find(b => b.toLowerCase() === group), year = seasons[season];
+  const prod = !year || row.ovr == null || row.bpm == null ? null : ((row.ovr - year[0]) / year[1] + (row.bpm - year[2]) / year[3]) / 2;
+  return { ...row, was: name, bucket, family: families[base] ?? "Role", prod,
+    here: prod == null || !to || from === to ? null : prod + usual[bucket][to] - usual[bucket][from] };
+}
+/** The same season as the coach profile already has it, when it was one of the teams on file. Null otherwise. */
+export function roleOnFile(profile, { name, team, season }) {
+  const eight = [...profile.t8, ...(profile.ty ?? []), ...(profile.lb ?? [])].find(q => q.t === team && q.s === season);
+  return (eight && rolesOf(eight).find(r => r.was === name)) ?? null;
+}
 /** Everyone in his own spot, then the best way to fill the ones left open. Same shape as fillRoles. */
 export const keepSpots = (players, roles) => scoreProduction(pairUp(players, roles, fillProduction).map(x => x.you), roles);
 /** The school's own past teams, newest first, whoever coached them. */

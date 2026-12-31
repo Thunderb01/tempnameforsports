@@ -196,6 +196,12 @@ def add_production(P):
     P["prod"] = sum((P[k] - P.season.map(pool[k].mean())) / P.season.map(pool[k].std()) for k in ("ovr", "bpm")) / 2
 
 
+def usual_production(P):
+    """Average production by position and level. Also in src/data/finderProduction.json, for Player Finder."""
+    z = P[(P.season <= LAST) & (P.season >= 2015) & (P.mp >= 8) & (P.GP >= 8)]
+    return z.groupby(["pos_bucket", "lvl"])["prod"].mean()
+
+
 def project(P, stat):
     """What to expect of a stat next season, from this one, the last one, class and level.
 
@@ -429,8 +435,7 @@ class Study:
                        for key, d in e.groupby(["team", "season"]) if len(d) == 8}
 
         # Average production by position and level: a role held at another level is read at the coach's own.
-        z = P[(P.season <= LAST) & (P.season >= 2015) & (P.mp >= 8) & (P.GP >= 8)]
-        self.usual_prod = z.groupby(["pos_bucket", "lvl"])["prod"].mean()
+        self.usual_prod = usual_production(P)
         self.level = P.groupby(["team", "season"]).lvl.first().to_dict()
         self.live = live_board(P)
         self.pool = self.live[(self.live.mp >= 8) & (self.live.GP >= 4)].copy()
