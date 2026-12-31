@@ -5,6 +5,7 @@ import {
   valueCeilingFor, scaleLegacyDollars, valueForTeamBudget, ceilingForPlayer,
   ratingScaleFor, ratingDollars, ovrScaleFor, nilFieldsFromRow, currentTeamBudget,
 } from "../src/lib/nilBudget.js";
+import { conferenceLevelGroups, levelGroups, splitByGroup, toggleGroup } from "../src/lib/conferenceLevels.js";
 import { overallFor, overallRating, projectedTier, projectedTierFor } from "../src/lib/display.js";
 
 let failures = 0;
@@ -33,6 +34,17 @@ check("trims", nilTierForConference(" B10 "), "HM");
 check("budget B12", teamBudgetForConference("B12"), 15_000_000);
 check("HM player ceiling", playerCeilingForConference("ACC"), 4_500_000);
 check("LM player ceiling", playerCeilingForConference("NEC"), 1_350_000);
+
+console.log("── conference levels in filters ──");
+const levels = conferenceLevelGroups(["A10", "ACC", "B10", "MVC", "NEC", "SEC"]);
+check("levels in order", levels.map(g => g.label), ["HM", "MM+", "MM", "LM"]);
+check("HM conferences", levels[0].values, ["ACC", "B10", "SEC"]);
+check("empty levels hidden", conferenceLevelGroups(["ACC"]).map(g => g.label), ["HM"]);
+check("teams go by conference, unknown left out", levelGroups([["Duke", "ACC"], ["Drake", "MVC"], ["X", null]]).map(g => g.values), [["Duke"], ["Drake"]]);
+check("tick adds the rest, no repeats", toggleGroup(["NEC", "ACC"], levels[0]), ["NEC", "ACC", "B10", "SEC"]);
+check("untick keeps the others", toggleGroup(["NEC", "ACC", "B10", "SEC"], levels[0]), ["NEC"]);
+check("full level split out", (s => [s.full.map(g => g.label), s.rest])(splitByGroup(["ACC", "B10", "SEC", "A10", "ZZ"], levels)), [["HM", "MM+"], ["ZZ"]]);
+check("partial level isn't full", splitByGroup(["ACC"], levels).full, []);
 
 console.log("── display scale ──");
 check("HM_RATING_CEILING", HM_RATING_CEILING, 6_000_000);

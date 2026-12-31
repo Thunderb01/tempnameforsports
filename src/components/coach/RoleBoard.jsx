@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProgramValue } from "@/components/coach/ProgramValue";
 import { RoleCompare } from "@/components/coach/RoleCompare";
+import { conferenceLevelGroups } from "@/lib/conferenceLevels";
 import { MultiSelectFilter } from "@/components/Filters";
 import { MaxPrice, lastName } from "@/components/finder/FinderMatches";
 import { useRoleSeason } from "@/hooks/useFinderData";
@@ -51,6 +52,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const startsAt = at < 5 ? typical.starter : typical.bench;
   const ceiling = !nilVisible ? maxPrice : at in ceilings ? ceilings[at] : startsAt;
   const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
+  const confLevels = useMemo(() => conferenceLevelGroups(confList), [confList]);
   const suggested = playersForRole(role, candidates.filter(p =>
     (ceiling == null || (p.nilValuation ?? 0) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || custom || beatChance(p, role) >= 50)), anyType);
   const past = useRoleSeason(custom ? null : role.was, plan.t, plan.s);
@@ -212,7 +214,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <div className="finder coach-filters">
               {nilVisible && <MaxPrice key={`${at} ${startsAt}`} value={ceiling} onChange={v => { if (v !== ceiling) setCeilings(c => ({ ...c, [at]: v })); }} />}
               <div className="finder-field"><span className="finder-label">Conference</span>
-                <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
+                <MultiSelectFilter label="conferences" options={confList} quickGroups={confLevels} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
             </div>
           )}
           {!search && <p className="coach-muted">{!nilVisible ? "Turn on Show NIL $ to filter by price."
