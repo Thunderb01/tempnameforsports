@@ -1328,7 +1328,7 @@ exactly as it was.**
   down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
 - **Roles from another level are read at the coach's own** (2026-12-30, by request: nobody at Murray State could match
   Miller's Creighton players). The holder's BPM is shifted by the gap between the average player at each level and
-  position (Nembhard +3.9, like +0.2 at MM); it's the 9th item of a top-eight row, `here`. Always compare through
+  position (Nembhard +3.9, +0.2 at MM; coaches see "level-adjusted role", the owner's wording); it's the 9th item of a top-eight row, `here`. Always compare through
   `roleImpact()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
   was 1.6 from HM to MM). Moving up isn't adjusted. Overall rating was tried instead: within a level it ranks players
   exactly like market price, and predicts transfers worse (0.29 against 0.51).

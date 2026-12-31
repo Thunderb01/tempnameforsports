@@ -105,7 +105,7 @@ export function TeamCompare({ board, conf, profile, plan, custom, roles, filled 
         </div>
         <section className="coach-panel" aria-label="Player by player">
           <h3>Player by player</h3>
-          <p className="coach-muted">Projected impact of your player, less {season ? "what theirs did that season" : "the projected impact of theirs"}{them.players.some(p => p.here != null) && ", read at your level"}.</p>
+          <p className="coach-muted">Projected impact of your player, less {season ? "what theirs did that season" : "the projected impact of theirs"}{them.players.some(p => p.here != null) && ", level-adjusted"}.</p>
           {pairs.map((x, i) => (
             <div className="coach-duel" key={i}>
               <span><b>{x.you?.name ?? "Open"}</b><span className="coach-muted">{x.you && x.you.id === x.them.id ? "Same player" : `for ${x.them.was ?? x.them.name}`}</span></span>

@@ -104,7 +104,8 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <div className="coach-muted">{sub(p)}</div>
             {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} moved={p.moved} />}
             <ArchetypeLabel label={p.archetype} />
-            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {lastName(role.was)} had {signed(role.bpm, 1)}{role.here != null && `, like ${signed(role.here, 1)} at your level`}</div>}
+            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {role.here != null
+              ? `level-adjusted role ${signed(role.here, 1)} (${lastName(role.was)} had ${signed(role.bpm, 1)})` : `${lastName(role.was)} had ${signed(role.bpm, 1)}`}</div>}
             {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% covered</div>}
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>
