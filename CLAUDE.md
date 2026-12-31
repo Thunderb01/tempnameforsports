@@ -1325,7 +1325,7 @@ exactly as it was.**
   `coach_profiles.py` projects each player's next-season BPM (this season, last season, class, level; short
   seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
   chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
-  down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
+  down miss by 1 to 2; not adjusted. Suggestions are ordered by production score (below).
 - **Roles from another level are read at the coach's own** (2026-12-30, by request: nobody at Murray State could match
   Miller's Creighton players). The holder's BPM is shifted by the gap between the average player at each level and
   position (Nembhard +3.9, +0.2 at MM; coaches see "level-adjusted role", the owner's wording); it's the 9th item of a top-eight row, `here`. Always compare through
@@ -1338,6 +1338,14 @@ exactly as it was.**
   school's last five teams whoever coached them, less the ones in `t8`; without it, a coach new to the school has none to
   compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone. "To outperform" a
   current player compares two projections, so its spread is wider by the square root of 2.
+- **One production score per player and role** (2026-12-31, by request; `productionScore()` in `coachFit.js`): up to 40 points for
+  the role, all of them at 70% covered, and up to 60 for the chance to outperform its holder. The owner's rule: someone who does
+  60-70% of the job and is better beats a copy who is worse. On 7,538 openings filled by transfers (2016-2026), the chance ranked
+  newcomers' production right 67% of the time, role match 56%, this mix 65%. It's the only number shown in the Sandbox and in Player
+  Finder opened from a role; pressing it opens the parts (`ProductionScore.jsx`). It also fills roles automatically and scores past
+  lineups. Style fit isn't in it. `pairUp()` still pairs by `roleScore()`, since it looks for the most similar player.
+- **Any archetype for any spot** (2026-12-31, by request): suggestions cover every type; choosing archetypes changes what the spot is
+  for (`wants`), keeping its minutes and impact to beat but dropping the likeness to its holder. Replaced "Include other types".
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
   coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),

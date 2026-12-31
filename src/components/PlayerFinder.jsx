@@ -6,7 +6,7 @@ import { PastPlayerPicker } from "@/components/finder/PastPlayerPicker";
 import { loadPastSeasons, useFinderGroup } from "@/hooks/useFinderData";
 import { useCoachProfile } from "@/hooks/useCoachProfile";
 import { useSandboxRoster } from "@/hooks/useSandboxRoster";
-import { REBUILD, beatChance, blueprints, rolesOf, todaysRoles } from "@/lib/coachFit";
+import { REBUILD, blueprints, rolesOf, todaysRoles } from "@/lib/coachFit";
 import { liveProfiles, seasonLabel } from "@/lib/playerMatch";
 import { getCanonicalTeamName } from "@/lib/teamLookup";
 import { positionLabel } from "@/lib/positions";
@@ -77,7 +77,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
 
   const { profile: coach, loading: coachLoading } = useCoachProfile(team, roleIndex != null);
   const sandbox = useSandboxRoster(board, team, coach);
-  // What the Sandbox knows about this search. The chance only makes sense for the player who held that role.
+  // What the Sandbox knows about this search. The score only makes sense for the player who holds or held that role.
   const role = useMemo(() => {
     if (roleIndex == null || !coach) return undefined;
     const saved = board.state.sandbox, rebuilding = !saved?.plan || saved.plan === REBUILD;
@@ -90,7 +90,7 @@ export function PlayerFinder({ board, team, sport = "mens" }) {
       : mode === "past" && String(plan.s) === params.get("season") && one.was === season?.name) ? one : null;
     return {
       max: Number(params.get("max")) || null, held,
-      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, chanceOf: p => (held ? beatChance(sandbox.describe(p), held) : null), projOf: p => sandbox.describe(p).proj,
+      valueOf: p => sandbox.programValue(sandbox.describe(p), minutes)?.value, describe: sandbox.describe,
     };
   }, [roleIndex, coach, board.state, board.returningPlayers, params, season, mode, current]);
 

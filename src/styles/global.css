@@ -741,18 +741,32 @@ select.input { cursor: pointer; }
 .coach-card .coach-name { min-width: 0; margin: 0; }
 .coach-card-actions { display: flex; align-items: center; gap: 16px; font-size: 13px; min-height: 40px; }
 .coach-card-actions .finder-link { min-height: 40px; }
-.coach-score { flex: none; text-align: right; }
-.coach-score b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
-.coach-scores { flex: none; display: flex; gap: 14px; }
-.coach-scores .coach-score { width: 62px; }
-.coach-scores .coach-score + .coach-score { width: 88px; }
+.coach-production { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: rgba(255,255,255,.66); font-size: 13px; text-align: right; cursor: pointer; text-decoration: underline dotted rgba(255,255,255,.4); text-underline-offset: 3px; }
+.coach-production b { display: block; color: #f2f4f8; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.coach-production b.coach-up { color: #4ade80; }
+.coach-production b.coach-open { color: #f5a623; }
+.coach-production.small { min-width: 40px; }
+.coach-production.small b { font-size: 15px; }
+.coach-production:hover { color: #fff; }
+.coach-production:focus-visible { outline: 2px solid #8fbcfa; outline-offset: -2px; }
+.finder-row > .coach-production { width: 84px; align-self: flex-start; text-align: left; }
+.coach-dialog { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px; background: #161b28; color: #f2f4f8; font-size: 14px; line-height: 1.5; text-align: left; cursor: auto; }
+.coach-dialog::backdrop { background: rgba(0,0,0,.6); }
+.coach-dialog > div { padding: 18px 20px 20px; }
+.coach-dialog h3, .coach-dialog h4, .coach-dialog p { margin: 0; }
+.coach-dialog h4 { font-size: 15px; }
+.coach-dialog .coach-split { margin-top: 0; }
+.coach-dialog p + .coach-split, .coach-dialog ul + .coach-split { margin-top: 18px; }
+.coach-dialog p { margin-top: 8px; }
+.coach-dialog ul { margin: 6px 0 0; padding-left: 18px; }
+.coach-dialog .coach-wide { margin-top: 16px; }
+.coach-meter { height: 8px; margin-top: 6px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.coach-meter i { display: block; height: 100%; border-radius: 4px; background: #5b9cf6; }
 @media (max-width: 640px) {
   .coach-item > .coach-row { flex-direction: column; align-items: stretch; gap: 6px; }
-  .coach-scores { gap: 20px; }
-  .coach-scores .coach-score, .coach-scores .coach-score + .coach-score { width: auto; display: flex; align-items: baseline; gap: 6px; }
+  .coach-item .coach-production { display: flex; align-items: center; gap: 8px; align-self: flex-start; }
 }
 .coach-stack { display: grid; gap: 14px; min-width: 0; }
-.finder-chance { margin-top: 8px; font-size: 14px; }
 .coach-versus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0; }
 .coach-versus span, .coach-versus b { display: block; }
 .finder-bar.coach-skill { grid-template-columns: 96px minmax(0, 1fr) 28px 34px; }

@@ -4,15 +4,16 @@ import { ArchetypeLabel } from "@/components/ArchetypeLabel";
 import { ProgramValue } from "@/components/coach/ProgramValue";
 import { RoleCompare } from "@/components/coach/RoleCompare";
 import { MultiSelectFilter } from "@/components/Filters";
-import { MaxPrice, lastName } from "@/components/finder/FinderMatches";
+import { ProductionScore, productionTone } from "@/components/coach/ProductionScore";
+import { MaxPrice } from "@/components/finder/FinderMatches";
 import { useRoleSeason } from "@/hooks/useFinderData";
 import { useNilVisible } from "@/hooks/useNilVisible";
+import { archetypeKey, archetypeOptions, matchesArchetypes } from "@/lib/traitFilters";
 import {
-  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED, beatChance, impactNote, playersForRole, roleScore, scoreLineup, roleImpact, seasonLabel, signed, typeName,
+  BUCKETS, FAMILIES, FAMILY_PLURAL, NEED_SCORE, PRODUCTION, beatChance, playersForRole, productionScore, roleImpact, roleName, scoreProduction, seasonLabel, typeName,
 } from "@/lib/coachFit";
 
 const STEP = 5;
-const tone = score => (score >= 75 ? "coach-up" : score >= 100 * NEED ? "" : "coach-open");
 const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[.'’]/g, "").toLowerCase();
 
 /**
@@ -24,11 +25,10 @@ const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").rep
  * `onPlace(role index, player or null)` also adds players who aren't on the roster yet.
  */
 export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, addedIds, candidates, shortlisted, find, sub, programValue, cautions,
-  typical, maxPrice, conf, chosen, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
+  typical, maxPrice, conf, chosen, headline, onWant, onChoose, onPlace, onAutomatic, onEditRole, onEditRoles, onShortlist, onOpenPlayer }) {
   const { filled, scores, percent } = lineup;
   const [nilVisible] = useNilVisible();
   const [query, setQuery] = useState("");
-  const [anyType, setAnyType] = useState(false);
   const [upgrades, setUpgrades] = useState(false);     // only players likely to beat the one who held the role
   const [limit, setLimit] = useState(STEP);
   const [wholeList, setWholeList] = useState(false);
@@ -39,7 +39,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const [over, setOver] = useState(null);
   const held = useRef(null);   // the dragged player, readable before the next render
 
-  const firstOpen = scores.findIndex(s => s < 100 * NEED);
+  const firstOpen = scores.findIndex(s => s < NEED_SCORE);
   const at = chosen ?? Math.max(0, firstOpen);
   const role = roles[at], holder = filled[at];
   function choose(i) { if (i !== at) { setComparing(null); setLimit(STEP); } onChoose(i); }
@@ -51,15 +51,23 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const startsAt = at < 5 ? typical.starter : typical.bench;
   const ceiling = !nilVisible ? maxPrice : at in ceilings ? ceilings[at] : startsAt;
   const confList = useMemo(() => [...new Set(candidates.map(p => p.conf).filter(Boolean))].sort(), [candidates]);
-  const suggested = playersForRole(role, candidates.filter(p =>
-    (ceiling == null || (p.nilValuation ?? 0) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || custom || beatChance(p, role) >= 50)), anyType);
+  // Archetypes the coach wants in this role; none = whoever does the job best.
+  const types = (role.wants ?? []).map(w => w.key);
+  function want(keys) {
+    setLimit(STEP);
+    onWant(at, keys.map(key => role.wants?.find(w => w.key === key) ?? (({ bucket, family }) => ({ key, bucket, family }))(candidates.find(p => archetypeKey(p) === key))));
+  }
+  const typeList = useMemo(() => archetypeOptions(candidates), [candidates]);
+  const suggested = playersForRole(role, candidates.filter(p => matchesArchetypes(p, types) &&
+    (ceiling == null || (p.nilValuation ?? 0) <= ceiling) && (!confs.length || confs.includes(p.conf)) && (!upgrades || beatChance(p, role) >= 50)), types.length > 0);
   const past = useRoleSeason(custom || plan.now ? null : role.was, plan.t, plan.s);
+  const byScore = (a, b) => productionScore(b, role).score - productionScore(a, role).score || b.minutes - a.minutes;
   const found = useMemo(() => (search
     ? find(name => { const parts = fold(name).split(/\s+/); return words.every(w => parts.some(x => x.startsWith(w))); })
-      .sort((a, b) => roleScore(b, role) - roleScore(a, role)) : []), [query, role, find]);
-  const listed = [...shortlisted].sort((a, b) => roleScore(b, role) - roleScore(a, role));
+      .sort(byScore) : []), [query, role, find]);
+  const listed = [...shortlisted].sort(byScore);
   const results = search ? found : suggested;
-  const bench = [...mine].sort((a, b) => roleScore(b, role) - roleScore(a, role) || b.minutes - a.minutes);
+  const bench = [...mine].sort(byScore);
 
   const drag = p => ({
     draggable: true,
@@ -87,7 +95,6 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const heldBy = r => (plan.now ? `${r.was}'s spot` : `Was ${r.was}`);
   const lower = s => s.replace(/^Was/, "was");
   const finderSearch = { role: at, ...(nilVisible && ceiling != null && { max: ceiling }), for: typeName(role.bucket, role.family).toLowerCase() };
-  const pctOf = (p, r) => Math.round(100 * roleScore(p, r));
   const canCompare = p => !custom && role.pct && p.pct?.length > 0;
   const compareButton = p => canCompare(p) && (
     <button type="button" className="btn btn-ghost" aria-expanded={comparing === p.id} aria-label={`Compare ${p.name} with ${role.was}`}
@@ -96,8 +103,7 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
   const comparison = p => comparing === p.id && canCompare(p) && <RoleCompare key={`${p.id}${at}`} player={p} role={role} plan={plan} board={board} />;
 
   function row(p, isListed = false) {
-    const score = pctOf(p, role), after = scoreLineup(filled.map((x, i) => (i === at ? p : x)), roles).percent;
-    const notes = cautions(p), chance = beatChance(p, role);
+    const after = scoreProduction(filled.map((x, i) => (i === at ? p : x)), roles).percent, notes = cautions(p);
     return (
       <div className="coach-item coach-drag" key={p.id} {...drag(p)}>
         <div className="coach-row">
@@ -107,14 +113,9 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
             <div className="coach-muted">{sub(p)}</div>
             {nilVisible && p.nilValuation > 0 && <ProgramValue market={p.nilValuation} worth={programValue(p, role.minutes)} proj={p.proj} fit={p.fit} moved={p.moved} />}
             <ArchetypeLabel label={p.archetype} />
-            {chance != null && <div className="coach-muted">Projected impact {signed(p.proj, 1)}, {impactNote(role, lastName(role.was))}</div>}
-            {after > percent && <div className="coach-muted">Takes you from {percent}% to {after}% {plan.now && !custom ? "of today's roster" : "covered"}</div>}
             {notes.length > 0 && <div className="coach-muted coach-open">{notes.join(". ")}</div>}
           </span>
-          <span className="coach-scores">
-            <span className="coach-score"><b className={tone(score)}>{score}%</b><span className="coach-muted">of role</span></span>
-            {chance != null && <span className="coach-score"><b className={chance >= 50 ? "coach-up" : ""}>{chance}%</b><span className="coach-muted">to outperform {lastName(role.was)}</span></span>}
-          </span>
+          <ProductionScore player={p} role={role} note={after !== percent && `Your lineup's average would go from ${percent} to ${after}.`} />
         </div>
         <div className="coach-buttons tight">
           <button className="btn btn-ghost" onClick={() => place(p)} aria-label={`Add ${p.name} to this role`}>Add to role</button>
@@ -127,19 +128,19 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
     );
   }
   const isShort = new Set(shortlisted.map(p => p.id));
-  const shownListed = wholeList ? listed : listed.filter(p => roleScore(p, role) >= 0.5).slice(0, 3);
+  const shownListed = wholeList ? listed : listed.filter(p => productionScore(p, role).covers >= 0.5).slice(0, 3);
   const loading = !board.state.board.length;
 
   return (
     <>
       <p className="coach-muted">Drag a player onto a role, or choose a role and press Place.</p>
       <div className="coach-buttons">
-        <button className="btn btn-ghost" onClick={onEditRoles}>{custom ? "Reset roles" : "Change the roles"}</button>
+        {(custom || !plan.now) && <button className="btn btn-ghost" onClick={onEditRoles}>{custom ? "Reset roles" : "Change the roles"}</button>}
         {byHand && <button className="btn btn-ghost" onClick={() => { setComparing(null); onAutomatic(); }}>Fill in the best lineup for me</button>}
       </div>
       <div className="coach-grid two">
         <section className="coach-panel">
-          <div className="coach-split"><h3>{custom ? "Your own top eight" : plan.now ? "Your top eight" : `${plan.t} ${seasonLabel(plan.s)}`}</h3><b>{percent}% {plan.now && !custom ? "of today's roster" : "covered"}</b></div>
+          <div className="coach-split"><h3>{custom ? "Your own top eight" : plan.now ? "Your top eight" : `${plan.t} ${seasonLabel(plan.s)}`}</h3><b>{headline ?? `${PRODUCTION} ${percent}`}</b></div>
           {roles.map((r, i) => (
             <div key={i}>
               {(i === 0 || i === 5) && <h4>{i ? "Bench" : "Most minutes"}</h4>}
@@ -154,14 +155,14 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
                   </span>
                 ) : (
                   <button type="button" className="coach-slot-role" aria-pressed={i === at} onClick={() => choose(i)}>
-                    <b>{typeName(r.bucket, r.family)}</b>
-                    <span className="coach-muted">{dragged ? `${dragged.name} would cover ${pctOf(dragged, r)}%` : `${heldBy(r)}, ${Math.round(r.minutes)} min`}</span>
+                    <b>{roleName(r)}</b>
+                    <span className="coach-muted">{dragged ? `${dragged.name} would score ${productionScore(dragged, r).score}` : `${heldBy(r)}, ${Math.round(r.minutes)} min`}</span>
                   </button>
                 )}
                 {filled[i] ? (
                   <span className="coach-chip coach-drag" {...drag(filled[i])}>
                     <button className="coach-name" onClick={() => onOpenPlayer(filled[i])}>{filled[i].name}</button>
-                    <b className={tone(scores[i])}>{scores[i]}%</b>
+                    {r.id && r.id === filled[i].id ? <span className="coach-muted">Staying</span> : <ProductionScore player={filled[i]} role={r} small />}
                     <button className="coach-x" onClick={() => place(null, i)} aria-label={`Take ${filled[i].name} out of this role`}>×</button>
                   </span>
                 ) : <span className="coach-chip empty"><b className="coach-open">Open</b></span>}
@@ -172,13 +173,13 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
           <div className={`coach-bench${over === "bench" ? " over" : ""}`}
             {...drop("bench", p => { const i = filled.findIndex(x => x?.id === p.id); if (i >= 0) place(null, i); })}>
             <h3>Your players</h3>
-            <p className="coach-muted">Percentages are for the chosen role: {typeName(role.bucket, role.family).toLowerCase()}{custom ? "" : ` (${lower(heldBy(role))})`}.</p>
+            <p className="coach-muted">Scores are for the chosen role: {roleName(role).toLowerCase()}{custom ? "" : ` (${lower(heldBy(role))})`}.</p>
             <div className="coach-cards">
               {bench.map(p => {
-                const i = filled.findIndex(x => x?.id === p.id), score = pctOf(p, role);
+                const i = filled.findIndex(x => x?.id === p.id);
                 return (
                   <div className={"coach-card coach-drag" + (i >= 0 ? " used" : "")} key={p.id} {...drag(p)}>
-                    <div className="coach-split"><button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button><b className={tone(score)}>{score}%</b></div>
+                    <div className="coach-split"><button className="coach-name" onClick={() => onOpenPlayer(p)}>{p.name}</button>{role.id !== p.id && <ProductionScore player={p} role={role} small />}</div>
                     <div className="coach-muted">{typeName(p.bucket, p.family)}{p.minutes ? `, ${p.minutes} min` : ""}</div>
                     <div className="coach-card-actions">
                       {i === at ? <span className="coach-muted">In this role</span>
@@ -200,14 +201,14 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
           <h3>Find a player for a role</h3>
           <label className="coach-field"><span className="coach-muted">Role</span>
             <select className="input" value={at} onChange={e => choose(Number(e.target.value))}>
-              {roles.map((r, i) => <option key={i} value={i}>{typeName(r.bucket, r.family)}{r.was ? `, ${lower(heldBy(r))}` : ""} ({filled[i] ? `${scores[i]}% covered` : "open"})</option>)}
+              {roles.map((r, i) => <option key={i} value={i}>{roleName(r)}{r.was ? `, ${lower(heldBy(r))}` : ""} ({!filled[i] ? "open" : r.id && r.id === filled[i].id ? "staying" : `scores ${scores[i]}`})</option>)}
             </select></label>
-          {plan.now && !custom && (
+          {plan.now && !custom && !types.length && (
             <Link className="btn btn-ghost coach-wide" onClick={() => onChoose(at)}
               to={`/finder?${new URLSearchParams({ mode: "current", replace: role.id, ...finderSearch })}`}>
               Find someone like {role.was}</Link>
           )}
-          {past?.season && (
+          {past?.season && !types.length && (
             <Link className="btn btn-ghost coach-wide" onClick={() => onChoose(at)}
               to={`/finder?${new URLSearchParams({ mode: "past", past: past.pid, season: plan.s, ...finderSearch })}`}>
               Find the next {role.was}</Link>
@@ -221,14 +222,16 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
               {nilVisible && <MaxPrice key={`${at} ${startsAt}`} value={ceiling} onChange={v => { if (v !== ceiling) setCeilings(c => ({ ...c, [at]: v })); }} />}
               <div className="finder-field"><span className="finder-label">Conference</span>
                 <MultiSelectFilter label="conferences" options={confList} value={confs} onChange={v => { setConfs(v); setLimit(STEP); }} width="100%" /></div>
+              <div className="finder-field"><span className="finder-label">Archetype</span>
+                <MultiSelectFilter label="archetypes" allLabel="Any archetype" options={typeList} value={types} onChange={want} width="100%" searchable /></div>
             </div>
           )}
+          {!search && <p className="coach-muted">{types.length ? `Now looking for: ${roleName(role)}. The minutes and the impact to beat stay the same.`
+            : "Pick any archetype to change what this spot is for."}</p>}
           {!search && <p className="coach-muted">{!nilVisible ? "Turn on Show NIL $ to filter by price."
             : startsAt != null && `Starts at what three in four ${conf} ${at < 5 ? "starters" : "bench players"} cost less than. Type any amount, or clear it for no limit.`}</p>}
-          {!search && <label className="coach-check"><input type="checkbox" checked={anyType} onChange={e => { setAnyType(e.target.checked); setLimit(STEP); }} />
-            Include other types and nearby positions</label>}
-          {!search && !custom && roleImpact(role) != null && <label className="coach-check"><input type="checkbox" checked={upgrades} onChange={e => { setUpgrades(e.target.checked); setLimit(STEP); }} />
-            Only players likely to outperform {role.was}</label>}
+          {!search && roleImpact(role) != null && <label className="coach-check"><input type="checkbox" checked={upgrades} onChange={e => { setUpgrades(e.target.checked); setLimit(STEP); }} />
+            Only players likely to outperform {role.was ?? "the player who had it"}</label>}
           {loading ? <p className="coach-muted">Loading players…</p> : (
             <>
               {!search && listed.length > 0 && (
@@ -241,8 +244,9 @@ export function RoleBoard({ board, plan, roles, custom, lineup, byHand, mine, ad
                 </>
               )}
               <h4>{search ? "Matching names" : "Suggested for this role"}</h4>
+              <p className="coach-muted">Press a score to see how it's made up.</p>
               {results.slice(0, limit).map(p => row(p, isShort.has(p.id)))}
-              {!results.length && <p className="coach-muted">{search ? "No one by that name outside your roster." : `No realistic match with these filters. Try ${nilVisible ? "a higher price, " : ""}${upgrades && !custom ? "players who aren't an upgrade, " : ""}other conferences or other types.`}</p>}
+              {!results.length && <p className="coach-muted">{search ? "No one by that name outside your roster." : `No realistic match with these filters. Try ${nilVisible ? "a higher price, " : ""}${upgrades ? "players who aren't an upgrade, " : ""}other conferences or archetypes.`}</p>}
               {results.length > limit && <button className="btn btn-ghost coach-wide" onClick={() => setLimit(limit + 10)}>Show more</button>}
             </>
           )}

@@ -119,8 +119,6 @@ export function isRealistic(player, level) {
   const here = LEVELS.indexOf(level), now = levelOf(player.projectedLevel);
   return now >= 0 && (now === here || (now < here && levelOf(player.projectedLevelCeiling) >= here));
 }
-/** Order for suggestions: mostly fit, partly how good the player is. */
-export const matchScore = p => 0.6 * (p.fit ?? 50) + 0.4 * (p.overall ?? 0);
 
 // ── The Sandbox: a roster against a top eight that worked ────────────────────
 
@@ -150,10 +148,12 @@ export function todaysRoles(players, spots) {
     pct: p.pct, bpm: p.proj ?? null, here: null }));
 }
 /** Everyone in his own spot, then the best way to fill the ones left open. Same shape as fillRoles. */
-export const keepSpots = (players, roles) => scoreLineup(pairUp(players, roles).map(x => x.you), roles);
+export const keepSpots = (players, roles) => scoreProduction(pairUp(players, roles, fillProduction).map(x => x.you), roles);
 /** The school's own past teams, newest first, whoever coached them. */
 export const teamSeasons = profile => [...profile.t8.filter(q => q.t === profile.team), ...(profile.ty ?? [])]
   .filter(q => q.m != null).sort((a, b) => b.s - a.s).slice(0, 5);
+/** Last name without a suffix. */
+export const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
 /** The other half of "Projected impact +0.6, ...": what the one who holds or held the role did. `last` = his last name. */
 export const impactNote = ({ id, bpm, here }, last) => (id ? `${last}'s is ${signed(bpm, 1)}`
   : here != null ? `level-adjusted role ${signed(here, 1)} (${last} had ${signed(bpm, 1)})` : `${last} had ${signed(bpm, 1)}`);
@@ -162,8 +162,6 @@ export const roleImpact = role => role?.here ?? role?.bpm ?? null;
 
 const SKILL_SHARE = 0.7;      // the rest is position and type
 const DEFAULT_MINUTES = 20;   // a role with no minutes on file
-/** A role covered less than this still needs someone. */
-export const NEED = 0.6;
 
 /** 0-1: 60% position (one step away counts half), 40% type. A "Role" spot takes any type. 0 when two positions away. */
 export function roleMatch(player, role) {
@@ -200,9 +198,9 @@ export function roleScore(player, role) {
  * role, scores: 0-100 per role, percent }, where percent is the scores weighted by the minutes each
  * role had. Exact (every set of filled roles is tried), so player order never changes it.
  */
-export function fillRoles(players, roles) {
+export function fillRoles(players, roles, score = roleScore) {
   const size = 1 << roles.length, weight = roles.map(r => r.minutes || DEFAULT_MINUTES);
-  const table = players.map(p => roles.map(r => roleScore(p, r)));
+  const table = players.map(p => roles.map(r => score(p, r)));
   let best = new Array(size).fill(-1);
   best[0] = 0;
   const took = table.map(m => {
@@ -230,9 +228,9 @@ export function fillRoles(players, roles) {
 }
 
 /** The roles with these players in them (one or null per role), in the shape fillRoles returns. */
-export function scoreLineup(filled, roles) {
+export function scoreLineup(filled, roles, score = roleScore) {
   const weight = roles.map(r => r.minutes || DEFAULT_MINUTES), total = weight.reduce((s, w) => s + w, 0);
-  const scores = roles.map((r, i) => (filled[i] ? roleScore(filled[i], r) : 0));
+  const scores = roles.map((r, i) => (filled[i] ? score(filled[i], r) : 0));
   return { filled, scores: scores.map(v => Math.round(100 * v)),
     percent: total ? Math.round(100 * scores.reduce((s, v, i) => s + v * weight[i], 0) / total) : 0 };
 }
@@ -250,24 +248,54 @@ export function beatChance(player, role) {
   const target = roleImpact(role);
   if (player?.proj == null || target == null) return null;
   // Against a current player both sides are projections, so both can miss.
-  const z = (player.proj - target) / (PROJ_MISS * (role.id ? Math.SQRT2 : 1));
+  const z = (player.proj - target) / (PROJ_MISS * (role.id || role.projected ? Math.SQRT2 : 1));
   return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-1.702 * z)))));   // normal curve, to within 1%
 }
-/** Order for a role: half how much of it they'd cover, a third how good they project to be, the rest style fit. */
-const rolePriority = (p, score) => 50 * score + (p.proj == null ? matchScore(p) / 2
-  : 35 * Math.min(1, Math.max(0, (p.proj + 6) / 18)) + 0.15 * (p.fit ?? 50));
+// ── One score for a player in a role ─────────────────────────────────────────
+/** The name coaches see. */
+export const PRODUCTION = "Production score";
+// Someone who plays most of a role and is better beats a copy who is worse (the owner's rule). On 7,538 openings
+// filled by transfers, 2016-2026, the chance to outperform ranked the newcomers' production right 67% of the time,
+// role match 56%, and these weights 65%.
+export const PRODUCTION_ROLE = 40, PRODUCTION_BEAT = 60;
+/** Covering this much of a role earns all of the role points: past that, only being better helps. */
+export const ENOUGH_ROLE = 0.7;
+/** A role scoring less than this still needs someone. */
+export const NEED_SCORE = 60;
 
 /**
- * Who to look at for a role, best first (rolePriority).
- * Same position and type, unless `anyType`, which takes everyone who could cover part of it.
+ * The role as this player would fill it. A coach can want another archetype in a spot (`role.wants` =
+ * [{ key, bucket, family }]): it keeps its minutes and the impact to beat, but nobody has to resemble the one who held it.
  */
-export function playersForRole(role, candidates, anyType = false) {
-  return candidates
-    .filter(p => anyType || (p.bucket === role.bucket && (role.family === "Role" || p.family === role.family)))
-    .map(p => ({ p, score: roleScore(p, role) }))
-    .filter(x => x.score > 0)
-    .sort((a, b) => rolePriority(b.p, b.score) - rolePriority(a.p, a.score))
-    .map(x => x.p);
+export function wantedRole(player, role) {
+  if (!role.wants?.length) return role;
+  const options = role.wants.map(({ bucket, family }) => ({ ...role, bucket, family, pct: null, wants: null }));
+  return options.reduce((best, r) => (roleScore(player, r) > roleScore(player, best) ? r : best));
+}
+/** A role's name, as the coach wants it now. */
+export const roleName = role => (role.wants?.length ? role.wants.map(w => w.key.split(": ").pop()).join(" or ") : typeName(role.bucket, role.family));
+
+/**
+ * 0-100 for a player in a role: { score, fits, beats, covers: roleScore, chance: beatChance }. `fits` + `beats` = score.
+ * A role with no known impact is scored on fit alone (`beats` null). A player in their own spot scores 100 (`own`).
+ */
+export function productionScore(player, wanted) {
+  const role = wantedRole(player, wanted);
+  const covers = roleScore(player, role), chance = beatChance(player, role), role01 = Math.min(1, covers / ENOUGH_ROLE);
+  if (role.id && player.id === role.id) return { score: 100, own: true, fits: PRODUCTION_ROLE, beats: PRODUCTION_BEAT, covers, chance };
+  const known = roleImpact(role) != null;
+  const fits = Math.round((known ? PRODUCTION_ROLE : 100) * role01), beats = known ? Math.round(PRODUCTION_BEAT * (chance ?? 0) / 100) : null;
+  return { score: fits + (beats ?? 0), fits, beats, covers, chance };
+}
+const production = (player, role) => productionScore(player, role).score / 100;
+/** fillRoles and scoreLineup on the production score. Filling never puts anyone two positions away. */
+export const fillProduction = (players, roles) => fillRoles(players, roles, (p, r) => (productionScore(p, r).covers ? production(p, r) : 0));
+export const scoreProduction = (filled, roles) => scoreLineup(filled, roles, production);
+
+/** Who to look at for a role, best production score first. `anyone` keeps players who cover none of it, for when the coach picked an archetype. */
+export function playersForRole(role, candidates, anyone = false) {
+  return candidates.map(p => ({ p, s: productionScore(p, role) })).filter(x => anyone || x.s.covers > 0)
+    .sort((a, b) => b.s.score - a.s.score || (b.p.proj ?? -99) - (a.p.proj ?? -99)).map(x => x.p);
 }
 
 /**
@@ -332,10 +360,10 @@ export function lineupTeam(filled, roles, bench) {
 export const rankAmong = (strength, teams) => 1 + teams.filter(t => t.strength > strength).length;
 
 /** Another team's players, each beside the one of yours most like them: [{ them, you }]. Someone on both is paired with themselves. */
-export function pairUp(yours, theirs) {
+export function pairUp(yours, theirs, fill = fillRoles) {
   const same = theirs.map(t => (t.id && yours.find(p => p.id === t.id)) || null);
   const left = theirs.filter((_, i) => !same[i]);
-  const { filled } = fillRoles(yours.filter(p => !same.includes(p)), left);
+  const { filled } = fill(yours.filter(p => !same.includes(p)), left);
   return theirs.map((t, i) => ({ them: t, you: same[i] ?? filled[left.indexOf(t)] }));
 }
 
