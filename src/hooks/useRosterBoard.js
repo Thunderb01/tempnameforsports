@@ -247,7 +247,7 @@ export function createRosterBoardHook(cfg) {
       nilById:          {},   // returning player NIL valuations { [playerId]: number }
       nilAutoById:      {},   // the auto-filled value in nilById, so un-edited ones follow the latest prices
       removedIncomings: [],   // incoming-transfer IDs the user explicitly removed (auto-add will skip)
-      sandbox:          {},   // the Sandbox's choices: { plan, role, custom, lineups: { [plan]: [playerId|null] }, pending }
+      sandbox:          {},   // the Sandbox's choices: { plan ("now" or none = rebuilding), spots, role, custom, lineups: { [plan]: [playerId|null] }, wants: { [plan]: { [holder id or place]: archetypes } }, pending }
       intlPlayers:      {},   // cached international_players objects keyed by id (so they survive reloads without a fetch)
     };
   }

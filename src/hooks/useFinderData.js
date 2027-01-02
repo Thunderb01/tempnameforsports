@@ -1,9 +1,14 @@
 // Loads what Player Finder needs beyond the board. Each piece is fetched once
 // per page load (module-level promise cache) and a failed one can be retried.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import cutoffs from "@/data/finderCutoffs.json";
-import { MIN_MINUTES_PCT, findPastPid, pastProfile } from "@/lib/playerMatch";
+import averages from "@/data/finderProduction.json";
+import { METRICS, pastRole, roleOnFile } from "@/lib/coachFit";
+import { overallFor } from "@/lib/display";
+import { nilFieldsFromRow, nilTierForConference } from "@/lib/nilBudget";
+import { conferenceCode } from "@/lib/teamLookup";
+import { MIN_MINUTES_PCT, STYLE_TRAITS, findPastPid, pastProfile } from "@/lib/playerMatch";
 
 const PAGE = 1000;
 const _cache = new Map();
@@ -73,10 +78,10 @@ export const loadFinderNames = () => once("names", async () => {
 export const loadPastSeasons = pid => once(`past:${pid}`, async () => {
   const [old, archived] = await Promise.all([
     supabase.from("historical_stats")
-      .select("year,name,team,class_yr,height,ppg,rpg,apg,archetype,archetype_group,archetype_inputs")
+      .select("year,name,team,class_yr,height,ppg,rpg,apg,archetype,archetype_base,archetype_group,archetype_inputs,conf,torvik_bpm,torvik_gp,nil_valuation,open_market_high,nil_rating_value,nil_ovr_value")
       .eq("torvik_pid", pid).not("archetype_inputs", "is", null),
     supabase.from("season_board_archive")
-      .select("year:season_year,name,team,class_yr:year,height,ppg,rpg,apg,archetype,archetype_group,archetype_inputs")
+      .select("year:season_year,name,team,class_yr:year,height,ppg,rpg,apg,archetype,archetype_base,archetype_group,archetype_inputs,conf:conference,player_id,nil_valuation,open_market_high,nil_rating_value,nil_ovr_value")
       .eq("torvik_pid", pid).not("archetype_inputs", "is", null),
   ]);
   if (old.error) throw old.error;
@@ -88,6 +93,48 @@ export const loadPastSeasons = pid => once(`past:${pid}`, async () => {
     .map(r => ({ ...r, profile: pastProfile({ inputs: r.archetype_inputs, group: r.archetype_group, height: r.height }, cutoffs[r.year]) }))
     .filter(r => r.profile);
 });
+
+// Conferences were at other levels then: level() in transfer_study.py counts the old Pac-10 and Pac-12 as high major.
+const tierThen = (conf, year) => (conf === "P10" || (conferenceCode(conf) === "P12" && year <= 2024) ? "HM" : nilTierForConference(conferenceCode(conf)));
+
+/** The rest of a past season: impact and minutes a game. min_pct is a share of the team's games, so it needs how many they played. */
+const loadPastMinutes = s => once(`minutes:${s.name}:${s.team}:${s.year}`, async () => {
+  const perGame = 0.4 * s.archetype_inputs.min_pct;
+  if (s.player_id) {   // archived seasons keep their full stats in player_stats
+    const { data, error } = await supabase.from("player_stats").select("torvik_bpm,tot_mp,tot_g").eq("player_id", s.player_id).eq("calendar_year", s.year).limit(1);
+    if (error) throw error;
+    const r = data[0];
+    return { bpm: r?.torvik_bpm ?? null, minutes: r?.tot_mp && r.tot_g ? r.tot_mp / r.tot_g : perGame };
+  }
+  const { data, error } = await supabase.from("historical_stats").select("torvik_gp").eq("year", s.year).eq("team", s.team)
+    .not("torvik_gp", "is", null).order("torvik_gp", { ascending: false }).limit(1);
+  if (error) throw error;
+  return { bpm: s.torvik_bpm, minutes: Math.min(40, perGame * (data[0] && s.torvik_gp ? data[0].torvik_gp / s.torvik_gp : 1)) };
+});
+
+/**
+ * A past season (a loadPastSeasons row) as a Sandbox role, for the production score. { role: null while loading or when it
+ * can't be worked out, loading }. `profile` = the coach's; without one there's nothing to score against, so no role.
+ */
+export function usePastRole(season, profile, to) {
+  const [state, setState] = useState({ key: null, extra: null });
+  const known = useMemo(() => season && profile && roleOnFile(profile, { name: season.name, team: season.team, season: season.year }), [season, profile]);
+  const key = season && profile && !known ? `${season.name}:${season.team}:${season.year}` : null;
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    loadPastMinutes(season).catch(err => { console.error("past player's minutes:", err); return null; })
+      .then(extra => { if (alive) setState({ key, extra }); });
+    return () => { alive = false; };
+  }, [key]);
+  const extra = state.key === key ? state.extra : null;
+  const role = useMemo(() => known || (key && extra ? pastRole({
+    season: season.year, name: season.name, group: season.archetype_group, base: season.archetype_base, archetype: season.archetype,
+    pct: METRICS.map(m => season.archetype_inputs[m] ?? null), style: STYLE_TRAITS.map(t => season.profile.pct[t.key] ?? null), from: tierThen(season.conf, season.year),
+    ovr: overallFor({ source: "archive", ...nilFieldsFromRow(season) }), ...extra,
+  }, to, averages) : null), [known, key, extra, season, to]);
+  return { role: role || null, loading: !!key && state.key !== key };
+}
 
 /**
  * The past season behind a Sandbox role: { pid, season }, where season is a loadPastSeasons row or

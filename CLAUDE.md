@@ -1266,6 +1266,15 @@ request, portal tables kept; old links redirect). Mentions of PortalRankings abo
 are history. Two searches: Replace a current player, and Find the next... (match a past
 season, men's only). "By need" was removed 2026-12-28, by request: with a slider per
 skill, everything ends up on High. Max price is a typed amount (`parsePrice()`).
+- **Players are scored with the Sandbox's production score** (2026-12-31, by request; the similarity number wasn't accurate
+  enough). `usePastRole()` and `pastRole()` turn any past season into a role from the saved row plus the averages in
+  `src/data/finderProduction.json` (`build_finder_data.py --production`; re-run after a change to the Overall, production or
+  family rules). A season the coach profile already holds uses that row, so both pages agree exactly; for the rest, 13,517
+  seasons scored both ways differed by 1 point typically and 8 at most (99%). Starts on players realistic for the team
+  and the conference's usual price, as the Sandbox does; without a price limit every list was the same $2M stars. Ties go to the most similar.
+  Use `isCommitted()` (`playerStatus.js`) to leave out committed players: last summer's `transfer_status` stays on the row, and
+  checking it alone hid 656 players from the Sandbox's suggestions until 2026-12-31.
+  Women's, and any login without a coach profile, still see how alike players are.
 - **Matching is `src/lib/playerMatch.js`**: 5 skills + 11 style stats, all as
   percentiles within position group and season, equal weight ("Balanced", the only
   option, by request). Read `archetype_inputs`, never the stored metrics: those are
@@ -1327,9 +1336,38 @@ exactly as it was.**
   carries a caution instead, `cautions()` in `RosterSandbox.jsx`), then suggestions, or any player by name.
 - **Better than the player who held the role** (2026-12-30, by request). `add_projection()` in
   `coach_profiles.py` projects each player's next-season BPM (this season, last season, class, level; short
-  seasons count less). `beatChance()` turns it into "84% to outperform Abosi", checked on 2016-2026: stated
-  chances came true as often as they said. Players moving up a level beat it by 0.4 to 2.0, players moving
-  down miss by 1 to 2; not adjusted. Suggestions order by role % (half), projection (a third), style fit.
+  seasons count less). It drives Program Value and team strength. Players moving up a level beat it by 0.4 to 2.0, players moving
+  down miss by 1 to 2; not adjusted. Suggestions are ordered by production score (below).
+- **Roles from another level are read at the coach's own** (2026-12-30, by request: nobody at Murray State could match
+  Miller's Creighton players). The holder's production is shifted by the gap between the average player at each level and
+  position (coaches see "level-adjusted", the owner's wording); it's the 11th item of a top-eight row, `here`. Always compare through
+  `roleProd()`. Players coming down a level lose 0.8 projected impact per level (`stepDown()`; 1,267 past moves, the miss
+  was 1.6 from HM to MM). Moving up isn't adjusted. Overall rating was tried instead: within a level it ranks players
+  exactly like market price, and predicts transfers worse (0.29 against 0.51).
+- **Rebuilding today's roster is the default; aiming for a past lineup is the second choice** (2026-12-31, by request).
+  The roles are today's top eight, each held by the player himself, so a spot opens only when a coach marks someone as
+  leaving (`todaysRoles()`, `keepSpots()`); step 4 starts on the school's last finished season. `ty` in a profile holds the
+  school's last five teams whoever coached them, less the ones in `t8`; without it, a coach new to the school has none to
+  compare with. A placed lineup saves its order (`sandbox.spots`), so new minutes don't move anyone.
+- **One production score per player and role, as a % of the player who held it** (2026-12-31, by request; `productionScore()` in
+  `coachFit.js`): 45 points for being as good, 40 for playing the same way, 15 for handling the job (all 15 at 70% covered), up to 120%.
+  "Playing style is paramount" (owner): it used to be 60 and 40 for coverage, which 58% of same-position pairs maxed out, so a three-point
+  shooter scored 82% for a slasher's spot (Mackay for Buchanan, now 52; Lino Mark for Geo Baker 87). `styleMatch()` = 60% the 11 style
+  stats in `STYLE_TRAITS`, 40% type; different counts in either direction. It picks who'll produce more 61% of the time, against 65% before.
+  The percentiles are the last item of fit rows and top-eight rows (`STYLE` in `coach_profiles.py`, same order); profiles saved before
+  that use type alone, so re-run `coach_profiles.py --write` after deploying.
+- **Pop-ups explain why, never the formula** (2026-12-31, by request: "not sharing the secret sauce"). Program Value's says how much more
+  or less than market, what the coach's record says about that style (`styleHistory()`), and projected impact beside the player being
+  replaced. No rates, weights, caps or floors in either pop-up.
+- **"As good" is half Overall, half BPM** (`prod`, `add_production()` in `coach_profiles.py`), by request, because BPM rewards good
+  teammates: among high majors it follows the team's margin at 0.59, Overall at 0.26, and only the mix barely moves when a player changes
+  team. A current player's is projected to next season and re-spread to compare with real seasons.
+- **Whole lineups are a % too** (`shareOf()`); around 70% was about as good as the team compared with. Team strength in step 4 stays on BPM,
+  since there it's the team being measured (r = 0.65 with the change in margin, against 0.56 for the %). **Program Value still uses
+  projected BPM.** Fit with the coach isn't in the score:
+  it belongs to Program Value (by request). `pairUp()` takes the way to pair as its third argument.
+- **Any archetype for any spot** (2026-12-31, by request): suggestions cover every type; choosing archetypes changes what the spot is
+  for (`wants`), keeping its minutes and production to match but dropping the likeness to its holder. Replaced "Include other types".
 - **Step 4 compares whole teams** (`TeamCompare.jsx`, by request): the Sandbox against today's roster, the
   coach's best seasons and every current team. Strength is points per 100 possessions: projected impact
   through `toStrength()` for current players (r = 0.89 with the next season's margin when minutes are known),

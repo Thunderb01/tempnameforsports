@@ -37,3 +37,6 @@ export const LEAVING_RETENTION_STATUSES = new Set([
   "entering_draft",
   "transferred",
 ]);
+
+/** Committed to another school in the current portal. transfer_status alone isn't enough: last summer's stays on the row after the move. */
+export const isCommitted = p => p?.player_status === "transferring" && p.transfer_status === "committed";

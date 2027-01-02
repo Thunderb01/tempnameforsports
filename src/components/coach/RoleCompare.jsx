@@ -14,19 +14,22 @@ const isSkill = t => SKILL_TRAITS.includes(t);
  */
 export function RoleCompare({ player, role, plan, board }) {
   const [all, setAll] = useState(false);
-  const past = useRoleSeason(role.was, plan.t, plan.s);
+  const past = useRoleSeason(role.id ? null : role.was, plan.t, plan.s);
   const players = board.state.board;
   const year = useMemo(() => players.reduce((y, p) => Math.max(y, p.stats?.calendar_year || 0), 0), [players]);
   const { rows, failed, retry } = useFinderGroup({ sport: "mens", year, group: player.bucket.toLowerCase() });
+  // A role held by a current player is compared with his season so far.
+  const holders = useFinderGroup({ sport: "mens", year, group: role.id ? role.bucket.toLowerCase() : null });
+  const holder = useMemo(() => (role.id && holders.rows?.has(role.id) ? liveProfiles(players, holders.rows).get(role.id) : null), [holders.rows, players, role.id]);
   const now = useMemo(() => {
     const full = rows?.has(player.id) && liveProfiles(players, rows).get(player.id);
     return full || skillsOnly(player.pct);
   }, [rows, players, player]);
 
-  if (failed) return <p className="coach-muted">The comparison didn't load. <button type="button" className="finder-link" onClick={retry}>Try again</button></p>;
-  if (!past || !rows) return <p className="coach-muted">Loading the comparison…</p>;
-  const then = past.season?.profile ?? skillsOnly(role.pct);
-  const target = { name: role.was, season: seasonLabel(plan.s), profile: then };
+  if (failed || (role.id && holders.failed)) return <p className="coach-muted">The comparison didn't load. <button type="button" className="finder-link" onClick={failed ? retry : holders.retry}>Try again</button></p>;
+  if (!(role.id ? holders.rows : past) || !rows) return <p className="coach-muted">Loading the comparison…</p>;
+  const then = (role.id ? holder : past.season?.profile) ?? skillsOnly(role.pct);
+  const target = { name: role.was, season: role.id ? "this season" : seasonLabel(plan.s), profile: then };
   const shown = (t, profile) => (isSkill(t) ? score(profile.pct[t.key]) : profile.raw[t.key] == null ? "—" : t.format(profile.raw[t.key]));
   const traits = keyTraits(then).filter(t => now.pct[t.key] != null);
 
@@ -38,7 +41,7 @@ export function RoleCompare({ player, role, plan, board }) {
             <span><i style={{ background: "#f2f4f8" }} />{role.was} {target.season}</span>
             <span><i style={{ background: "#5b9cf6" }} />{player.name}</span>
           </div>
-          <div className="coach-muted">What {lastName(role.was)} did best in this role</div>
+          <div className="coach-muted">What {lastName(role.was)} {role.id ? "does best" : "did best in this role"}</div>
           {traits.map(t => (
             <div key={t.key} className="finder-bar double coach-trait">
               <span>{t.label}</span>
@@ -51,7 +54,7 @@ export function RoleCompare({ player, role, plan, board }) {
           ))}
         </>
       )}
-      <div className="coach-muted">Bars are percentiles at each player's position that season.</div>
+      <div className="coach-muted">Bars are percentiles at each player's position {role.id ? "this" : "that"} season.</div>
       {traits.length > 0 && <button type="button" className="finder-link" onClick={() => setAll(!all)}>{all ? "Show what matters for this role" : "Compare everything"}</button>}
     </div>
   );

@@ -3,6 +3,9 @@
 // Pure module, tested by scripts/test-coach-fit.mjs, which also checks the
 // lists below against coach_profiles.py: both sides refer to them by position.
 
+import { overallFor } from "./display.js";   // relative: the plain-node test imports this file
+import { STYLE_TRAITS } from "./playerMatch.js";
+
 export const BUCKETS  = ["Guard", "Wing", "Forward", "Big"];
 export const FAMILIES = ["Playmaker", "Scorer", "Shooter", "Rim", "Defender", "Connector", "Star", "Role"];
 export const TRAITS = [
@@ -59,13 +62,25 @@ export function fitFor(profile, id) {
   const row = profile?.fit?.[playerKey(id)];
   if (!row) return null;
   const [fit, b, f, final, overall, minutes, ...rest] = row, pct = rest.slice(0, METRICS.length);
-  return { fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes, pct, proj: rest[METRICS.length] ?? null };
+  return { fit, bucket: BUCKETS[b], family: FAMILIES[f], finalSeason: !!final, overall, minutes, pct, proj: rest[METRICS.length] ?? null, bpm: rest[METRICS.length + 1] ?? null, prod: rest[METRICS.length + 2] ?? null, style: rest[METRICS.length + 3] ?? null };
 }
 
 /** What a player is worth to this program, as opposed to the market price. The name shown to coaches. */
 export const PROGRAM_VALUE = "Program Value";
 // The most each reason can move a price. Fit's cap is small because its measured effect is.
 export const MAX_FIT_PCT  = 8;    // MAX_FIT_PCT in coach_profiles.py
+
+/**
+ * What a coach's record says about a player like this, for the Program Value pop-up: { coach, seasons, jobs, thin, fit,
+ * done: 1 / -1 when that type has clearly done better / worse for them than usual, else 0, names: who they were }.
+ */
+export function styleHistory(profile, player) {
+  if (!profile) return null;
+  const type = profile.types?.find(t => t.b === player.bucket && t.f === player.family);
+  return { coach: profile.coach, seasons: profile.yrs ?? new Set(profile.jobs.flatMap(j => Array.from({ length: j.b - j.a + 1 }, (_, i) => j.a + i))).size,
+    jobs: [...new Set(profile.jobs.map(j => j.r))].sort().reverse(), thin: !!profile.thin, fit: player.fit ?? null, done: !type || Math.abs(type.perf) < 3 ? 0 : Math.sign(type.perf),
+    names: (type?.ex ?? []).map(e => e[0]).filter(n => n !== player.name).slice(0, 3) };
+}
 
 /** % this coach should move a player's price for style. 0 when fit is unknown. */
 export function fitPct(profile, player) {
@@ -105,6 +120,18 @@ export function valueToProgram({ proj, minutes, fit = 0, level, scale = 1, cap =
   return { value: Math.round(value / 1000) * 1000, above, minutes, rate, base, fit, bench: level.bench, floor, floored: full < floor, capped: full > cap };
 }
 
+/** Points a game a player adds over a deep-bench player in this many minutes. Impact is per 100 possessions; a game has about 70. */
+export const pointsAdded = ({ above, minutes }) => above * (minutes / 40) * 0.7;
+
+// Players who move down a level land this far below their projection, per level (1,267 moves, 2011-2026):
+// impact partly measures the team around them. Players moving up aren't adjusted.
+const STEP_DOWN = 0.8, PROD_STEP_DOWN = 0.1, TIER_ORDER = ["LM", "MM", "HMM", "HM"];
+/** What to take off a player's projected impact when they'd come down from `from` to `to` (NIL tier keys). 0 or less. */
+export const stepDown = (from, to) => -STEP_DOWN * levelsDown(from, to) || 0;
+const levelsDown = (from, to) => Math.max(0, TIER_ORDER.indexOf(from) - TIER_ORDER.indexOf(to));
+/** The same for `prod`, which moves less because Overall does. */
+export const prodStepDown = (from, to) => -PROD_STEP_DOWN * levelsDown(from, to) || 0;
+
 const LEVELS = ["LM", "MM", "MM+", "HM"];
 const levelOf = label => LEVELS.indexOf(String(label ?? "").split(" ")[0]);
 
@@ -113,8 +140,6 @@ export function isRealistic(player, level) {
   const here = LEVELS.indexOf(level), now = levelOf(player.projectedLevel);
   return now >= 0 && (now === here || (now < here && levelOf(player.projectedLevelCeiling) >= here));
 }
-/** Order for suggestions: mostly fit, partly how good the player is. */
-export const matchScore = p => 0.6 * (p.fit ?? 50) + 0.4 * (p.overall ?? 0);
 
 // ── The Sandbox: a roster against a top eight that worked ────────────────────
 
@@ -123,21 +148,81 @@ export function blueprints(profile) {
   const own = (profile.bp ?? []).map(s => profile.t8.find(q => q.s === s)).filter(Boolean).map(q => ({ ...q, own: true }));
   return own.length >= 2 ? own : [...own, ...(profile.lb ?? [])].slice(0, 4);
 }
-/** Top-eight rows -> roles: who held each one, their minutes, metric percentiles, plain stats and impact (BPM). Most minutes first. */
-export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null]) =>
-  ({ was, bucket, family, archetype, minutes, pct, stats, bpm }));
-
-const SKILL_SHARE = 0.7;      // the rest is position and type
-const DEFAULT_MINUTES = 20;   // a role with no minutes on file
-/** A role covered less than this still needs someone. */
-export const NEED = 0.6;
-
-/** 0-1: 60% position (one step away counts half), 40% type. A "Role" spot takes any type. 0 when two positions away. */
-export function roleMatch(player, role) {
-  const steps = Math.abs(BUCKETS.indexOf(player.bucket) - BUCKETS.indexOf(role.bucket));
-  if (steps > 1) return 0;
-  return (steps ? 0.3 : 0.6) + (role.family === "Role" || player.family === role.family ? 0.4 : 0);
+/**
+ * Top-eight rows -> roles: who held each one, their minutes, metric percentiles, plain stats, impact (BPM), Overall and
+ * production (`prod`, below). Most minutes first. `style` = percentiles in STYLE_TRAITS order. `here` = the production that would stand out as much at the coach's
+ * level now, null when the season was at that level.
+ */
+export const rolesOf = eight => eight.e.map(([was, bucket, family, archetype, minutes, pct, stats, bpm = null, ovr = null, prod = null, here = null, style = null]) =>
+  ({ was, bucket, family, archetype, minutes, pct, stats, bpm, ovr, prod, here, style }));
+/** `sandbox.plan` when the coach is rebuilding today's roster, the default, not aiming for a past lineup. */
+export const REBUILD = "now";
+/**
+ * Today's eight most-used players as roles, each held by the player himself (`id`), so a spot only opens when
+ * he leaves. His production is next season's projection. `spots` = the ids in the order saved with a lineup placed
+ * by hand, used while they're all still on the team, so new minutes don't move anyone.
+ */
+export function todaysRoles(players, spots) {
+  const kept = spots?.map(id => players.find(p => p.id === id));
+  const eight = kept?.length && kept.every(Boolean) ? kept
+    : players.filter(p => p.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+  return eight.map(p => ({ id: p.id, was: p.name, bucket: p.bucket, family: p.family, archetype: p.archetype, minutes: p.minutes,
+    pct: p.pct, bpm: p.bpm ?? null, ovr: overallFor(p), prod: p.prod ?? null, here: null, proj: p.proj ?? null, style: p.style ?? null }));
 }
+/**
+ * A past season outside the coach profiles as a role, for Player Finder. `row` = { name, archetype, base, group, pct,
+ * minutes, ovr, bpm, style, from: its level }; `to` = the coach's level; `averages` = src/data/finderProduction.json.
+ */
+export function pastRole({ season, group, base, from, name, ...row }, to, { seasons, families, usual }) {
+  const bucket = BUCKETS.find(b => b.toLowerCase() === group), year = seasons[season];
+  const prod = !year || row.ovr == null || row.bpm == null ? null : ((row.ovr - year[0]) / year[1] + (row.bpm - year[2]) / year[3]) / 2;
+  return { ...row, was: name, bucket, family: families[base] ?? "Role", prod,
+    here: prod == null || !to || from === to ? null : prod + usual[bucket][to] - usual[bucket][from] };
+}
+/** The same season as the coach profile already has it, when it was one of the teams on file. Null otherwise. */
+export function roleOnFile(profile, { name, team, season }) {
+  const eight = [...profile.t8, ...(profile.ty ?? []), ...(profile.lb ?? [])].find(q => q.t === team && q.s === season);
+  return (eight && rolesOf(eight).find(r => r.was === name)) ?? null;
+}
+/** Everyone in his own spot, then the best way to fill the ones left open. Same shape as fillRoles. */
+export const keepSpots = (players, roles) => scoreProduction(pairUp(players, roles, fillProduction).map(x => x.you), roles);
+/** The school's own past teams, newest first, whoever coached them. */
+export const teamSeasons = profile => [...profile.t8.filter(q => q.t === profile.team), ...(profile.ty ?? [])]
+  .filter(q => q.m != null).sort((a, b) => b.s - a.s).slice(0, 5);
+/** Last name without a suffix. */
+export const lastName = n => n.replace(/,? (Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop();
+/**
+ * The production to match in a role, read at the coach's level. `prod` is half Overall and half BPM, in standard
+ * deviations from an average rotation player (add_production in coach_profiles.py). BPM alone rewards good teammates.
+ * A player's own `prod` is projected for next season.
+ */
+export const roleProd = role => role?.here ?? role?.prod ?? null;
+
+const SKILL_SHARE = 0.7;      // the rest is position
+const DEFAULT_MINUTES = 20;   // a role with no minutes on file
+
+const stepsAway = (a, b) => Math.abs(BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket));
+/** 0-1: the position. One step away counts half, two not at all. */
+export const roleMatch = (player, role) => [1, 0.5][stepsAway(player, role)] ?? 0;
+
+// How a player plays, next to whoever held the role: 60% the style stats, 40% the type. On the stats, two random
+// players at a position are about 52 alike and a player's own next season is 72 (2010-2026), so those are 0 and 1.
+const TYPE_SHARE = 0.4, UNALIKE = 52, ALIKE = 72;
+const styleGaps = (player, role) => STYLE_TRAITS.map((t, i) => ({ t, gap: player.style?.[i] == null || role.style?.[i] == null ? null : player.style[i] - role.style[i] }))
+  .filter(x => x.gap != null);
+/** 0-1. Being different counts against a player in either direction. On type alone when either has no style stats. */
+export function styleMatch(player, role) {
+  const steps = stepsAway(player, role), gaps = styleGaps(player, role);
+  if (steps > 1) return 0;
+  const type = role.family === "Role" || player.family === role.family ? (steps ? 0.5 : 1) : 0;
+  if (!gaps.length) return type;
+  const alike = 100 - 1.25 * Math.sqrt(gaps.reduce((t, { gap }) => t + gap * gap, 0) / gaps.length);
+  return TYPE_SHARE * type + (1 - TYPE_SHARE) * Math.min(1, Math.max(0, (alike - UNALIKE) / (ALIKE - UNALIKE)));
+}
+/** The clearest differences in how they play, biggest first: ["higher three-point volume", "shorter"]. */
+export const styleDifferences = (player, role, n = 3) => styleGaps(player, role).filter(x => Math.abs(x.gap) >= 25)
+  .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, n)
+  .map(({ t, gap }) => (t.key === "height" ? (gap > 0 ? "taller" : "shorter") : `${gap > 0 ? "higher" : "lower"} ${t.words}`));
 
 /**
  * 0-1: how close a player comes to the one who held the role, metric by metric. Only falling short
@@ -154,7 +239,7 @@ export function skillMatch(player, role) {
   return all ? 1 - short / all : null;
 }
 
-/** 0-1: how much of a past player's role this player covers: their share of the minutes x how well they match. */
+/** 0-1: how much of a past player's job this player covers: their share of the minutes x their skills and position. */
 export function roleScore(player, role) {
   const match = roleMatch(player, role), skill = skillMatch(player, role);
   if (!match) return 0;
@@ -167,9 +252,9 @@ export function roleScore(player, role) {
  * role, scores: 0-100 per role, percent }, where percent is the scores weighted by the minutes each
  * role had. Exact (every set of filled roles is tried), so player order never changes it.
  */
-export function fillRoles(players, roles) {
+export function fillRoles(players, roles, score = roleScore) {
   const size = 1 << roles.length, weight = roles.map(r => r.minutes || DEFAULT_MINUTES);
-  const table = players.map(p => roles.map(r => roleScore(p, r)));
+  const table = players.map(p => roles.map(r => score(p, r)));
   let best = new Array(size).fill(-1);
   best[0] = 0;
   const took = table.map(m => {
@@ -197,9 +282,9 @@ export function fillRoles(players, roles) {
 }
 
 /** The roles with these players in them (one or null per role), in the shape fillRoles returns. */
-export function scoreLineup(filled, roles) {
+export function scoreLineup(filled, roles, score = roleScore) {
   const weight = roles.map(r => r.minutes || DEFAULT_MINUTES), total = weight.reduce((s, w) => s + w, 0);
-  const scores = roles.map((r, i) => (filled[i] ? roleScore(filled[i], r) : 0));
+  const scores = roles.map((r, i) => (filled[i] ? score(filled[i], r) : 0));
   return { filled, scores: scores.map(v => Math.round(100 * v)),
     percent: total ? Math.round(100 * scores.reduce((s, v, i) => s + v * weight[i], 0) / total) : 0 };
 }
@@ -210,29 +295,61 @@ export function placeIn(lineup, i, id) {
   return lineup.map((now, k) => (k === i ? id : k === from ? lineup[i] : now));
 }
 
-// How far next season's impact usually lands from the projection (add_projection in coach_profiles.py).
-const PROJ_MISS = 2.4;
-/** % chance a player's next season beats what the one who held the role did. null when either is unknown. */
-export function beatChance(player, role) {
-  if (player?.proj == null || role?.bpm == null) return null;
-  const z = (player.proj - role.bpm) / PROJ_MISS;
-  return Math.min(99, Math.max(1, Math.round(100 / (1 + Math.exp(-1.702 * z)))));   // normal curve, to within 1%
-}
-/** Order for a role: half how much of it they'd cover, a third how good they project to be, the rest style fit. */
-const rolePriority = (p, score) => 50 * score + (p.proj == null ? matchScore(p) / 2
-  : 35 * Math.min(1, Math.max(0, (p.proj + 6) / 18)) + 0.15 * (p.fit ?? 50));
+// ── One score for a player in a role ─────────────────────────────────────────
+/** The name coaches see. */
+export const PRODUCTION = "Production score";
+// 100% = as good as the player who held it, plays the same way and does the whole job. Playing the same way counts nearly
+// as much as being as good (the owner's rule): on quality and coverage alone, 58% of same-position pairs got full marks for
+// fit, so a three-point shooter scored 82% for a slasher's spot. Tested on 14,800 pairings of a past opening and a transfer
+// who joined, 2016-2026: weighing style this much picks who'll produce more 61% of the time, against 65% without it.
+export const PRODUCTION_LEVEL = 45, PRODUCTION_STYLE = 40, PRODUCTION_ROLE = 15;
+const NOTHING_LIKE = 2;    // this far below the holder's production earns nothing for quality; each point above adds as fast
+const MOST_LEVEL = 65;     // so a score tops out at 120%
+/** Covering this much of the job earns all of its points: past that, only being better or more alike helps. */
+export const ENOUGH_ROLE = 0.7;
+/** A role scoring less than this still needs someone. */
+export const NEED_SCORE = 60;
 
 /**
- * Who to look at for a role, best first (rolePriority).
- * Same position and type, unless `anyType`, which takes everyone who could cover part of it.
+ * The role as this player would fill it. A coach can want another archetype in a spot (`role.wants` =
+ * [{ key, bucket, family }]): it keeps its minutes and the production to match, but nobody has to resemble the one who held it.
  */
-export function playersForRole(role, candidates, anyType = false) {
-  return candidates
-    .filter(p => anyType || (p.bucket === role.bucket && (role.family === "Role" || p.family === role.family)))
-    .map(p => ({ p, score: roleScore(p, role) }))
-    .filter(x => x.score > 0)
-    .sort((a, b) => rolePriority(b.p, b.score) - rolePriority(a.p, a.score))
-    .map(x => x.p);
+export function wantedRole(player, role) {
+  if (!role.wants?.length) return role;
+  const options = role.wants.map(({ bucket, family }) => ({ ...role, bucket, family, pct: null, style: null, wants: null }));
+  const suits = r => styleMatch(player, r) + roleScore(player, r);
+  return options.reduce((best, r) => (suits(r) > suits(best) ? r : best));
+}
+/** A role's name, as the coach wants it now. */
+export const roleName = role => (role.wants?.length ? role.wants.map(w => w.key.split(": ").pop()).join(" or ") : typeName(role.bucket, role.family));
+
+/**
+ * How much of a role a player would give, where 100 = the player who held it: { score, level, style, fits, covers: roleScore,
+ * gap: production above theirs }. `level` (how good) + `style` (plays the same way) + `fits` (does the job) = score. Without
+ * the role's production `level` is null and the other two fill the 100; without the player's, it's 0. In their own spot = 100 (`own`).
+ */
+export function productionScore(player, wanted) {
+  const role = wantedRole(player, wanted), covers = roleScore(player, role), target = roleProd(role);
+  if (role.id && player.id === role.id) return { score: 100, own: true, level: PRODUCTION_LEVEL, style: PRODUCTION_STYLE, fits: PRODUCTION_ROLE, covers, gap: 0 };
+  const gap = target == null || player.prod == null ? null : player.prod - target;
+  const share = target == null ? 100 / (PRODUCTION_STYLE + PRODUCTION_ROLE) : 1;
+  const style = Math.round(share * PRODUCTION_STYLE * styleMatch(player, role));
+  const fits = Math.round(share * PRODUCTION_ROLE * Math.min(1, covers / ENOUGH_ROLE));
+  const level = target == null ? null : gap == null ? 0
+    : Math.round(Math.min(MOST_LEVEL, Math.max(0, PRODUCTION_LEVEL * (1 + gap / NOTHING_LIKE))));
+  return { score: style + fits + (level ?? 0), level, style, fits, covers, gap };
+}
+/** Whether a player is at least as good as whoever held the role. */
+export const asGood = (player, role) => (productionScore(player, role).gap ?? -1) >= 0;
+const production = (player, role) => productionScore(player, role).score / 100;
+/** fillRoles and scoreLineup on the production score. Filling never puts anyone two positions away. */
+export const fillProduction = (players, roles) => fillRoles(players, roles, (p, r) => (productionScore(p, r).covers ? production(p, r) : 0));
+export const scoreProduction = (filled, roles) => scoreLineup(filled, roles, production);
+
+/** Who to look at for a role, best production score first. `anyone` keeps players who cover none of it, for when the coach picked an archetype. */
+export function playersForRole(role, candidates, anyone = false) {
+  return candidates.map(p => ({ p, s: productionScore(p, role) })).filter(x => anyone || x.s.covers > 0)
+    .sort((a, b) => b.s.score - a.s.score || (b.p.prod ?? -99) - (a.p.prod ?? -99)).map(x => x.p);
 }
 
 /**
@@ -288,6 +405,8 @@ export function benchLevel(teams) {
   const all = teams.flatMap(t => t.players.slice(5).map(p => p.proj)).sort((a, b) => a - b);
   return all.length ? all[Math.floor(all.length / 2)] : 0;
 }
+/** How much of a past or current team a lineup gives, 100 = all of it: each of theirs against the one of yours who does the job best. */
+export const shareOf = (filled, theirs) => scoreProduction(pairUp(filled.filter(Boolean), theirs, fillProduction).map(x => x.you), theirs).percent;
 /** The Sandbox lineup as a team, everyone playing their role's minutes. */
 export function lineupTeam(filled, roles, bench) {
   const rows = roles.map((r, i) => ({ minutes: r.minutes || DEFAULT_MINUTES, proj: filled[i]?.proj ?? bench, pct: filled[i]?.pct }));
@@ -297,10 +416,10 @@ export function lineupTeam(filled, roles, bench) {
 export const rankAmong = (strength, teams) => 1 + teams.filter(t => t.strength > strength).length;
 
 /** Another team's players, each beside the one of yours most like them: [{ them, you }]. Someone on both is paired with themselves. */
-export function pairUp(yours, theirs) {
+export function pairUp(yours, theirs, fill = fillRoles) {
   const same = theirs.map(t => (t.id && yours.find(p => p.id === t.id)) || null);
   const left = theirs.filter((_, i) => !same[i]);
-  const { filled } = fillRoles(yours.filter(p => !same.includes(p)), left);
+  const { filled } = fill(yours.filter(p => !same.includes(p)), left);
   return theirs.map((t, i) => ({ them: t, you: same[i] ?? filled[left.indexOf(t)] }));
 }
 
